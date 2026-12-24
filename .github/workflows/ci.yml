@@ -25,6 +25,21 @@ jobs:
       - name: Test
         run: ctest --test-dir build --output-on-failure
 
+  firmware-flight-sim:
+    name: Firmware — closed-loop flight simulator (N11)
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: bobflight-firmware
+    steps:
+      - uses: actions/checkout@v4
+      - name: Configure
+        run: cmake -B build -DBOBFLIGHT_BOARD=dummy
+      - name: Build
+        run: cmake --build build -j --target host_n11_flight_sim
+      - name: Run 8 closed-loop scenarios
+        run: ./build/host_n11_flight_sim --verbose
+
   board-definitions:
     name: Board definitions — schema validator and migration equivalence
     runs-on: ubuntu-latest

@@ -346,6 +346,20 @@ if(BOBFLIGHT_HOST_SMOKE AND NOT CMAKE_CROSSCOMPILING)
   foreach(n5_case airmode-off airmode-on disarm)
     add_test(NAME n5_idle_pid_${n5_case} COMMAND bobflight_n5_idle_pid_test ${n5_case})
   endforeach()
+  # N11: deterministic closed-loop flight simulator (host-only plant in sim/, never in MCU images).
+  add_executable(host_n11_flight_sim
+    tests/host_n11_flight_sim.c sim/sim_plant.c
+    src/sched/scheduler.c src/sched/tasks.c
+    src/drivers/rx.c src/drivers/crsf.c src/drivers/dshot.c
+    src/flight/arming.c src/flight/failsafe.c src/flight/attitude.c
+    src/flight/config.c src/flight/pid.c src/flight/filter.c src/flight/rates.c
+    src/flight/horizon.c src/flight/mode_range.c src/flight/mixer.c tests/scheduler_profile_hal_stub.c tests/gyro_filter_dt_stub.c)
+  target_compile_definitions(host_n11_flight_sim PRIVATE BOBFLIGHT_HOST=1)
+  target_include_directories(host_n11_flight_sim PRIVATE ${CMAKE_SOURCE_DIR})
+  target_link_libraries(host_n11_flight_sim m)
+  target_link_options(host_n11_flight_sim PRIVATE -Wl,--wrap=dshot_write)
+  add_test(NAME n11_flight_sim COMMAND host_n11_flight_sim)
+  set_tests_properties(n11_flight_sim PROPERTIES TIMEOUT 60)
   # N6: radio-switch modes runtime (BEEPER/RX_SET beacon, PREARM gate, AIRMODE switch, manual FAILSAFE).
   add_executable(bobflight_n6_modes_runtime_test
     tests/host_n6_modes_runtime.c
