@@ -223,8 +223,10 @@ export type {FailsafeSettingKey} from "./storage";
 export {MockFailsafeSettings} from "./failsafe-mock";
 export {STORAGE_SCOPE_V14_N8,STORAGE_SCOPE_V14_ACCEPTED,isAcceptedV14Scope,BEACON_SETTING_KEYS,BEACON_DEFAULTS,scopeHasBeacon,beaconExportValueValid,isBeaconCliCommand} from "./storage";
 export {STORAGE_SCOPE_V14_N6,scopeHasModesAux,AUX_MODE_RANGE_NAMES} from "./storage";
+export {STORAGE_SCOPE_V14_N7,scopeHasLevelTuning,LEVEL_TUNING_KEYS,LEVEL_TUNING_DEFAULTS,LEVEL_TUNING_BOUNDS,isLevelTuningKey,validateLevelTuningValue,levelTuningExportValueValid,isLevelTuningCliCommand} from "./storage";
 export type {BeaconSettingKey} from "./storage";
 export {MockBeaconSettings} from "./beacon-mock";
+export {MockLevelTuning,formatFw9g} from "./level-tuning-mock";
 
 export { BOARD_ID_KEYS, BOARD_ID_TOKEN, BOARD_ID_MOCK_SCENARIOS, parseBoardIdentity, boardIdentityComplete, BOARD_ID_MAX, boardIdFieldText, boardIdMockVersion } from "./board-id";
 export type { BoardIdKey, BoardIdField, BoardIdentity, BoardIdMockScenario } from "./board-id";

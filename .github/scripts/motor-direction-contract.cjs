@@ -59,7 +59,7 @@ const norm=s=>s.replace(/\r/g,'');
  const o=run(['set motor_direction props-in','diff all','dump all','defaults pid','defaults rates','defaults filters','get motor_direction','diff all']);
  const ex=[...o.matchAll(/# bobflight_config: 1\r?\n[\s\S]*?# config_end: 1\r?\n/g)].map(m=>m[0]);assert.equal(ex.length,3);
  for(const [i,kind] of [[0,'diff'],[1,'dump'],[2,'diff']]){const e=parseConfigurationExport(ex[i],kind);assert(Buffer.byteLength(e.raw)<CONFIG_EXPORT_MAX_BYTES);}
- assert.match(ex[0],/\r\nset motor_direction props-in\r\n/);assert.match(ex[1],/\r\nset motor_poles 14\r\nset align_board_roll 0\r\nset align_board_pitch 0\r\nset align_board_yaw 0\r\n(?:set rate_(?:center|expo)_(?:roll|pitch|yaw) [^\r\n]+\r\n){6}(?:set failsafe_[a-z_]+ [^\r\n]+\r\n)*(?:set dshot_beacon_[a-z_]+ [^\r\n]+\r\n)*set motor_direction props-in\r\n/);assert.match(ex[2],/\r\nset motor_direction props-in\r\n/,'diff after defaults <group> still carries props-in');
+ assert.match(ex[0],/\r\nset motor_direction props-in\r\n/);assert.match(ex[1],/\r\nset motor_poles 14\r\nset align_board_roll 0\r\nset align_board_pitch 0\r\nset align_board_yaw 0\r\n(?:set rate_(?:center|expo)_(?:roll|pitch|yaw) [^\r\n]+\r\n){6}(?:set failsafe_[a-z_]+ [^\r\n]+\r\n)*(?:set dshot_beacon_[a-z_]+ [^\r\n]+\r\n)*(?:set (?:angle_|horizon_transition_pct )[^\r\n]+\r\n)*set motor_direction props-in\r\n/);assert.match(ex[2],/\r\nset motor_direction props-in\r\n/,'diff after defaults <group> still carries props-in');
  assert.equal(gets(o).at(-1),'motor_direction=props-in\r\n');
 }
 // 4. Save + reboot keeps props-in, storage clean, the mixer applies it after boot.

@@ -6,6 +6,7 @@ import { isGateNotSent } from "../protocol/commandGate";
 import { mockSettingsApi, PID_KEYS, type PidKey } from "../tuning/mockSettingsApi";
 import type { PidConfig } from "../tuning/mockTuningStore";
 import { ScopedDefaults } from "../components/ScopedDefaults";
+import { AngleHorizonSection } from "../components/AngleHorizonSection";
 import { AccelCalSavedNote } from "../components/AccelCalSavedNote";
 import { retryWhileGateBusy } from "../tuning/scopedDefaults";
 import {
@@ -295,6 +296,8 @@ export function PidPage() {
           )}
         </fieldset>
       </fieldset>
+      {/* N7: Angle & Horizon, live only when storage advertises level_tuning. */}
+      <AngleHorizonSection storage={storage} ready={ready} usingFallback={usingFallback} host={host} connectionStatus={connectionStatus} postFlashGate={postFlashGate} refreshStatus={refreshStatus} />
       {ready && !draftOk && <p className="fail">Enter finite values within range.</p>}
       <div className="row" style={{ marginTop: "1rem" }}>
         <button type="button" className="primary" disabled={!canSave} onClick={() => void onSave()}>Save</button>

@@ -39,6 +39,8 @@ export type { ParsedPorts, ParsedModes, ModeRow, LevelFallbackStatus, LevelFallb
 export {scopeHasFailsafe,failsafeExportValueValid,FAILSAFE_SETTING_KEYS} from "@bobflight/protocol";
 export {scopeHasBeacon,beaconExportValueValid,BEACON_SETTING_KEYS,BEACON_DEFAULTS} from "@bobflight/protocol";
 export {scopeHasModesAux,STORAGE_SCOPE_V14_N6,AUX_MODE_NAMES,BASE_MODE_NAMES,N6_MODE_NAMES} from "@bobflight/protocol";
+export {scopeHasLevelTuning,STORAGE_SCOPE_V14_N7,LEVEL_TUNING_KEYS,LEVEL_TUNING_DEFAULTS,LEVEL_TUNING_BOUNDS,isLevelTuningKey,validateLevelTuningValue,levelTuningExportValueValid} from "@bobflight/protocol";
+export type {LevelTuningKey} from "@bobflight/protocol";
 export type {ModeName} from "@bobflight/protocol";
 export {parseStorage,parseConfigurationExport,canSaveStorage,isVerifiedFlashSave,StorageReplyError,StorageFreshInstallError,StorageFirmwareUpdateError,STORAGE_SCHEMA,STORAGE_CARRY_OVER_TEXT,STORAGE_FIRMWARE_UPDATE_TEXT,STORAGE_DOWNGRADE_NOTE,STORAGE_NEWER_SETTINGS_TEXT} from "@bobflight/protocol";
 export {parseBackupFile,matchBackupBoard,restoreRefusalReason,restoreReplyFailed,runRestoreSequence,assertSafeBackupCommand,isUnsafeBackupCommand,BackupFileError,BACKUP_BLOCKED_LAST_ERRORS} from "@bobflight/protocol";

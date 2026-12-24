@@ -358,6 +358,15 @@ if(BOBFLIGHT_HOST_SMOKE AND NOT CMAKE_CROSSCOMPILING)
   foreach(n6_case prearm airmode failsafe beeper)
     add_test(NAME n6_modes_runtime_${n6_case} COMMAND bobflight_n6_modes_runtime_test ${n6_case})
   endforeach()
+  # N7: Angle/Horizon tuning runtime (angle_limit_deg, angle_strength, angle_max_rate_dps, horizon_transition_pct).
+  add_executable(bobflight_n7_level_tuning_runtime_test tests/host_n7_level_tuning_runtime.c src/flight/attitude.c src/flight/horizon.c src/flight/rates.c src/flight/config.c)
+  target_link_libraries(bobflight_n7_level_tuning_runtime_test m)
+  add_test(NAME n7_level_tuning_runtime COMMAND bobflight_n7_level_tuning_runtime_test)
+  # N7: Angle/Horizon tuning persistence (schema 14 append-only, layout 320 -> 336).
+  add_executable(bobflight_n7_level_tuning_persist_test tests/host_n7_level_tuning_persist.c src/sched/loop_rate_setting.c src/flight/config.c src/flight/mode_range.c src/drivers/sensor_calibration.c src/drivers/power.c)
+  target_include_directories(bobflight_n7_level_tuning_persist_test PRIVATE tests)
+  target_link_libraries(bobflight_n7_level_tuning_persist_test m)
+  add_test(NAME n7_level_tuning_persist COMMAND bobflight_n7_level_tuning_persist_test)
   # N6: radio-switch modes persistence (schema 14 append-only, layout 288 -> 320).
   add_executable(bobflight_n6_modes_persist_test tests/host_n6_modes_persist.c src/sched/loop_rate_setting.c src/flight/config.c src/flight/mode_range.c src/drivers/sensor_calibration.c src/drivers/power.c)
   target_include_directories(bobflight_n6_modes_persist_test PRIVATE tests)
@@ -777,6 +786,8 @@ if(BOBFLIGHT_HOST_SMOKE AND NOT CMAKE_CROSSCOMPILING)
     ${CMAKE_SOURCE_DIR}/tests/host_n8_beacon_cli.py $<TARGET_FILE:bobflight_host> ${BOBFLIGHT_BOARD})
   add_test(NAME n6_modes_cli COMMAND ${Python3_EXECUTABLE}
     ${CMAKE_SOURCE_DIR}/tests/host_n6_modes_cli.py $<TARGET_FILE:bobflight_host> ${BOBFLIGHT_BOARD})
+  add_test(NAME n7_level_tuning_cli COMMAND ${Python3_EXECUTABLE}
+    ${CMAKE_SOURCE_DIR}/tests/host_n7_level_tuning_cli.py $<TARGET_FILE:bobflight_host> ${BOBFLIGHT_BOARD})
   add_test(NAME defaults_scoped_cli COMMAND ${Python3_EXECUTABLE}
     ${CMAKE_SOURCE_DIR}/tests/host_defaults_cli.py $<TARGET_FILE:bobflight_host> ${BOBFLIGHT_BOARD})
 

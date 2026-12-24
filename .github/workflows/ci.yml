@@ -332,6 +332,10 @@ jobs:
         run: npm --prefix protocol run test:flight-modes
       - name: N6 radio-switch modes (8 modes, exact 4-or-8 validation, no false flight-mode conflict, modes_aux scope / mode_count 8, prearm label, Modes tab N6 + pre-N6)
         run: npm --prefix protocol run test:n6-modes
+      - name: N7 Angle/Horizon tuning protocol (level_tuning scope, 27..31 schema 14 scopes, N7 set lines only with level_tuning, integer/binary32 bounds, older-firmware flags pre-N7)
+        run: npm --prefix protocol run test:n7-level-tuning
+      - name: N7 Angle & Horizon PID section (N7 controls + bounds, pre-N7 honestly disabled without N7 gets, verified Save refreshes status, failed Save does not)
+        run: npm --prefix ui run test:n7-level-tuning
       - name: Bootloader CLI parser, confirmation and transport
         run: npm --prefix protocol run test:bootloader
       - name: WebSerial smoke

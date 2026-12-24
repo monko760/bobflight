@@ -328,3 +328,39 @@ unsigned config_beacon_tone(void){return (unsigned)g_beacon[0];}
 bool config_beacon_rx_lost(void){return g_beacon[1]!=0u;}
 bool config_beacon_rx_set(void){return g_beacon[2]!=0u;}
 void config_beacon_defaults(void){g_beacon[0]=g_beacon[1]=g_beacon[2]=0u;}
+
+/* N7 Angle/Horizon tuning (see config.h). Order: limit, strength, max rate, horizon pct. */
+static float g_level[4]={CONFIG_ANGLE_LIMIT_DEFAULT_DEG,CONFIG_ANGLE_STRENGTH_DEFAULT,CONFIG_ANGLE_MAX_RATE_DEFAULT_DPS,CONFIG_HORIZON_TRANSITION_DEFAULT_PCT};
+static int level_index(const char *key){
+ if(!key)return -1;
+ if(!strcmp(key,"angle_limit_deg"))return 0;
+ if(!strcmp(key,"angle_strength"))return 1;
+ if(!strcmp(key,"angle_max_rate_dps"))return 2;
+ if(!strcmp(key,"horizon_transition_pct"))return 3;
+ return -1;
+}
+bool config_is_level_key(const char *key){return level_index(key)>=0;}
+bool config_level_key_is_integer(const char *key){int i=level_index(key);return i>=0&&i!=1;}
+bool config_level_get(const char *key,float *out){int i=level_index(key);if(i<0||!out)return false;*out=g_level[i];return true;}
+bool config_level_default(const char *key,float *out){
+ int i=level_index(key);if(i<0||!out)return false;
+ static const float d[4]={CONFIG_ANGLE_LIMIT_DEFAULT_DEG,CONFIG_ANGLE_STRENGTH_DEFAULT,CONFIG_ANGLE_MAX_RATE_DEFAULT_DPS,CONFIG_HORIZON_TRANSITION_DEFAULT_PCT};
+ *out=d[i];return true;
+}
+bool config_level_value_valid(const char *key,float v){
+ int i=level_index(key);
+ if(i<0||!isfinite(v))return false;
+ if(i!=1&&v!=floorf(v))return false;
+ switch(i){
+ case 0:return v>=10.f&&v<=65.f;
+ case 1:return v>=1.f&&v<=10.f;
+ case 2:return v>=50.f&&v<=500.f;
+ default:return v>=0.f&&v<=90.f;
+ }
+}
+bool config_level_set(const char *key,float v){int i=level_index(key);if(i<0||!config_level_value_valid(key,v))return false;g_level[i]=v;return true;}
+void config_level_defaults(void){for(int i=0;i<4;i++)(void)config_level_default(i==0?"angle_limit_deg":i==1?"angle_strength":i==2?"angle_max_rate_dps":"horizon_transition_pct",&g_level[i]);}
+float config_angle_limit_deg(void){return g_level[0];}
+float config_angle_strength(void){return g_level[1];}
+float config_angle_max_rate_dps(void){return g_level[2];}
+float config_horizon_transition_pct(void){return g_level[3];}

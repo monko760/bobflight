@@ -31,6 +31,8 @@ import { DEFAULTS_MOCK_ERROR_LINES, MOCK_BARE_DEFAULTS_REPLY, type DefaultsMockS
 import { STORAGE_SCOPE_V14, isBoardAlignmentCommand } from "./storage";
 import { MockFailsafeSettings } from "./failsafe-mock";
 import { MockBeaconSettings } from "./beacon-mock";
+import { MockLevelTuning } from "./level-tuning-mock";
+import { LEVEL_TUNING_KEYS } from "./storage";
 import { DEFAULT_SETTING_VALUES } from "./settings";
 import { restoreReplyFailed } from "./backup-restore";
 
@@ -137,6 +139,7 @@ export class MockSerial extends EventEmitter {
   private readonly failsafeSettings = new MockFailsafeSettings();
   /** N8 DShot beacon settings (schema 14, scope ...,failsafe,beacon). */
   private readonly beaconSettings = new MockBeaconSettings();
+  private readonly levelTuning = new MockLevelTuning();
   /** dshot_bidir after power-up (RAM-only): the RPM scenario's when one is given, else the loop-rate scenario's. */
   private bootBidir(): boolean {
     return this.rpmFilterScenario !== undefined ? MockRpmFilter.scenarioBidir(this.rpmFilterScenario) : mockLoopRateBidir(this.loopRateScenario);
@@ -269,6 +272,13 @@ export class MockSerial extends EventEmitter {
       const bc = this.beaconSettings;
       for (const k of ["dshot_beacon_tone", "dshot_beacon_rx_lost", "dshot_beacon_rx_set"] as const) {
         if (full || !bc.isDefault(k)) lines.push(`set ${k} ${bc.exportValue(k)}`);
+      }
+    }
+    /* N7 Angle/Horizon tuning: dump lists all four; diff only non-default ones. */
+    {
+      const lt = this.levelTuning;
+      for (const k of LEVEL_TUNING_KEYS) {
+        if (full || !lt.isDefault(k)) lines.push(`set ${k} ${lt.exportValue(k)}`);
       }
     }
     if (this.motorDirection.supported) {
@@ -475,6 +485,7 @@ export class MockSerial extends EventEmitter {
     {const rf=this.rpmFilter.handle(line,this.armed);if(rf!==null){if(line.startsWith("set ")&&!restoreReplyFailed(rf))this.markDirty();this.emitData(rf);return;}}
     {const fs=this.failsafeSettings.handle(line,this.armed);if(fs!==null){if(line.startsWith("set ")&&!restoreReplyFailed(fs))this.markDirty();this.emitData(fs);return;}}
     {const bc=this.beaconSettings.handle(line,this.armed,this.bench.active);if(bc!==null){if(line.startsWith("set ")&&!restoreReplyFailed(bc))this.markDirty();this.emitData(bc);return;}}
+    {const lt=this.levelTuning.handle(line,this.armed,this.bench.active);if(lt!==null){if(line.startsWith("set ")&&!restoreReplyFailed(lt))this.markDirty();this.emitData(lt);return;}}
     {const md=this.motorDirection.handle(line,this.armed,this.bench.active);if(md!==null){if(line.startsWith("set ")&&!restoreReplyFailed(md))this.markDirty();this.emitData(md);return;}}
     const pm = this.modesPorts.handle(line,this.armed,this.bench.active);
     if(pm!==null){if(/^(mode_range |control_)/.test(line)&&!restoreReplyFailed(pm))this.markDirty();this.emitData(pm);return;}
