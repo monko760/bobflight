@@ -180,6 +180,12 @@ float config_angle_strength(void);
 float config_angle_max_rate_dps(void);
 float config_horizon_transition_pct(void);
 
+/* N9 CRSF telemetry TX (schema 14, append-only; LAYOUT_BYTES 336 -> 340).
+ *   crsf_telemetry  0|1  default 1: send Battery (0x08), Attitude (0x1E), Flight Mode (0x21) */
+bool config_crsf_telemetry(void);
+bool config_crsf_telemetry_set(unsigned v);
+void config_crsf_telemetry_defaults(void);
+
 #ifdef __cplusplus
 }
 #endif

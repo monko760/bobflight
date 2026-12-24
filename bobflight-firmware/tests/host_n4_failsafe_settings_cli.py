@@ -56,7 +56,7 @@ assert fs==['set failsafe_off_delay_ms 1500','set failsafe_throttle 0.200000003'
             'set failsafe_procedure drop','set failsafe_delay_ms 0','set failsafe_off_delay_ms 1500','set failsafe_throttle 0.200000003'],fs
 lines=run(['storage','diff','dump'])
 scopes=values(lines,'scope')+values(lines,'# scope')
-assert len(scopes)==3 and all(s.endswith(',actual_rates,failsafe,beacon,modes_aux,level_tuning') for s in scopes),scopes
+assert len(scopes)==3 and all(s.endswith(',actual_rates,failsafe,beacon,modes_aux,level_tuning,crsf_telemetry') for s in scopes),scopes
 assert values(lines,'schema')==['14'] and values(lines,'# schema')==['14']*2,lines
 
 # QA PR #120: dump/diff print binary32 0.8f as 0.800000012 (%.9g); re-applying that dumped

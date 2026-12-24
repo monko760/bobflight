@@ -32,6 +32,7 @@ import { STORAGE_SCOPE_V14, isBoardAlignmentCommand } from "./storage";
 import { MockFailsafeSettings } from "./failsafe-mock";
 import { MockBeaconSettings } from "./beacon-mock";
 import { MockLevelTuning } from "./level-tuning-mock";
+import { MockCrsfTelemetry } from "./crsf-telemetry-mock";
 import { LEVEL_TUNING_KEYS } from "./storage";
 import { DEFAULT_SETTING_VALUES } from "./settings";
 import { restoreReplyFailed } from "./backup-restore";
@@ -140,6 +141,8 @@ export class MockSerial extends EventEmitter {
   /** N8 DShot beacon settings (schema 14, scope ...,failsafe,beacon). */
   private readonly beaconSettings = new MockBeaconSettings();
   private readonly levelTuning = new MockLevelTuning();
+  /** N9 CRSF telemetry (schema 14, scope ...,level_tuning,crsf_telemetry). */
+  private readonly crsfTelemetry = new MockCrsfTelemetry();
   /** dshot_bidir after power-up (RAM-only): the RPM scenario's when one is given, else the loop-rate scenario's. */
   private bootBidir(): boolean {
     return this.rpmFilterScenario !== undefined ? MockRpmFilter.scenarioBidir(this.rpmFilterScenario) : mockLoopRateBidir(this.loopRateScenario);
@@ -281,6 +284,8 @@ export class MockSerial extends EventEmitter {
         if (full || !lt.isDefault(k)) lines.push(`set ${k} ${lt.exportValue(k)}`);
       }
     }
+    /* N9 CRSF telemetry: dump lists it; diff only when disabled (default 1). */
+    if (full || !this.crsfTelemetry.isDefault()) lines.push(`set crsf_telemetry ${this.crsfTelemetry.value()}`);
     if (this.motorDirection.supported) {
       const dir = this.motorDirection.value() ?? "props-out";
       if (full || dir !== "props-out") lines.push(`set motor_direction ${dir}`);
@@ -486,6 +491,7 @@ export class MockSerial extends EventEmitter {
     {const fs=this.failsafeSettings.handle(line,this.armed);if(fs!==null){if(line.startsWith("set ")&&!restoreReplyFailed(fs))this.markDirty();this.emitData(fs);return;}}
     {const bc=this.beaconSettings.handle(line,this.armed,this.bench.active);if(bc!==null){if(line.startsWith("set ")&&!restoreReplyFailed(bc))this.markDirty();this.emitData(bc);return;}}
     {const lt=this.levelTuning.handle(line,this.armed,this.bench.active);if(lt!==null){if(line.startsWith("set ")&&!restoreReplyFailed(lt))this.markDirty();this.emitData(lt);return;}}
+    {const ct=this.crsfTelemetry.handle(line,this.armed,this.bench.active);if(ct!==null){if(line.startsWith("set ")&&!restoreReplyFailed(ct))this.markDirty();this.emitData(ct);return;}}
     {const md=this.motorDirection.handle(line,this.armed,this.bench.active);if(md!==null){if(line.startsWith("set ")&&!restoreReplyFailed(md))this.markDirty();this.emitData(md);return;}}
     const pm = this.modesPorts.handle(line,this.armed,this.bench.active);
     if(pm!==null){if(/^(mode_range |control_)/.test(line)&&!restoreReplyFailed(pm))this.markDirty();this.emitData(pm);return;}
@@ -494,7 +500,7 @@ export class MockSerial extends EventEmitter {
     const benchReply = this.bench.handle(line, this.armed);
     if (line==="reboot") this.receiver.reset();
     const receiverReply = this.receiver.handle(line,this.armed,this.bench.active);
-    if(receiverReply!==null) { if(line.startsWith("receiver_map ")&&!restoreReplyFailed(receiverReply))this.markDirty(); this.emitData(receiverReply);return; }
+    if(receiverReply!==null) { if(line.startsWith("receiver_map ")&&!restoreReplyFailed(receiverReply))this.markDirty(); this.emitData(receiverReply.includes("receiver_end: 1") ? receiverReply.replace("receiver_end: 1", this.crsfTelemetry.receiverLines().join("\r\n") + "\r\nreceiver_end: 1") : receiverReply);return; }
     if (benchReply !== null) { this.emitData(benchReply); return; }
 
     if (line === "help") {

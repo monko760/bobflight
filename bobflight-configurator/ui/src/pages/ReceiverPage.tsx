@@ -5,13 +5,14 @@ import { isGateBusy } from "../protocol/commandGate";
 import { parsePorts, type CliCommand } from "../protocol";
 import { parseReceiver, type ReceiverReading, type ReceiverMap } from "../protocol/receiver";
 import { ReceiverLinkReadout } from "../components/ReceiverLinkReadout";
+import { CrsfTelemetrySection } from "../components/CrsfTelemetrySection";
 
 
 const names=["Roll","Pitch","Yaw","Throttle",...Array.from({length:12},(_,i)=>`AUX${i+1}`)];
 const linkLabels={unbound:"UART unavailable",waiting:"Waiting for valid channel frames",live:"Receiving live controls",lost:"Receiver signal lost"};
 
 export function ReceiverPage() {
-  const {host,connectionStatus,postFlashGate}=useHost();
+  const {host,connectionStatus,postFlashGate,refreshStatus}=useHost();
   const connected=connectionStatus==="connected" && !postFlashGate;
   const [reading,setReading]=useState<ReceiverReading|null>(null);
   const [uart,setUart]=useState<number|null>(null);
@@ -105,6 +106,7 @@ export function ReceiverPage() {
     <ReceiverLinkReadout reading={responding?reading:null}/>
     <p className="muted" data-rx-link-help="loss">Once the receiver has sent link statistics, the firmware treats LQ 0, no statistics for more than 1 second, or a link too slow to fly (fewer than 8 channel frames per second, such as a ~4 Hz mode: <code>link-rate-low</code>) as receiver loss: the existing failsafe cuts the motors about 250 ms later and the board does not re-arm by itself. “absent” means none were seen since boot, so loss detection uses channel frames only.</p>
     <p className="muted" data-rx-link-help="rf-mode">The RF mode number a receiver reports is not a loss signal: ExpressLRS 4.x reports its 900 MHz 25 Hz rate as RF mode 0, which is a healthy link. Firmware before this change reported <code>rf-mode-low</code> for RF mode 0; update the firmware if you see it.</p>
+    <CrsfTelemetrySection host={host} connectionStatus={connectionStatus} postFlashGate={postFlashGate} refreshStatus={refreshStatus}/>
     <h3>Receiver connection</h3>
     <p><label htmlFor="receiver-protocol">Receiver protocol</label>{" "}
       <select id="receiver-protocol" aria-describedby="receiver-protocol-help" value="CRSF" disabled={!editable}
@@ -136,7 +138,7 @@ export function ReceiverPage() {
     <details><summary>Connection troubleshooting</summary>
       <p>CRC errors: {responding?reading!.crc_errors:"—"} · Stream resets: {responding?reading!.stream_resets:"—"}</p>
       <p>Waiting: check receiver power, transmitter binding, CRSF output and the selected RX pad. Increasing CRC errors: check wiring, common ground and the receiver’s baud setting. A frame is stale after 250 ms without valid channel data.</p>
-      <p>Frame count and counters restart after a UART or mapping change. RSSI telemetry is not implemented in this version; uplink link quality comes from CRSF link statistics when the receiver sends them.</p>
+      <p>Frame count and counters restart after a UART or mapping change. Uplink link quality (RSSI/LQ) comes from CRSF link statistics when the receiver sends them. On firmware with CRSF telemetry (storage scope crsf_telemetry), the flight controller can send Battery (0x08), Attitude (0x1E) and Flight Mode (0x21) telemetry back to the radio; see CRSF telemetry above.</p>
     </details>
   </div>;
 }

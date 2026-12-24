@@ -1,6 +1,7 @@
 import { MockFailsafeSettings } from "../../../protocol/src/failsafe-mock";
 import { MockBeaconSettings } from "../../../protocol/src/beacon-mock";
 import { MockLevelTuning } from "../../../protocol/src/level-tuning-mock";
+import { MockCrsfTelemetry } from "../../../protocol/src/crsf-telemetry-mock";
 /* Copyright 2026 Robert Leclercq. SPDX-License-Identifier: Apache-2.0 */
 import { boardIdMockVersion, type BoardIdMockScenario } from "@bobflight/protocol";
 import { ARM_REFUSED_PREFIX, mockArmRefusal, mockArmSwitchEdge, mockLegacyArm, type ArmCliMockScenario, type MockArmGateState } from "@bobflight/protocol";
@@ -33,6 +34,7 @@ import {
   isFailsafeCliCommand,
   isBeaconCliCommand,
   isLevelTuningCliCommand,
+  isCrsfTelemetryCliCommand,
   type RpmFilterMockScenario,
   MockMotorDirection,
   type MotorDirectionMockScenario,
@@ -124,6 +126,7 @@ export class MockBobFlightHost implements BobFlightHost {
   private readonly failsafeSettings = new MockFailsafeSettings();
   private readonly beaconSettings = new MockBeaconSettings();
   private readonly levelTuning = new MockLevelTuning();
+  private readonly crsfTelemetry = new MockCrsfTelemetry();
 
   constructor(opts?: { connectDelayMs?: number; gyroHealthy?: boolean; loopRateScenario?: LoopRateMockScenario; gyroNotchScenario?: GyroNotchMockScenario; rpmFilterScenario?: RpmFilterMockScenario; motorDirectionScenario?: MotorDirectionMockScenario; receiverLinkScenario?: ReceiverLinkMockScenario; gyroHealthScenario?: GyroHealthMockScenario; boardIdScenario?: BoardIdMockScenario; armCli?: ArmCliMockScenario }) {
     this.armCli = opts?.armCli ?? "check";
@@ -236,7 +239,7 @@ export class MockBobFlightHost implements BobFlightHost {
 
   async sendCommand(cmd: CliCommand): Promise<string> {
     if (/[\r\n]/.test(cmd)) throw new Error(`unsupported CLI command: ${String(cmd)}`);
-    if (!isModeRangeCommand(cmd) && !isControlSourceCommand(cmd) && !ALLOWED_CLI_COMMANDS.includes(cmd) && !/^(receiver|receiver_map (?:AETR|TAER)|receiver_uart [123467]|motor_test [0-4]|motor_pulse [1-4] (?:[0-9]|[1-9][0-9]|100)|motor_seq|dshot(?: (?:300|600))?)$/.test(cmd) && !/^(get erpm_m[1-4]|get dshot_telem_m[1-4]|get dshot_bidir|set dshot_bidir (?:on|off))$/.test(cmd) && !isGyroNotchCliCommand(cmd) && !isRpmFilterCliCommand(cmd) && !isFailsafeCliCommand(cmd) && !isBeaconCliCommand(cmd) && !isLevelTuningCliCommand(cmd)) {
+    if (!isModeRangeCommand(cmd) && !isControlSourceCommand(cmd) && !ALLOWED_CLI_COMMANDS.includes(cmd) && !/^(receiver|receiver_map (?:AETR|TAER)|receiver_uart [123467]|motor_test [0-4]|motor_pulse [1-4] (?:[0-9]|[1-9][0-9]|100)|motor_seq|dshot(?: (?:300|600))?)$/.test(cmd) && !/^(get erpm_m[1-4]|get dshot_telem_m[1-4]|get dshot_bidir|set dshot_bidir (?:on|off))$/.test(cmd) && !isGyroNotchCliCommand(cmd) && !isRpmFilterCliCommand(cmd) && !isFailsafeCliCommand(cmd) && !isBeaconCliCommand(cmd) && !isLevelTuningCliCommand(cmd) && !isCrsfTelemetryCliCommand(cmd)) {
       throw new Error(`unsupported CLI command: ${String(cmd)}`);
     }
     if (this.status !== "connected") {
@@ -413,12 +416,13 @@ export class MockBobFlightHost implements BobFlightHost {
     {const fs=this.failsafeSettings.handle(cmd,this.armed);if(fs!==null)return fs;}
     {const bc=this.beaconSettings.handle(cmd,this.armed,this.bench.active);if(bc!==null)return bc;}
     {const lt=this.levelTuning.handle(cmd,this.armed,this.bench.active);if(lt!==null)return lt;}
+    {const ct=this.crsfTelemetry.handle(cmd,this.armed,this.bench.active);if(ct!==null)return ct;}
     {const md=this.motorDirection.handle(cmd,this.armed,this.bench.active);if(md!==null)return md;}
     const sensorReply = mockSensorReply(cmd, this.armed);
     if (sensorReply !== null) return sensorReply;
     if(cmd==="reboot") this.receiver.reset();
     const receiverReply=this.receiver.handle(cmd,this.armed,this.bench.active);
-    if(receiverReply!==null)return receiverReply;
+    if(receiverReply!==null)return receiverReply.includes("receiver_end: 1") ? receiverReply.replace("receiver_end: 1", this.crsfTelemetry.receiverLines().join("\r\n") + "\r\nreceiver_end: 1") : receiverReply;
     const benchReply = this.bench.handle(cmd, this.armed);
     if (benchReply !== null) return benchReply;
     switch (cmd) {

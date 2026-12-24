@@ -5,6 +5,7 @@
 #include "drivers/rx.h"
 #include "drivers/rx_internal.h"
 #include "drivers/crsf.h"
+#include "drivers/crsf_telemetry.h"
 #include "flight/failsafe.h"
 #include "hal/hal.h"
 #include "board/board.h"
@@ -77,11 +78,15 @@ void rx_init(void)
     }
 }
 
+/* Weak: host unit tests linking rx.c without crsf_telemetry.c. */
+__attribute__((weak)) void crsf_telemetry_poll(void) {}
+
 void rx_poll(void)
 {
     if (g_proto && g_proto->poll) {
         g_proto->poll();
     }
+    crsf_telemetry_poll(); /* N9: at most one telemetry frame per 100 ms */
 }
 
 const float *rx_channels(void)

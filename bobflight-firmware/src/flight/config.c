@@ -364,3 +364,10 @@ float config_angle_limit_deg(void){return g_level[0];}
 float config_angle_strength(void){return g_level[1];}
 float config_angle_max_rate_dps(void){return g_level[2];}
 float config_horizon_transition_pct(void){return g_level[3];}
+
+/* N9 CRSF telemetry TX enable (schema 14, append-only; LAYOUT_BYTES 336 -> 340).
+ * Overrides the weak default in crsf_telemetry.c. */
+static uint8_t g_crsf_telemetry=1u;
+bool config_crsf_telemetry(void){return g_crsf_telemetry!=0u;}
+bool config_crsf_telemetry_set(unsigned v){if(v>1u)return false;g_crsf_telemetry=(uint8_t)v;return true;}
+void config_crsf_telemetry_defaults(void){g_crsf_telemetry=1u;}

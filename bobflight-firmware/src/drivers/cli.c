@@ -59,6 +59,8 @@ static void cli_write_str(const char *s)
 #include "drivers/failsafe_cli.h"
 #include "drivers/beacon_cli.h"
 #include "drivers/level_cli.h"
+#include "drivers/telemetry_cli.h"
+#include "drivers/crsf_telemetry.h"
 #include "drivers/defaults_cli.h"
 
 static void cmd_control_mode(void)
@@ -222,13 +224,16 @@ static void cmd_receiver(void)
         "channels: %.3f %.3f %.3f %.3f %.3f %.3f %.3f %.3f %.3f %.3f %.3f %.3f %.3f %.3f %.3f %.3f\r\n"
         "persistence: %s\r\n"
         "rx_link_stats: %s\r\nrx_link_lq: %s\r\nrx_loss_reason: %s\r\n"
+        /* Additive (N9): CRSF telemetry TX state and counters, before the end marker. */
+        "telemetry_enabled: %u\r\ntelemetry_tx_frames: %lu\r\ntelemetry_tx_errors: %lu\r\n"
         "receiver_end: 1\r\n",
         b?b->rx_uart:0,crsf_map(),link,age==UINT32_MAX?-1L:(long)(age>2147483647u?2147483647u:age),
         (unsigned long)rx_frame_count(),(unsigned long)crsf_crc_errors(),(unsigned long)crsf_stream_resets(),
         arming_state()==ARM_ARMED,bench_motor_active(),failsafe_active(),
         (double)ch[0],(double)ch[1],(double)ch[2],(double)ch[3],(double)ch[4],(double)ch[5],(double)ch[6],(double)ch[7],
         (double)ch[8],(double)ch[9],(double)ch[10],(double)ch[11],(double)ch[12],(double)ch[13],(double)ch[14],(double)ch[15],persist_backend(),
-        rx_link_stats_present()?"present":"absent",lq,rx_loss_reason_name(rx_loss_reason()));
+        rx_link_stats_present()?"present":"absent",lq,rx_loss_reason_name(rx_loss_reason()),
+        config_crsf_telemetry()?1u:0u,(unsigned long)crsf_telemetry_tx_frames(),(unsigned long)crsf_telemetry_tx_errors());
     cli_write_str(buf);
 }
 
@@ -331,6 +336,10 @@ static void cmd_get(const char *key)
     if (cmd_get_level(key)) {
         return;
     }
+    /* N9 CRSF telemetry enable. */
+    if (cmd_get_crsf_telemetry(key)) {
+        return;
+    }
     if (strcmp(key, "loop_rate_hz") == 0) {
         snprintf(buf, sizeof(buf), "loop_rate_hz=%lu\r\n", (unsigned long)loop_rate_setting_get());
         cli_write_str(buf);
@@ -374,6 +383,10 @@ static void cmd_set(const char *key, const char *valstr)
     }
     /* N7 Angle/Horizon tuning: integer/float bounds, disarmed, no bench test, no gyro calibration. */
     if (cmd_set_level(key, valstr)) {
+        return;
+    }
+    /* N9 CRSF telemetry: strict 0|1, disarmed, no bench test, no gyro calibration. */
+    if (cmd_set_crsf_telemetry(key, valstr)) {
         return;
     }
     /* motor_direction (schema 10): motor-test refusal and token check. */

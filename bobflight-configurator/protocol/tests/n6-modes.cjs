@@ -60,8 +60,8 @@ function dump(scope, count, extra = []) {
 }
 
 test('storage: schema 14 scopes pre-N4 (27) / N4 (28) / N8 (29) / N6 (30) accepted; current scope ends ,modes_aux', () => {
-  assert.ok(p.STORAGE_SCOPE_V14.endsWith(',failsafe,beacon,modes_aux,level_tuning'));
-  assert.equal(p.STORAGE_SCOPE_V14, p.STORAGE_SCOPE_V14_N7);
+  assert.ok(p.STORAGE_SCOPE_V14.endsWith(',failsafe,beacon,modes_aux,level_tuning,crsf_telemetry'));
+  assert.equal(p.STORAGE_SCOPE_V14, p.STORAGE_SCOPE_V14_N9);
   assert.equal(p.STORAGE_SCOPE_V14_N7, p.STORAGE_SCOPE_V14_N6 + ',level_tuning');
   assert.deepEqual([p.STORAGE_SCOPE_V14_PRE_N4, p.STORAGE_SCOPE_V14_N4, p.STORAGE_SCOPE_V14_N8, p.STORAGE_SCOPE_V14_N6].map((s) => s.split(',').length), [27, 28, 29, 30]);
   for (const s of [p.STORAGE_SCOPE_V14_PRE_N4, p.STORAGE_SCOPE_V14_N4, p.STORAGE_SCOPE_V14_N8, p.STORAGE_SCOPE_V14_N6]) assert.equal(p.isAcceptedV14Scope(s), true, s);
@@ -78,7 +78,7 @@ test('export: # mode_count 8 and new mode_range rows only with modes_aux', () =>
   assert.throws(() => p.parseConfigurationExport(dump(p.STORAGE_SCOPE_V14_N4, 4, ['mode_range PREARM 1 3 1700 2100']), 'dump'), /without modes_aux/);
   assert.throws(() => p.parseConfigurationExport(dump(p.STORAGE_SCOPE_V14_N6, 8, ['mode_range BEEPER 1 3 2100 1700']), 'dump'), /Invalid export range|Unsupported export command/);
   const n8 = p.detectOlderFirmware(p.readVerifiedLiveStorage(['storage_api: 1', 'backend: flash', 'schema: 14', 'state: saved', 'dirty: 0', 'generation: 2', 'last_error: none', 'scope: ' + p.STORAGE_SCOPE_V14_N8, 'armed: 0', 'bench_active: 0', 'calibration_active: 0', 'flight_enabled: 0', 'storage_end: 1', ''].join('\r\n')));
-  assert.deepEqual(n8.missingScopes, ['modes_aux', 'level_tuning'], 'older-firmware flags pre-N6 schema 14');
+  assert.deepEqual(n8.missingScopes, ['modes_aux', 'level_tuning', 'crsf_telemetry'], 'older-firmware flags pre-N6 schema 14');
 });
 
 test('arm refusal: prearm token is known and explained', () => {

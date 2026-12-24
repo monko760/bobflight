@@ -107,6 +107,19 @@ def f2_expected_status(golden):
     print('NOTE status: expected also has F2 settings_ok right after failsafe')
     return dict(golden, status=keys[:i] + F2_SETTINGS_OK_STATUS_KEYS + keys[i:])
 
+# N9 CRSF telemetry (frozen contract): `receiver` gains exactly three keys,
+# telemetry_enabled, telemetry_tx_frames, telemetry_tx_errors, in that order,
+# right after the S2 link keys and immediately before receiver_end.
+N9_RECEIVER_TELEMETRY_KEYS = ['telemetry_enabled', 'telemetry_tx_frames', 'telemetry_tx_errors']
+
+def n9_expected_receiver(golden):
+    keys = golden.get('receiver')
+    if keys is None:
+        return golden
+    assert keys[-1] == 'receiver_end' and keys[-4:-1] == S2_RECEIVER_LINK_KEYS, keys
+    assert not set(N9_RECEIVER_TELEMETRY_KEYS) & set(keys), 'already has N9 keys'
+    return dict(golden, receiver=keys[:-1] + N9_RECEIVER_TELEMETRY_KEYS + ['receiver_end'])
+
 def main():
     if sys.argv[1] == '--capture':
         exe, board = sys.argv[2], sys.argv[3]
@@ -114,7 +127,7 @@ def main():
         return
     exe, board = sys.argv[1], sys.argv[2]
     golden = json.load(open(GOLDEN))['tmotor_f7_v2' if board=='matek_f722_px' else board]
-    golden = s2_expected_receiver(golden)
+    golden = n9_expected_receiver(s2_expected_receiver(golden))
     got = capture(exe)
     golden = f2_expected_status(n2_expected_status(s3_expected_status(golden)))
     notes = []

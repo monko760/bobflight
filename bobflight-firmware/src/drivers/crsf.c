@@ -11,6 +11,7 @@
 #include "drivers/crsf.h"
 #include "board/board.h"
 #include "hal/hal.h"
+#include "drivers/crsf_telemetry.h"
 
 #include <string.h>
 
@@ -229,6 +230,7 @@ static bool crsf_init(void)
     const board_t *b = board_get();
     g_uart = NULL;
     g_rxlen = 0;
+    crsf_telemetry_reset(); /* N9: UART/map change, load or boot restarts the telemetry schedule + counters */
     g_crc_errors = g_stream_resets = 0;
     g_polled = false;
     if (!b || !board_pins_live() || b->rx_uart == 0) {
@@ -296,9 +298,18 @@ const rx_protocol_t rx_crsf = {
     .poll = crsf_poll,
 };
 
+/* Weak: host unit tests linking crsf.c without crsf_telemetry.c. */
+__attribute__((weak)) void crsf_telemetry_reset(void) {}
+
 bool crsf_uart_bound(void)
 {
     return g_uart != NULL;
+}
+
+/* N9: the bound receiver UART for full-duplex telemetry TX (NULL when unbound). */
+hal_uart_t *crsf_uart_handle(void)
+{
+    return g_uart;
 }
 
 void crsf_to_controls(const float raw[16],float controls[16]) {

@@ -39,7 +39,7 @@ async function main(){
     for(const raw of replies){const r=parseReceiver(raw);assert.equal(r.map,'TAER');assert.equal(r.link,idleLink);assert.equal(r.frames,0);
       /* FW S2: the three link-statistics lines sit before the end marker. */
       assert.deepEqual([r.rx_link_stats,r.rx_link_lq,r.rx_loss_reason],['absent','unavailable','no-frames']);
-      assert.match(raw,/persistence: \S+\r\nrx_link_stats: absent\r\nrx_link_lq: unavailable\r\nrx_loss_reason: no-frames\r\nreceiver_end: 1$/);}
+      assert.match(raw,/persistence: \S+\r\nrx_link_stats: absent\r\nrx_link_lq: unavailable\r\nrx_loss_reason: no-frames\r\ntelemetry_enabled: [01]\r\ntelemetry_tx_frames: \d+\r\ntelemetry_tx_errors: \d+\r\nreceiver_end: 1$/);}
     assert.match(run.stdout,/receiver map refused/);
   }
   console.log('PASS receiver parser, stale/invalid/incomplete rejection, settings guards, client allowlist and optional firmware readback');

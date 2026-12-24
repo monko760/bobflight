@@ -37,7 +37,7 @@ static void put_record(uint32_t off,uint32_t schema,uint32_t board_id,uint32_t g
 int main(void){
  const uint32_t tag=rd(settings_v13_record+8);
  CHECK(CONFIG_STORE_SCHEMA==14,"schema stays 14");
- CHECK(LAYOUT_BYTES==336u,"LAYOUT_BYTES %u",(unsigned)LAYOUT_BYTES);
+ CHECK(LAYOUT_BYTES==340u,"LAYOUT_BYTES %u",(unsigned)LAYOUT_BYTES);
  CHECK(AUX_MODES_OFFSET==288u,"aux modes offset");
  CHECK(MODE_COUNT==8&&MODE_BEEPER==4&&MODE_PREARM==5&&MODE_AIRMODE==6&&MODE_FAILSAFE==7,"mode ids");
 
@@ -45,10 +45,10 @@ int main(void){
  memset(flash,255,sizeof flash);reboot();
  CHECK(persist_save(),"fresh save: %s",persist_last_error());
  uint8_t rec[PAYLOAD_BYTES];memcpy(rec,saved,sizeof rec);
- CHECK(get32(rec+256)==336u,"saved layout %u",(unsigned)get32(rec+256));
+ CHECK(get32(rec+256)==340u,"saved layout %u",(unsigned)get32(rec+256));
  CHECK(rec[77]==4u,"p[77] stays 4 (%u)",rec[77]);
  for(unsigned i=0;i<4;i++){const uint8_t *r=rec+288+i*8;CHECK(r[0]==0&&r[1]==1&&get16(r+2)==1700&&get16(r+4)==2100&&r[6]==0&&r[7]==0,"default row %u",i);}
- for(unsigned i=336;i<PAYLOAD_BYTES;i++)if(rec[i]){CHECK(0,"reserved %u",i);break;}
+ for(unsigned i=340;i<PAYLOAD_BYTES;i++)if(rec[i]){CHECK(0,"reserved %u",i);break;}
 
  /* Round trip. */
  CHECK(configure_reference_aircraft(),"reference aircraft");
@@ -82,8 +82,8 @@ int main(void){
   CHECK(aux_modes_default(),"pre-N6 layout %u modes 4..7 default disabled",(unsigned)layouts[li]);
   CHECK(mode_is(MODE_ARM,true,5,1600,2100),"pre-N6 layout %u keeps ARM range",(unsigned)layouts[li]);
   CHECK(!memcmp(saved+80,base_modes,32),"pre-N6 layout %u keeps bytes 80..111",(unsigned)layouts[li]);
-  CHECK(get32(saved+256)==336u&&!persist_load_failed(),"pre-N6 layout %u upgraded",(unsigned)layouts[li]);
-  CHECK(persist_save()&&get32(saved+256)==336u&&saved[77]==4u,"save after pre-N6 load writes 320");
+  CHECK(get32(saved+256)==340u&&!persist_load_failed(),"pre-N6 layout %u upgraded",(unsigned)layouts[li]);
+  CHECK(persist_save()&&get32(saved+256)==340u&&saved[77]==4u,"save after pre-N6 load writes 320");
  }
 
  /* Schema 13 record: migrates, modes 4..7 disabled. */
@@ -91,7 +91,7 @@ int main(void){
  CHECK(mode_range_set(MODE_FAILSAFE,true,9,1000,1200),"dirty failsafe before v13 load");
  CHECK(persist_load(),"v13 load: %s",persist_last_error());
  CHECK(aux_modes_default()&&!strcmp(persist_stored_schema(),"13"),"v13 modes 4..7 defaults");
- CHECK(get32(saved+256)==336u,"v13 upgraded layout");
+ CHECK(get32(saved+256)==340u,"v13 upgraded layout");
 
  /* Invalid stored rows in a 320-byte record are refused. */
  struct{unsigned off;unsigned idx;uint8_t v;}bad8[]={
@@ -123,9 +123,9 @@ int main(void){
   memset(flash,255,sizeof flash);put_record(0,14,tag,7,pre,1024,true);reboot();
   CHECK(!persist_load()&&!strcmp(persist_last_error(),"invalid_settings"),"nonzero reserved");}
  /* Newer layout 324 refused. */
- {uint8_t pre[PAYLOAD_BYTES];memcpy(pre,n6,sizeof pre);wr(pre+256,340u);
+ {uint8_t pre[PAYLOAD_BYTES];memcpy(pre,n6,sizeof pre);wr(pre+256,344u);
   memset(flash,255,sizeof flash);put_record(0,14,tag,7,pre,1024,true);reboot();
-  CHECK(!persist_load()&&!strcmp(persist_last_error(),"newer_settings"),"newer layout 340: %s",persist_last_error());}
+  CHECK(!persist_load()&&!strcmp(persist_last_error(),"newer_settings"),"newer layout 344: %s",persist_last_error());}
 
  if(failures){fprintf(stderr,"%d failure(s)\n",failures);return 1;}
  puts("PASS N6 modes persistence: schema 14, layout 320 round trip, p[77]==4 kept, pre-N6 layouts 288/276/260 and schema 13 load modes 4..7 disabled, invalid stored rows refused");
