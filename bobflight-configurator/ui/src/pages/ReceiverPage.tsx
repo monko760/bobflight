@@ -24,6 +24,8 @@ export function ReceiverPage() {
   const [receivedAt,setReceivedAt]=useState(0);
   const [clock,setClock]=useState(0);
   const epoch=useRef(0), chain=useRef<Promise<unknown>>(Promise.resolve());
+  // N9: bumped after a backup restore so CrsfTelemetrySection re-reads crsf_telemetry.
+  const [restoreCount,setRestoreCount]=useState(0);
   function accept(next:ReceiverReading) {
     setReading(next);setReceivedAt(performance.now());setError("");
     setUart(old=>old??next.uart);
@@ -85,6 +87,7 @@ export function ReceiverPage() {
   return <div className="panel">
     <h2>Receiver</h2>
     <StoragePanel requiredScope="receiver_map" blocked={pending||!reading||uart!==reading.uart||map!==reading.map} onRestored={async()=>{
+      setRestoreCount(c=>c+1);
       try{
         const next=parseReceiver(await host.sendCommand("receiver"));
         accept(next);setUart(next.uart);setMap(next.map);
@@ -106,7 +109,7 @@ export function ReceiverPage() {
     <ReceiverLinkReadout reading={responding?reading:null}/>
     <p className="muted" data-rx-link-help="loss">Once the receiver has sent link statistics, the firmware treats LQ 0, no statistics for more than 1 second, or a link too slow to fly (fewer than 8 channel frames per second, such as a ~4 Hz mode: <code>link-rate-low</code>) as receiver loss: the existing failsafe cuts the motors about 250 ms later and the board does not re-arm by itself. “absent” means none were seen since boot, so loss detection uses channel frames only.</p>
     <p className="muted" data-rx-link-help="rf-mode">The RF mode number a receiver reports is not a loss signal: ExpressLRS 4.x reports its 900 MHz 25 Hz rate as RF mode 0, which is a healthy link. Firmware before this change reported <code>rf-mode-low</code> for RF mode 0; update the firmware if you see it.</p>
-    <CrsfTelemetrySection host={host} connectionStatus={connectionStatus} postFlashGate={postFlashGate} refreshStatus={refreshStatus}/>
+    <CrsfTelemetrySection key={restoreCount} host={host} connectionStatus={connectionStatus} postFlashGate={postFlashGate} refreshStatus={refreshStatus}/>
     <h3>Receiver connection</h3>
     <p><label htmlFor="receiver-protocol">Receiver protocol</label>{" "}
       <select id="receiver-protocol" aria-describedby="receiver-protocol-help" value="CRSF" disabled={!editable}

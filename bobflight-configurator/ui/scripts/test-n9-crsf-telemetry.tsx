@@ -80,6 +80,14 @@ async function mount(o: Opts) {
       return raw;
     },
     saveSettings: () => mock.saveSettings(), restoreDefaults: () => mock.restoreDefaults(),
+    getVersion: async () => String(await mock.getVersion()),
+    getStatus: async () => mock.getStatus(),
+    sendBackupCommand: async (cmd: string) => {
+      sent.push("<backup> " + cmd);
+      const s = /^set crsf_telemetry (\S+)$/.exec(cmd);
+      if (s) { value = s[1] as "0" | "1"; return "ok crsf_telemetry=" + value + "\r\n"; }
+      return String(await mock.sendBackupCommand(cmd));
+    },
   };
   (globalThis as Record<string, unknown>).__setupTestHost = {
     host, connectionStatus: "connected", version: "BobFlight test", status: null,
@@ -175,10 +183,36 @@ await test("Power & Battery: read-only CRSF Battery note only on N9 firmware", a
   await done(n9);
   const pre = await mount({ scope: STORAGE_SCOPE_V14_N7, page: "power" });
   await sleep(400);
-  assert.equal(byTestId("power-crsf-telemetry-note"), undefined, "no note on pre-N9");
+  assert.ok(!byTestId("power-crsf-telemetry-note"), "no note on pre-N9");
   assert.equal(pre.sent.filter((c) => /crsf_telemetry/.test(c)).length, 0);
   await done(pre);
 });
 
-console.log("PASS N9 CRSF telemetry section: " + passed + "/7");
+await test("backup restore with set crsf_telemetry 0 reloads the CRSF telemetry toggle (1 -> 0), Save stays disabled", async () => {
+  const r = await mount({ scope: STORAGE_SCOPE_V14_N9 });
+  assert.ok(await waitFor(() => !!byTestId("crsf-telemetry") && !!button("Save CRSF telemetry")), text());
+  assert.equal(checkbox().checked, true);
+  const version = String(await r.mock.sendCommand("version" as CliCommand));
+  const board = (/board_id:\s*(\S+)/.exec(version) ?? [])[1] ?? "mock-board";
+  const backup = ["# bobflight_config: 1", "# schema: 14", "# board: " + board, "# firmware: 0.2.0", "# kind: dump", "# mode_count: 8",
+    "# scope: " + STORAGE_SCOPE_V14_N9, "# excludes: gyro_calibration", "# accel_calibrated: no", "# accel_bias: 0 0 0", "# accel_scale: 1 1 1",
+    "# accel_storage: not-calibrated", "# calibration_restore: metadata-only-recalibrate-if-flash-lost", "set crsf_telemetry 0", "# config_end: 1", ""].join("\n");
+  const input = byTestId("backup-restore-file");
+  assert.ok(input, "file picker");
+  const file = { name: "n9-backup.txt", text: async () => backup };
+  flushSync(() => reactProps(input).onChange({ target: { files: [file] }, currentTarget: { files: [file] } }));
+  assert.ok(await waitFor(() => !!byTestId("backup-restore-preview")), text());
+  await sleep(300);
+  const apply = button("Apply backup to RAM")!;
+  assert.ok(apply && !isDisabled(apply), "Apply enabled: " + text().slice(0, 600));
+  flushSync(() => reactProps(apply).onClick({}));
+  assert.ok(await waitFor(() => /Applied .* RAM only/.test(text()), 8000), text());
+  assert.ok(r.sent.includes("<backup> set crsf_telemetry 0"), r.sent.join(","));
+  assert.equal(r.value(), "0");
+  assert.ok(await waitFor(() => !!byTestId("crsf-telemetry") && !checkbox().checked, 4000), "toggle follows restored crsf_telemetry 0");
+  assert.ok(isDisabled(button("Save CRSF telemetry")!), "Save disabled when clean after restore");
+  await done(r);
+});
+
+console.log("PASS N9 CRSF telemetry section: " + passed + "/8");
 process.exit(0);
