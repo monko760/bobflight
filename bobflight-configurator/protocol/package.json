@@ -40,7 +40,8 @@
     "test:storage-accel-cal-saved": "tsc && node tests/storage-accel-cal-saved.cjs",
     "test:defaults-scoped": "tsc && node tests/defaults-scoped.cjs",
     "test:backup-restore": "tsc && node tests/backup-restore.cjs",
-    "test:settings-diff": "tsc && node tests/settings-diff.cjs"
+    "test:settings-diff": "tsc && node tests/settings-diff.cjs",
+    "test:older-firmware": "tsc && node tests/older-firmware.cjs"
   },
   "engines": {
     "node": ">=18"

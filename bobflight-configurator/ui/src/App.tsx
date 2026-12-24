@@ -17,6 +17,7 @@ import { ModesPage } from "./pages/ModesPage";
 import { MotorsPage } from "./pages/MotorsPage";
 import { SensorsPage } from "./pages/SensorsPage";
 import { BlackboxPage } from "./pages/BlackboxPage";
+import { OlderFirmwareBanner } from "./components/OlderFirmwareBanner";
 
 type Tab =
   | "blackbox"
@@ -95,6 +96,7 @@ export function Shell() {
           {SETTINGS_NOT_LOADED_BANNER}
         </div>
       )}
+      <OlderFirmwareBanner onOpenFlasher={() => selectTab("flasher")} />
       <div className="body">
         <nav className="sidenav" aria-label="Main">
           {(

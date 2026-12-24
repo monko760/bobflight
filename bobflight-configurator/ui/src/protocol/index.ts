@@ -41,6 +41,8 @@ export {parseBackupFile,matchBackupBoard,restoreRefusalReason,restoreReplyFailed
 export type {ParsedBackupFile,BoardMatchResult,RestoreGuardState,RestoreProgress,RestoreSequenceOptions,RestoreSequenceResult} from "@bobflight/protocol";
 export {parseChangedSettings,diffConfigurationExports,formatSettingsDiffReport,normalizeExportEntry,exportCommandLines,settingsDiffGroup,SETTINGS_DIFF_GROUPS,SETTINGS_DIFF_READ_ONLY_NOTICE,SETTINGS_DIFF_CALIBRATION_NOTE,SETTINGS_DIFF_BACKUP_NOTE,SETTINGS_DIFF_EMPTY_TEXT} from "@bobflight/protocol";
 export type {SettingsDiffGroup,SettingsDiffRow,ChangedSettingsResult,SettingsDiffIdentity,SettingsDiffChangedEntry,SettingsDiffSideEntry,ConfigurationExportDiff,SettingsDiffReportInput} from "@bobflight/protocol";
+export {detectOlderFirmware,readVerifiedLiveStorage} from "@bobflight/protocol";
+export type {OlderFirmwareNotice,OlderFirmwareStorageInput,VerifiedLiveStorageSnapshot} from "@bobflight/protocol";
 export {readAccelCalSaved,ACCEL_CAL_SAVED_UNKNOWN,type AccelCalSaved} from "@bobflight/protocol";
 export type {StorageSnapshot} from "@bobflight/protocol";
 
