@@ -104,6 +104,12 @@ export function PresetsPage() {
   }, [loadPreview, selected]);
 
   useEffect(() => () => { abort.current?.abort(); }, []);
+  useEffect(() => {
+    if (!connected && applying) {
+      cancel.current = true;
+      abort.current?.abort();
+    }
+  }, [connected, applying]);
 
   const armed = !!storage?.armed;
   const benchActive = !!storage?.benchActive;
@@ -338,7 +344,7 @@ export function PresetsPage() {
               <button
                 type="button"
                 data-testid="preset-apply-cancel"
-                onClick={() => { cancel.current = true; abort.current?.abort(); }}
+                onClick={() => { cancel.current = true; }}
               >
                 Cancel
               </button>

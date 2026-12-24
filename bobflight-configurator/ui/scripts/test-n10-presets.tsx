@@ -109,6 +109,7 @@ interface Opts {
   values?: Record<string, string>;
   refuseBackup?: Record<string, string>;
   holdBackup?: Promise<void>;
+  holdBackupAfter?: number;
   storageUnreadableOnApply?: boolean;
 }
 
@@ -122,6 +123,7 @@ async function mount(o: Opts = {}) {
   let connected = o.connected !== false;
   let storageReads = 0;
   let holdBackup = o.holdBackup;
+  let backupSends = 0;
   const storageReply = () => [
     "storage_api: 1", "backend: flash", "schema: 14",
     "state: " + (dirty ? "dirty" : "saved"),
@@ -172,10 +174,11 @@ async function mount(o: Opts = {}) {
       if (/^receiver_map (AETR|TAER)$/.test(c)) return "ok\r\n";
       return "unknown — try help\r\n";
     },
-    sendBackupCommand: async (cmd: string) => {
+    sendBackupCommand: async (cmd: string, opts?: { signal?: AbortSignal }) => {
       sent.push("<backup> " + cmd);
-      if (holdBackup) await holdBackup;
-      if (!connected) throw new Error("disconnected");
+      backupSends++;
+      if (holdBackup && backupSends > (o.holdBackupAfter ?? 0)) await holdBackup;
+      if (!connected || opts?.signal?.aborted) throw new Error("disconnected");
       if (o.refuseBackup?.[cmd]) return o.refuseBackup[cmd];
       if (/^receiver_map (AETR|TAER)$/.test(cmd)) return "ok\r\n";
       return applySet(cmd);
@@ -387,6 +390,8 @@ await test("Apply refusal on command 3 shows the error after the dump reload", a
   assert.ok(await waitFor(() => !!byTestId("preset-preview-table") && !isDisabled(byTestId("preset-apply-ram"))), text());
   clickEl(byTestId("preset-apply-ram"));
   assert.ok(await waitFor(() => !!byTestId("preset-error") && /set failed: armed/.test(visibleText(byTestId("preset-error"))), 4000), text());
+  assert.ok(await waitFor(() => !!byTestId("preset-preview-table"), 4000), "preview reloaded after partial refusal");
+  assert.ok(/set failed: armed/.test(visibleText(byTestId("preset-error"))), "refusal reason survives preview reload");
   assert.ok(r.sent.includes("<backup> set rate_center_roll 120"));
   assert.ok(r.sent.includes("<backup> set rate_center_pitch 120"));
   assert.equal(r.sent.includes("<backup> set rate_expo_roll 0.5"), false, r.sent.join(","));
@@ -398,16 +403,19 @@ await test("Apply refusal on command 3 shows the error after the dump reload", a
 await test("Cancel partway shows the cancel reason and unlocks the page", async () => {
   let release!: () => void;
   const hold = new Promise<void>((resolve) => { release = resolve; });
-  const r = await mount({ holdBackup: hold });
+  const r = await mount({ holdBackup: hold, holdBackupAfter: 1 });
   clickEl(byTestId("preset-rates-smooth-cinematic"));
   assert.ok(await waitFor(() => !!byTestId("preset-preview-table") && !isDisabled(byTestId("preset-apply-ram"))), text());
   clickEl(byTestId("preset-apply-ram"));
-  assert.ok(await waitFor(() => !!byTestId("preset-apply-cancel")), text());
+  assert.ok(await waitFor(() => r.values.rate_center_roll === "120" && !!byTestId("preset-apply-cancel")), text());
   clickEl(byTestId("preset-apply-cancel"));
   release();
   r.releaseBackup();
   assert.ok(await waitFor(() => !!byTestId("preset-error") && /cancelled/i.test(visibleText(byTestId("preset-error"))), 4000), text());
+  assert.ok(await waitFor(() => !!byTestId("preset-preview-table"), 4000), "preview reloaded after partial cancel");
+  assert.ok(/cancelled/i.test(visibleText(byTestId("preset-error"))), "cancel reason survives preview reload");
   assert.equal(r.sent.includes("save"), false);
+  assert.ok(r.sent.filter((c) => c.startsWith("<backup> ")).length < 9, r.sent.join(","));
   assert.ok(await waitFor(() => !byTestId("preset-apply-cancel") && !!byTestId("preset-apply-ram")), text());
   await done(r);
 });
@@ -435,19 +443,22 @@ await test("preset click during Apply is ignored and does not lock the page", as
 await test("USB drop during Apply unlocks the page after reconnect", async () => {
   let release!: () => void;
   const hold = new Promise<void>((resolve) => { release = resolve; });
-  const r = await mount({ holdBackup: hold });
+  const r = await mount({ holdBackup: hold, holdBackupAfter: 1 });
   clickEl(byTestId("preset-rates-smooth-cinematic"));
   assert.ok(await waitFor(() => !!byTestId("preset-preview-table") && !isDisabled(byTestId("preset-apply-ram"))), text());
   clickEl(byTestId("preset-apply-ram"));
-  assert.ok(await waitFor(() => !!byTestId("preset-apply-cancel")), text());
+  assert.ok(await waitFor(() => r.values.rate_center_roll === "120" && !!byTestId("preset-apply-cancel")), text());
+  const sentAtDrop = r.sent.filter((c) => c.startsWith("<backup> ")).length;
   r.setConnected(false);
   release();
   r.releaseBackup();
-  assert.ok(await waitFor(() => /Disconnected/.test(text()), 4000), text());
+  assert.ok(await waitFor(() => /Disconnected/.test(text()) && !byTestId("preset-apply-cancel"), 4000), text());
+  await sleep(200);
+  assert.equal(r.sent.filter((c) => c.startsWith("<backup> ")).length, sentAtDrop, "no remaining preset commands after USB drop: " + r.sent.join(","));
   r.setConnected(true);
   assert.ok(await waitFor(() => !!byTestId("preset-preview-table") && !byTestId("preset-apply-cancel"), 4000), text());
   clickEl(byTestId("preset-rates-smooth-cinematic"));
-  assert.ok(await waitFor(() => !!byTestId("preset-apply-ram")), text());
+  assert.ok(await waitFor(() => !!byTestId("preset-apply-ram") && !isDisabled(byTestId("preset-rates-crisp-racing"))), text());
   await done(r);
 });
 
