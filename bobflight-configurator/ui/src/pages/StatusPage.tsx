@@ -44,7 +44,9 @@ export function StatusPage() {
   const armDisabled =
     !connected || busy || !armCliCheck || shouldDisableArm(status) || status?.arm === "armed";
   const statusRefusal = armCliCheck ? statusArmRefusal(status) : null;
-  const disarmDisabled = !connected || busy || status?.arm !== "armed";
+  // F5 bench safety: Disarm is always available while connected and idle, even
+  // when the cached status is missing or stale (e.g. still says disarmed).
+  const disarmDisabled = !connected || busy;
 
   async function runConfirmed(cmd: CliCommand) {
     setBusy(true);
