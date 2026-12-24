@@ -117,6 +117,28 @@ async function withMock(fn) {
   assert.match(p.matchBackupBoard("kakute_f7_hdv", "").reason, /could not be verified/);
   console.log("PASS rejects oversized, truncated, bad-schema, unsafe, foreign/unverifiable boards, and reports empty diff");
 
+  for (const reply of ["err nope", "error: bad line", "invalid value", "usage: set <key> <value>", "ERR timeout", "Error: refused later"]) {
+    assert.equal(p.restoreReplyFailed(reply), true, reply);
+  }
+  assert.equal(p.restoreReplyFailed("ok rate_max_roll=900\r\n"), false);
+  {
+    const sent = [];
+    const r = await p.runRestoreSequence({
+      send: async (cmd) => {
+        sent.push(cmd);
+        if (cmd === "set rate_max_pitch 910") return "usage: set <key> <value>\r\n";
+        return `ok ${cmd.slice(4)}\r\n`;
+      },
+      commands: ["set rate_max_roll 900", "set rate_max_pitch 910", "set rate_max_yaw 920"],
+      guards: guards({ commandCount: 3 }),
+    });
+    assert.equal(r.status, "error");
+    assert.equal(r.index, 2);
+    assert.match(r.reply, /usage:/);
+    assert.deepEqual(sent, ["set rate_max_roll 900", "set rate_max_pitch 910"]);
+  }
+  console.log("PASS err/error/invalid/usage first-line replies count as restore failures");
+
   const refuseCases = [
     [{ connected: false }, /not connected/],
     [{ postFlashGate: true }, /flashing/],

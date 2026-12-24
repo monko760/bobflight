@@ -54,6 +54,10 @@ export function BackupRestoreSection({
     } catch {
       setStorage(null);
     }
+    if (status?.board) {
+      setConnectedBoard(status.board);
+      return;
+    }
     try {
       const version = await host.getVersion();
       const id = parseBoardIdentity(version.endsWith("\r\n") ? version : `${version}\r\n`);
@@ -75,6 +79,26 @@ export function BackupRestoreSection({
   useEffect(() => {
     if (panelStorage) setStorage(panelStorage);
   }, [panelStorage]);
+
+  useEffect(() => {
+    return () => {
+      cancel.current = true;
+      abort.current?.abort();
+    };
+  }, [host, connected]);
+
+  useEffect(() => {
+    if (!connected) {
+      setStorage(null);
+      setConnectedBoard(null);
+      return;
+    }
+    if (status?.board) setConnectedBoard(status.board);
+    if (parsed) void refreshLive();
+    // refreshLive reads the current host/status; parsed is included so a file picked
+    // while disconnected re-checks the board as soon as a connection appears.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [host, connected, status?.board, parsed]);
 
   async function onFile(file: File | undefined) {
     setParseError("");

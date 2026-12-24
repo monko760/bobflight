@@ -62,6 +62,7 @@ interface Rig {
   host: ReturnType<typeof createHostWithTransport>;
   ctx: Record<string, unknown>;
   render(): void;
+  unmount(): void;
   done(): Promise<void>;
 }
 
@@ -81,6 +82,7 @@ async function rig(o: StorageSimOptions = {}, ctxOver: Record<string, unknown> =
   return {
     fw, host, ctx,
     render() { flushSync(() => root!.render(<StoragePanel />)); },
+    unmount() { if (root) { root.unmount(); root = null; } },
     async done() { if (root) root.unmount(); root = null; await host.disconnect(); await sleep(10); },
   };
 }
@@ -246,6 +248,90 @@ async function main() {
       assert.ok(/Restore refused|not connected|0 commands|could not be verified|flashing|disarm|motor|calibration|unsupported|fresh_install|invalid_record|newer_settings/i.test(pageText()), `${c.name} reason: ${pageText()}`);
       await r.done();
     }
+  });
+
+  await test("unmount mid-restore aborts and stops sending remaining commands", async () => {
+    const r = await rig();
+    r.render();
+    assert.ok(await waitFor(() => /Controller flash/.test(pageText())));
+    const dump = await r.host.sendCommand("dump all");
+    const parsed = parseBackupFile(dump);
+    const orig = r.host.sendBackupCommand!.bind(r.host);
+    const sent: string[] = [];
+    r.host.sendBackupCommand = async (cmd, opts) => {
+      sent.push(cmd);
+      if (sent.length === 1) {
+        const pending = orig(cmd, opts);
+        await sleep(20);
+        r.unmount();
+        return pending;
+      }
+      return orig(cmd, opts);
+    };
+    await pick(dump, "unmount.txt");
+    click("Apply backup to RAM");
+    assert.ok(await waitFor(() => sent.length >= 1, 4000), "first restore command started");
+    await sleep(200);
+    assert.ok(sent.length < parsed.commands.length, `unmount stopped remaining commands: ${sent.length}/${parsed.commands.length}`);
+    assert.ok(!r.fw.log.includes("save"));
+    await r.done();
+  });
+
+  await test("disconnect mid-restore aborts and stops sending remaining commands", async () => {
+    const r = await rig();
+    r.render();
+    assert.ok(await waitFor(() => /Controller flash/.test(pageText())));
+    const dump = await r.host.sendCommand("dump all");
+    const parsed = parseBackupFile(dump);
+    const orig = r.host.sendBackupCommand!.bind(r.host);
+    const sent: string[] = [];
+    r.host.sendBackupCommand = async (cmd, opts) => {
+      sent.push(cmd);
+      if (sent.length === 1) {
+        const pending = orig(cmd, opts);
+        await sleep(20);
+        r.ctx.connectionStatus = "disconnected";
+        r.render();
+        return pending;
+      }
+      return orig(cmd, opts);
+    };
+    await pick(dump, "disconnect.txt");
+    click("Apply backup to RAM");
+    assert.ok(await waitFor(() => sent.length >= 1, 4000), "first restore command started");
+    await sleep(200);
+    assert.ok(sent.length < parsed.commands.length, `disconnect stopped remaining commands: ${sent.length}/${parsed.commands.length}`);
+    assert.ok(!r.fw.log.includes("save"));
+    await r.done();
+  });
+
+  await test("picking a file while disconnected then connecting updates the board-match verdict without re-picking", async () => {
+    const r = await rig({}, { connectionStatus: "disconnected", status: null });
+    r.render();
+    const dump = emptyDiff.replace("# kind: diff", "# kind: dump").replace("# config_end: 1", "set rate_max_roll 900\n# config_end: 1");
+    await pick(dump, "later-connect.txt");
+    assert.match(pageText(), /not connected|could not be verified/);
+    assert.ok(isDisabled(button("Apply backup to RAM")));
+    r.ctx.connectionStatus = "connected";
+    r.ctx.status = parseStatus(await r.host.sendCommand("status"));
+    r.render();
+    assert.ok(await waitFor(() => /Board match: backup mock-board matches connected mock-board/.test(pageText()), 4000), pageText());
+    assert.ok(await waitFor(() => /Controller flash/.test(pageText()) && !isDisabled(button("Apply backup to RAM")), 4000), pageText());
+    await r.done();
+  });
+
+  await test("reconnecting to a different board updates the board-match verdict without re-picking", async () => {
+    const r = await rig();
+    r.render();
+    assert.ok(await waitFor(() => /Controller flash/.test(pageText())));
+    const dump = await r.host.sendCommand("dump all");
+    await pick(dump, "board-change.txt");
+    assert.match(pageText(), /Board match: backup mock-board matches connected mock-board/);
+    r.ctx.status = { ...(r.ctx.status as object), board: "kakute_f7_hdv" };
+    r.render();
+    assert.ok(await waitFor(() => /does not match connected board kakute_f7_hdv|backup mock-board does not match/.test(pageText()) || /kakute_f7_hdv/.test(pageText()), 4000), pageText());
+    assert.ok(isDisabled(button("Apply backup to RAM")), pageText());
+    await r.done();
   });
 
   console.log(`PASS backup-restore UI: ${passed} tests`);

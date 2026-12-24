@@ -212,6 +212,7 @@ export function restoreReplyFailed(reply: string): boolean {
   const first = text.split("\n")[0].trim();
   if (first === "unknown key" || first === "unknown — try help") return true;
   if (/^set failed\b/.test(first)) return true;
+  if (/^(?:err(?:or)?|invalid|usage)\b/i.test(first)) return true;
   if (/\brefused\b/i.test(first) || /\bfailed\b/i.test(first)) return true;
   return false;
 }
