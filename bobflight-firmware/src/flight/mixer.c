@@ -57,10 +57,19 @@ void mixer_update(const pid_axis_out_t *pid, float throttle, float motor_out[MIX
         return;
     }
 
-    if(!isfinite(throttle) || (pid && (!isfinite(pid->roll)||!isfinite(pid->pitch)||!isfinite(pid->yaw)))){for(unsigned i=0;i<4;i++)motor_out[i]=0;return;}
+    /* Non-finite input while armed: hold every motor at the F4 idle floor
+     * instead of stopping it (dshot.c also floors armed packets at 48). */
+    if(!isfinite(throttle) || (pid && (!isfinite(pid->roll)||!isfinite(pid->pitch)||!isfinite(pid->yaw)))){
+        const bf_config_t *c = config_get();
+        const float floor_mt = (c && isfinite(c->min_throttle)) ? clampf(c->min_throttle, 0.01f, 0.2f) : 0.01f;
+        for(unsigned i=0;i<4;i++)motor_out[i]=floor_mt;
+        return;
+    }
 
     cfg = config_get();
-    mt = cfg ? clampf(cfg->min_throttle, 0.f, 0.2f) : 0.f;
+    /* F4: mixer_update only runs while armed, so the floor is never below 0.01
+     * (also for a missing config or a stale/NaN min_throttle). */
+    mt = (cfg && isfinite(cfg->min_throttle)) ? clampf(cfg->min_throttle, 0.01f, 0.2f) : 0.01f;
     thr = clampf(throttle, 0.f, 1.f);
     if (thr < mt) {
         thr = mt;

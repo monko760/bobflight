@@ -318,6 +318,24 @@ if(BOBFLIGHT_HOST_SMOKE AND NOT CMAKE_CROSSCOMPILING)
   target_include_directories(bobflight_n4_failsafe_persist_test PRIVATE tests)
   target_link_libraries(bobflight_n4_failsafe_persist_test m)
   add_test(NAME n4_failsafe_persist COMMAND bobflight_n4_failsafe_persist_test)
+  # F4: min_throttle 0.01..0.2 and pre-F4 stored values clamped on load.
+  add_executable(bobflight_f4_min_throttle_persist_test tests/host_f4_min_throttle_persist.c src/sched/loop_rate_setting.c src/flight/config.c src/flight/mode_range.c src/drivers/sensor_calibration.c src/drivers/power.c)
+  target_include_directories(bobflight_f4_min_throttle_persist_test PRIVATE tests)
+  target_link_libraries(bobflight_f4_min_throttle_persist_test m)
+  add_test(NAME f4_min_throttle_persist COMMAND bobflight_f4_min_throttle_persist_test)
+  # N5: PID at idle with airmode off (P+D run, I held at 0) + F4 armed DShot floor.
+  add_executable(bobflight_n5_idle_pid_test
+    tests/host_n5_idle_pid.c
+    src/sched/scheduler.c src/sched/tasks.c
+    src/drivers/rx.c src/drivers/crsf.c src/drivers/dshot.c
+    src/flight/arming.c src/flight/failsafe.c src/flight/attitude.c
+    src/flight/config.c src/flight/pid.c src/flight/filter.c src/flight/rates.c
+    src/flight/horizon.c src/flight/mode_range.c src/flight/mixer.c tests/scheduler_profile_hal_stub.c tests/gyro_filter_dt_stub.c)
+  target_compile_definitions(bobflight_n5_idle_pid_test PRIVATE BOBFLIGHT_HOST=1)
+  target_link_libraries(bobflight_n5_idle_pid_test m)
+  foreach(n5_case airmode-off airmode-on disarm)
+    add_test(NAME n5_idle_pid_${n5_case} COMMAND bobflight_n5_idle_pid_test ${n5_case})
+  endforeach()
   # N4: live failsafe runtime with custom failsafe_* settings.
   add_executable(bobflight_n4_failsafe_runtime_test tests/host_n4_failsafe_runtime.c src/flight/failsafe.c src/flight/arming.c src/flight/config.c)
   target_link_libraries(bobflight_n4_failsafe_runtime_test m)

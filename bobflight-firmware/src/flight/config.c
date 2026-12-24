@@ -240,7 +240,8 @@ bool config_set_key(const char *key,float value){
   if(value<10.f||value>2000.f)return false;
 
  }else if(!strcmp(key,"min_throttle")){
-  if(value<0.f||value>0.2f)return false;
+  /* F4: armed motors never stop, so the idle floor is at least 0.01. */
+  if(value<0.01f||value>0.2f)return false;
  }else if(!strcmp(key,"gyro_lpf_hz")||!strcmp(key,"dterm_lpf_hz")){
   if(value!=0.f&&(value<10.f||value>1000.f))return false;
  }else if(!strncmp(key,"gyro_notch",10)){

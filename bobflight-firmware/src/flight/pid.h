@@ -47,6 +47,11 @@ void pid_set_dt(float dt);
  * (pid_process_denom / gyro_hz). D uses max(measured dt, floor); P, I and the
  * D low-pass keep the measured dt. 0 or out of (0, 20 ms) disables the floor. */
 void pid_set_d_dt_floor(float dt);
+/* N5: zero the three I accumulators only (P/D history and timing untouched). */
+void pid_reset_i(void);
+/* N5: while held, pid_update keeps every I accumulator and I contribution at 0.
+ * Cleared by pid_init(). */
+void pid_set_i_hold(bool hold);
 void pid_update(const float gyro_dps[3], const float setpoint_dps[3],
                 pid_axis_out_t *out);
 

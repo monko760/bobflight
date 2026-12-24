@@ -49,7 +49,8 @@
     "test:backup-restore": "node scripts/run-backup-restore.mjs",
     "test:failsafe-page": "node scripts/run-failsafe-page.mjs",
     "test:settings-diff": "node scripts/run-settings-diff.mjs",
-    "test:older-firmware": "node scripts/run-older-firmware.mjs"
+    "test:older-firmware": "node scripts/run-older-firmware.mjs",
+    "test:pid-idle-warnings": "node scripts/run-pid-idle-warnings.mjs"
   },
   "dependencies": {
     "@bobflight/protocol": "file:../protocol",

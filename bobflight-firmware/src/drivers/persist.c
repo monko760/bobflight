@@ -98,6 +98,8 @@ static bool lpf_hz_valid(float hz){
  return hz>=10.f&&hz<=1000.f;
 }
 static bool flight_idle_valid(const uint8_t *p){
+ /* F4: records saved before F4 may hold min_throttle 0..0.01; they still load
+  * (clamped to 0.01 below). Negative, NaN, Inf or > 0.2 stay invalid_settings. */
  float mt=getfloat(p+176);if(!isfinite(mt)||mt<0.f||mt>0.2f)return false;
  if(p[180]>1)return false;
  for(unsigned i=181;i<184;i++)if(p[i])return false;
@@ -242,7 +244,7 @@ static bool persist_load_record(void){
  const board_t *b=board_get();uint32_t uart=get32(p+72);
  if(uart!=b->rx_uart&&!board_select_rx_uart(uart)){last_error="invalid_uart";load_error=true;return false;}
  for(unsigned i=0;i<18;i++)(void)config_set_key(keys[i],values[i]);
- (void)config_set_key("min_throttle",getfloat(p+176));
+ {float mt=getfloat(p+176);if(mt<0.01f)mt=0.01f;(void)config_set_key("min_throttle",mt);} /* F4 upgrade clamp */
  (void)config_set_key("airmode",(float)p[180]);
  (void)config_set_key("gyro_lpf_hz",getfloat(p+184));
  (void)config_set_key("dterm_lpf_hz",getfloat(p+188));

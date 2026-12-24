@@ -50,6 +50,9 @@ void dshot_write(const float m[4]){memcpy(motors,m,sizeof(motors));}
 #include <math.h>
 static unsigned updates,sets,resets,floors;static float measured_dt,d_dt_floor;
 void pid_init(void){resets++;}
+static unsigned i_resets;static bool i_hold;
+void pid_reset_i(void){i_resets++;}
+void pid_set_i_hold(bool hold){i_hold=hold;if(hold)i_resets++;}
 void pid_set_dt(float dt){sets++;measured_dt=dt;}
 void pid_set_d_dt_floor(float dt){floors++;d_dt_floor=dt;}
 void pid_update(const float g[3],const float s[3],pid_axis_out_t *out){(void)g;(void)s;updates++;*out=(pid_axis_out_t){0};}

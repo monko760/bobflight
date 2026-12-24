@@ -213,11 +213,13 @@ int main(void){
         loop_pid();loop_mixer_dshot();
         CHECK(NEAR(captured.roll,0.0005f*(float)div));
     }
-    /* Existing low-throttle reset and restart priming stay effective. */
+    /* N5: low throttle with airmode off zeroes only I (P is 0 here, so output 0);
+     * raising the stick again keeps the timing epoch, so I resumes at once
+     * instead of a re-prime cycle with zero output. */
     CHECK(prime(CONTROL_MODE_ACRO));tick(1000);CHECK(NEAR(captured.roll,0.0005f));
     rc[3]=0;tick(1000);CHECK(NEAR(captured.roll,0));
-    rc[3]=0.4f;tick(1000);CHECK(NEAR(captured.roll,0));
-    tick(1000);CHECK(NEAR(captured.roll,0.0005f));
+    rc[3]=0.4f;tick(1000);CHECK(NEAR(captured.roll,0.0005f));
+    tick(1000);CHECK(NEAR(captured.roll,0.001f));
     /* Existing health and invalid-time disarming stays in place, even in Acro. */
     healthy=false;tick(1000);CHECK(arm==ARM_DISARMED);
     for(unsigned i=0;i<4;i++)CHECK(motors[i]==0);
