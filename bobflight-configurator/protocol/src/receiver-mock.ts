@@ -35,6 +35,7 @@ export class MockReceiver {
   /** The FC state this scenario models: failsafe active (status `failsafe: ACTIVE`) whenever the report says `failsafe: 1`. */
   failsafeActive(): boolean { return FIXTURES[this.scenario].failsafe==="1"; }
   reset(): void { this.map="AETR"; }
+  currentMap(): string { return this.map; }
   handle(line:string,armed:boolean,bench:boolean):string|null {
     if(line.startsWith("receiver_uart ")) return "receiver UART refused (no physical UART in mock)\r\n";
     if(line.startsWith("receiver_map ")) {

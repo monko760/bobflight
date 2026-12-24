@@ -72,6 +72,8 @@ export class MockStorageFirmware {
   readonly mockOptions: MockSerialOptions;
   liveSensors: boolean;
   private sampleSeq = 0;
+  /** Live `power` values. Restore/`power_config` update these so the Power page can re-read cells. */
+  power = { voltage_scale: 11, current_mv_per_amp: 0, current_offset_mv: 0, cells: 4, warning_cell_v: 3.5, critical_cell_v: 3.3, capacity_mah: 1300 };
 
   constructor(o: StorageSimOptions = {}) {
     this.backend = o.backend ?? "flash";
@@ -113,12 +115,13 @@ export class MockStorageFirmware {
 
   /** `power` report shaped as cli.c cmd_power. */
   powerReply(): string {
+    const p = this.power;
     return [
       "power_api: 1", "valid: 1", "present: 1", "current_valid: 0", "consumption_valid: 0",
       "voltage: 16.400", "amps: 0.000", "consumed_mah: 0.000", "warning: ok",
-      "voltage_scale: 11", "current_mv_per_amp: 0", "current_offset_mv: 0",
-      "cells: 4", "warning_cell_v: 3.500", "critical_cell_v: 3.300", "capacity_mah: 1300",
-      "raw_voltage: 1830", "raw_current: 0", `persistence: ${this.backend}`, "power_end: 1",
+      `voltage_scale: ${p.voltage_scale}`, `current_mv_per_amp: ${p.current_mv_per_amp}`, `current_offset_mv: ${p.current_offset_mv}`,
+      `cells: ${p.cells}`, `warning_cell_v: ${p.warning_cell_v.toFixed(3)}`, `critical_cell_v: ${p.critical_cell_v.toFixed(3)}`,
+      `capacity_mah: ${p.capacity_mah}`, "raw_voltage: 1830", "raw_current: 0", `persistence: ${this.backend}`, "power_end: 1",
     ].join("\r\n") + "\r\n";
   }
 
@@ -164,6 +167,12 @@ class StorageSimPort extends EventEmitter implements SerialPortLike {
     if (once?.length) { const text = once.shift()!; if (!once.length) fw.replyOnce.delete(line); if (text !== null) this.reply(line, text, 1); return; }
     if (line === "storage") { this.reply(line, fw.storageReply(), fw.storageMs); return; }
     if (line === "save") { const r = fw.saveReply(); this.reply(line, r, fw.saveMs); return; }
+    if (line.startsWith("power_config ")) {
+      const v = line.split(" ").slice(1).map(Number);
+      if (v.length === 7 && v.every((n) => Number.isFinite(n))) {
+        fw.power = { voltage_scale: v[0], current_mv_per_amp: v[1], current_offset_mv: v[2], cells: v[3], warning_cell_v: v[4], critical_cell_v: v[5], capacity_mah: v[6] };
+      }
+    }
     if (line === "power") { this.reply(line, fw.powerReply(), 1); return; }
     if (line === "sensors" && fw.liveSensors) { this.reply(line, fw.sensorsReply(), 1); return; }
     if (MUTATING.test(line)) fw.markDirty();

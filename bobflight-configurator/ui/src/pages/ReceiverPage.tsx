@@ -83,7 +83,12 @@ export function ReceiverPage() {
   }
   return <div className="panel">
     <h2>Receiver</h2>
-    <StoragePanel requiredScope="receiver_map" blocked={pending||!reading||uart!==reading.uart||map!==reading.map}/>
+    <StoragePanel requiredScope="receiver_map" blocked={pending||!reading||uart!==reading.uart||map!==reading.map} onRestored={async()=>{
+      try{
+        const next=parseReceiver(await host.sendCommand("receiver"));
+        accept(next);setUart(next.uart);setMap(next.map);
+      }catch{setUart(null);setMap(null);}
+    }}/>
     <p>Remove propellers, power the receiver and turn on your transmitter. Move one control at a time and check its name and direction below.</p>
     <p role="status" className={live?"":"banner-warn"}>
       {!connected?"Connect your board first.":!responding?"No current receiver diagnostics.":linkLabels[reading!.link]}
