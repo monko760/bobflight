@@ -48,6 +48,14 @@ static bool pid_extras_cli_parse_number(const char *t, bool integer_only, float 
     for (const char *p = t; *p; p++) {
         if (*p >= '0' && *p <= '9') { digit = true; continue; }
         if (*p == '.' && !dot && !integer_only) { dot = true; continue; }
+        /* %.9g spells values below 1e-4 with an exponent: accept what get/dump print. */
+        if ((*p == 'e' || *p == 'E') && digit && !integer_only) {
+            p++;
+            if (*p == '+' || *p == '-') p++;
+            if (!*p) return false;
+            for (; *p; p++) if (*p < '0' || *p > '9') return false;
+            break;
+        }
         return false;
     }
     if (!digit) return false;

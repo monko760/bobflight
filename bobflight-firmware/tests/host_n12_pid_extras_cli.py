@@ -31,6 +31,7 @@ assert gets(lines) == [f'{k}={DEFAULTS[k]}' for k in KEYS], gets(lines)
 
 # Valid sets.
 good = [('pid_roll_f', '0.01', '0.00999999978'), ('pid_pitch_f', '0.02', '0.0199999996'), ('pid_yaw_f', '.005', '0.00499999989'),
+        ('pid_roll_f', '0.00005', '4.99999987e-05'), ('pid_roll_f', '4.99999987e-05', '4.99999987e-05'),
         ('pid_roll_f', '0', '0'), ('tpa_rate', '75', '75'), ('tpa_rate', '0', '0'), ('tpa_breakpoint', '20', '20'),
         ('tpa_breakpoint', '95', '95'), ('iterm_relax', '1', '1'), ('iterm_relax', '0', '0'),
         ('iterm_relax_cutoff_hz', '5', '5'), ('iterm_relax_cutoff_hz', '50', '50')]
@@ -42,13 +43,13 @@ assert gets(lines) == [f'{k}={e}' for k, _, e in good], gets(lines)
 
 # Invalid sets leave the value unchanged.
 bad = {
- 'pid_roll_f': ['0.03', 'nan', 'inf', '-0.01', '-1', '1e-2', '0x1', '', 'abc', '0.02.1', '+0.01'],
- 'pid_pitch_f': ['0.021', 'NaN', 'Infinity'],
+ 'pid_roll_f': ['0.03', 'nan', 'inf', '-0.01', '-1', '1e-', '0x1', '', 'abc', '0.02.1', '+0.01'],
+ 'pid_pitch_f': ['0.021', 'NaN', 'Infinity', '1e', '1e+', 'e-05', '1e-5e-2', '1e-2.5', '5e-05x'],
  'pid_yaw_f': ['0.0200001 x', '0,01'],
- 'tpa_rate': ['76', '01', '-1', '2.0', '100', '', 'x', '0.5'],
+ 'tpa_rate': ['76', '01', '-1', '2.0', '100', '', 'x', '0.5', '3e1', '1e1'],
  'tpa_breakpoint': ['19', '96', '065', '65.0', '-20', 'nan'],
  'iterm_relax': ['01', '2', '-1', '1.0', '0.0', 'on', 'true', ''],
- 'iterm_relax_cutoff_hz': ['4', '51', '015', '15.0', '-15', ''],
+ 'iterm_relax_cutoff_hz': ['4', '51', '015', '15.0', '-15', '', '1.5e1'],
 }
 cmds, nbad = [], 0
 for k in KEYS: cmds.append(f'set {k} ' + {'pid_roll_f': '0.01', 'pid_pitch_f': '0.01', 'pid_yaw_f': '0.01', 'tpa_rate': '10', 'tpa_breakpoint': '60', 'iterm_relax': '1', 'iterm_relax_cutoff_hz': '20'}[k])
@@ -111,6 +112,19 @@ assert size <= 3072, size
 assert 'set pid_roll_f 0.012345679' in text[s:e] or 'set pid_roll_f' in text[s:e], text[s:e]
 refused = [l for l in lines if l.startswith('set failed') or l.startswith('mode_range refused')]
 assert not refused, refused
+
+# %.9g exponent round trip: dump/diff lines for feedforward <= 0.0001 replay byte-identical.
+lines, _ = run(['set pid_roll_f 0.00005', 'set pid_pitch_f 0.0001', 'set pid_yaw_f 5E-5', 'dump all', 'diff all'])
+exported = [l for l in lines if any(l.startswith('set ' + k + ' ') for k in KEYS[:3])]
+assert exported.count('set pid_roll_f 4.99999987e-05') == 2, exported
+assert any(l.startswith('set pid_pitch_f ') and 'e-0' in l for l in exported), exported
+lines2, _ = run(['set pid_roll_f 0', 'set pid_pitch_f 0', 'set pid_yaw_f 0'] + exported + ['dump all', 'diff all'])
+assert not [l for l in lines2 if l.startswith('set failed')], lines2
+replayed = [l for l in lines2 if any(l.startswith('set ' + k + ' ') for k in KEYS[:3])]
+assert replayed == exported, (replayed, exported)
+lines3, _ = run(['set pid_roll_f 4.99999987e-05', 'save', 'reboot', ' ' * 64, 'get pid_roll_f', 'dump all'], reinit=True)
+assert 'pid_roll_f=4.99999987e-05' in lines3, lines3
+assert 'set pid_roll_f 4.99999987e-05' in lines3, lines3
 
 # Save + reboot keeps values.
 lines, _ = run(['set pid_pitch_f 0.015', 'set tpa_rate 30', 'set iterm_relax 1', 'save', 'reboot', ' ' * 64, 'get pid_pitch_f', 'get tpa_rate', 'get iterm_relax', 'storage'], reinit=True)

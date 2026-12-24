@@ -67,12 +67,15 @@ test('value validation: binary32-safe pid_*_f [0, 0.02]; strict integers for TPA
 
 test('export value tokens and CLI allowlist are strict (reject 01, 2, 76, 19, 4, 0.03, nan, signs, exponents)', () => {
   for (const v of ['0', '0.0', '0.01', '0.00999999978', '0.02', '0.0199999996', '.01']) assert.equal(p.pidExtrasExportValueValid('pid_roll_f', v), true, v);
-  for (const v of ['0.03', 'nan', 'NaN', 'inf', '-0.01', '+0.01', '1e-2', '00.01', '01', '', ' 0.01', '0.', '0x1']) assert.equal(p.pidExtrasExportValueValid('pid_yaw_f', v), false, JSON.stringify(v));
+  // %.9g exponent spelling of feedforward <= 0.0001 (QA PR #129 blocker 2).
+  for (const v of ['4.99999987e-05', '9.99999975e-05', '1e-2', '1e-05', '0.5e-4', '5E-5']) assert.equal(p.pidExtrasExportValueValid('pid_roll_f', v), true, v);
+  for (const v of ['1e', '1e+', 'e-05', '1e-5e-2', '1e-2.5', '5e-05x', '3e-2', '-1e-05', '1e+2', '1E']) assert.equal(p.pidExtrasExportValueValid('pid_pitch_f', v), false, JSON.stringify(v));
+  for (const v of ['0.03', 'nan', 'NaN', 'inf', '-0.01', '+0.01', '1e-', '00.01', '01', '', ' 0.01', '0.', '0x1']) assert.equal(p.pidExtrasExportValueValid('pid_yaw_f', v), false, JSON.stringify(v));
   for (const [k, good, bad] of [
-    ['tpa_rate', ['0', '30', '75'], ['76', '01', '2.0', '-1', '100']],
+    ['tpa_rate', ['0', '30', '75'], ['76', '01', '2.0', '-1', '100', '3e1']],
     ['tpa_breakpoint', ['20', '65', '95'], ['19', '96', '065', '65.5']],
-    ['iterm_relax_cutoff_hz', ['5', '15', '50'], ['4', '51', '05', '15.0']],
-    ['iterm_relax', ['0', '1'], ['01', '2', '-1', '1.0', 'on']],
+    ['iterm_relax_cutoff_hz', ['5', '15', '50'], ['4', '51', '05', '15.0', '1.5e1']],
+    ['iterm_relax', ['0', '1'], ['01', '2', '-1', '1.0', 'on', '1e0']],
   ]) {
     for (const v of good) assert.equal(p.pidExtrasExportValueValid(k, v), true, k + ' ' + v);
     for (const v of bad) assert.equal(p.pidExtrasExportValueValid(k, v), false, k + ' ' + JSON.stringify(v));
@@ -93,6 +96,45 @@ test('export: N12 set lines accepted only with pid_extras in # scope; strict val
   for (const bad of ['set pid_roll_f 0.03', 'set pid_pitch_f -0.01', 'set pid_yaw_f nan', 'set tpa_rate 76', 'set tpa_rate 01', 'set tpa_breakpoint 19', 'set tpa_breakpoint 96', 'set iterm_relax 01', 'set iterm_relax 2', 'set iterm_relax_cutoff_hz 4', 'set iterm_relax_cutoff_hz 51', 'set tpa_rate', 'set iterm_relax 1 0'])
     assert.throws(() => p.parseConfigurationExport(dump(p.STORAGE_SCOPE_V14_N12, [bad]), 'dump'), /PID extras|Unsupported export command|Invalid/, bad);
   assert.throws(() => p.parseConfigurationExport(dump(p.STORAGE_SCOPE_V14_N12.replace(',pid_extras', ''), all, '8', '13'), 'dump'), /./, 'schema 13 never carries N12 lines');
+});
+
+test('export: %.9g exponent feedforward lines import; dump with 0.00005 round-trips', () => {
+  const cmds = ['set pid_roll_f 4.99999987e-05', 'set pid_pitch_f 9.99999975e-05', 'set pid_yaw_f 1e-2', 'set pid_yaw_f 5E-5'];
+  assert.equal(p.parseConfigurationExport(dump(p.STORAGE_SCOPE_V14_N12, cmds), 'dump').kind, 'dump');
+  for (const bad of ['set pid_roll_f 3e-2', 'set pid_pitch_f 1e', 'set pid_yaw_f 1e-5e-2', 'set tpa_rate 3e1', 'set iterm_relax_cutoff_hz 1.5e1'])
+    assert.throws(() => p.parseConfigurationExport(dump(p.STORAGE_SCOPE_V14_N12, [bad]), 'dump'), /PID extras|Unsupported export command|Invalid/, bad);
+});
+
+test('real BobFlightCliClient: all 21 N12 get/set commands pass the sendCommand allowlist; exponent feedforward round-trips', async () => {
+  const factory = new p.MockTransportFactory();
+  const client = new p.BobFlightCliClient(factory);
+  await client.connect({ path: p.MOCK_PORT_PATH, transport: 'mock' });
+  await new Promise((r) => setTimeout(r, 30));
+  try {
+    const st = await client.sendCommand('storage');
+    assert.ok(st.includes('pid_extras'), st);
+    let n = 0;
+    for (const k of KEYS) { const g = await client.sendCommand('get ' + k); assert.ok(g.trim().startsWith(k + '='), g); n++; }
+    const sets = { pid_roll_f: ['0.00005', '4.99999987e-05'], pid_pitch_f: ['4.99999987e-05', '4.99999987e-05'], pid_yaw_f: ['5E-5', '4.99999987e-05'], tpa_rate: ['30', '30'], tpa_breakpoint: ['50', '50'], iterm_relax: ['1', '1'], iterm_relax_cutoff_hz: ['20', '20'] };
+    for (const k of KEYS) {
+      const [v, e] = sets[k];
+      const r = await client.sendCommand('set ' + k + ' ' + v);
+      assert.equal(r.trim(), 'ok ' + k + '=' + e, k);
+      n++;
+      const g = await client.sendCommand('get ' + k);
+      assert.equal(g.trim(), k + '=' + e, k);
+      n++;
+    }
+    assert.equal(n, 21);
+    const d = await client.sendCommand('dump all');
+    assert.ok(d.includes('set pid_roll_f 4.99999987e-05'), d);
+    assert.equal(p.parseConfigurationExport(d.replace(/\r\n/g, '\n'), 'dump').kind, 'dump', 'dump with exponent feedforward imports');
+    await assert.rejects(client.sendCommand('set pid_roll_f 3e-2'), /unsupported CLI command/);
+    await assert.rejects(client.sendCommand('set tpa_rate 3e1'), /unsupported CLI command/);
+    await assert.rejects(client.sendCommand('set pid_roll_f 0.03'), /unsupported CLI command/);
+  } finally {
+    await client.disconnect();
+  }
 });
 
 test('mock FW: defaults, strict set, armed/bench refusals, dump all lists 7, diff all only non-default', async () => {

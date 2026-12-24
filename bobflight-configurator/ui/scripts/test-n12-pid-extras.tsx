@@ -15,6 +15,9 @@ import { createRoot, type Root } from "react-dom/client";
 import { installFakeDom, type FakeElement } from "./fixtures/fakeDom";
 import { PidPage } from "../src/pages/PidPage";
 import { STORAGE_SCOPE_V14_N9, STORAGE_SCOPE_V14_N12 } from "../../protocol/src/storage";
+import { createHostWithTransport } from "../src/protocol/createHost";
+import { MockStorageFirmware, StorageSimTransportFactory } from "../../protocol/src/storage-sim";
+import { pidExtrasDraftValid } from "../src/components/PidExtrasSection";
 
 const { container } = installFakeDom();
 const isEl = (n: unknown): n is FakeElement => !!n && (n as { nodeType?: number }).nodeType === 1;
@@ -225,4 +228,56 @@ await test("backup restore reloads PID extras: restored values are re-read when 
   flushSync(() => root2.unmount());
 });
 
-console.log("PASS N12 PID extras section: " + passed + "/7");
+// QA PR #129 blocker 2: firmware %.9g spells feedforward <= 0.0001 with an exponent.
+await test("exponent feedforward (4.99999987e-05) loads, is valid, and does not lock Save", async () => {
+  for (const v of ["4.99999987e-05", "9.99999975e-05", "1e-2", "5E-5"]) assert.equal(pidExtrasDraftValid("pid_roll_f", v), true, v);
+  for (const v of ["3e-2", "1e", "1e+", "e-05", "1e-5e-2", "-1e-05"]) assert.equal(pidExtrasDraftValid("pid_pitch_f", v), false, v);
+  for (const k of ["tpa_rate", "tpa_breakpoint", "iterm_relax_cutoff_hz"]) assert.equal(pidExtrasDraftValid(k as never, "3e1"), false, k);
+  const fc: Fc = { scope: STORAGE_SCOPE_V14_N12, values: { ...defaults(), pid_roll_f: "4.99999987e-05" } };
+  const r = await mount(fc);
+  assert.ok(await waitFor(() => !!button("Save PID extras") && field("pid_roll_f").value === "4.99999987e-05"), text());
+  assert.equal(container.findAll((e) => e.getAttribute("data-testid") === "pid-extras-invalid").length, 0, "exponent value is not marked invalid");
+  setValue("tpa_rate", "30");
+  assert.ok(!isDisabled(button("Save PID extras")!), "Save for the other settings stays enabled");
+  const before = r.stats.refreshCalls;
+  click("Save PID extras");
+  assert.ok(await waitFor(() => text().includes("PID extras saved to controller flash and verified.")), text());
+  assert.deepEqual(r.sent.filter((c) => c.startsWith("set ") || c === "save"), ["set tpa_rate 30", "save"]);
+  assert.ok(await waitFor(() => r.stats.refreshCalls > before), "refreshStatus after verified Save");
+  assert.equal(field("pid_roll_f").value, "4.99999987e-05");
+  assert.equal(container.findAll((e) => e.getAttribute("data-testid") === "pid-extras-invalid").length, 0);
+  flushSync(() => r.root.unmount());
+});
+
+// QA PR #129 blocker 1: the real BobFlightCliClient allowlist (createHostWithTransport), not a stub host.
+await test("real client (createHostWithTransport): PID extras loads, saves 0.00005 and reloads the exponent readback", async () => {
+  const fw = new MockStorageFirmware({});
+  const host = createHostWithTransport(new StorageSimTransportFactory(fw));
+  await host.connect({ path: "sim://bobflight-storage", transport: "serial" });
+  const stats = { refreshCalls: 0 };
+  (globalThis as Record<string, unknown>).__setupTestHost = {
+    host, connectionStatus: "connected", status: {}, postFlashGate: false,
+    refreshStatus: async () => { stats.refreshCalls++; }, setLastError: () => {},
+  };
+  const root: Root = createRoot(container as never);
+  flushSync(() => root.render(<PidPage />));
+  assert.ok(await waitFor(() => !!button("Save PID extras") && field("tpa_breakpoint").value === "65", 8000), "section loaded through the real client: " + text());
+  assert.ok(!text().includes("unsupported CLI command"), text());
+  assert.equal(field("pid_roll_f").value, "0");
+  setValue("pid_roll_f", "0.00005");
+  setValue("tpa_rate", "30");
+  assert.ok(!isDisabled(button("Save PID extras")!), "Save enabled");
+  click("Save PID extras");
+  assert.ok(await waitFor(() => text().includes("PID extras saved to controller flash and verified."), 8000), text());
+  assert.ok(!text().includes("unsupported CLI command"), text());
+  assert.equal((await host.sendCommand("get pid_roll_f" as never)).trim(), "pid_roll_f=4.99999987e-05");
+  assert.ok(await waitFor(() => field("pid_roll_f").value === "4.99999987e-05"), "readback shows exponent spelling: " + field("pid_roll_f").value);
+  assert.equal(container.findAll((e) => e.getAttribute("data-testid") === "pid-extras-invalid").length, 0, "exponent readback stays valid");
+  setValue("tpa_breakpoint", "55");
+  assert.ok(!isDisabled(button("Save PID extras")!), "Save not locked after verified Save of 0.00005");
+  assert.ok(await waitFor(() => stats.refreshCalls > 0), "refreshStatus after verified Save");
+  flushSync(() => root.unmount());
+  await host.disconnect();
+});
+
+console.log("PASS N12 PID extras section: " + passed + "/9");

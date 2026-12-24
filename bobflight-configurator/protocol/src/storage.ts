@@ -41,7 +41,7 @@ export function validatePidExtrasValue(key:string,value:number):boolean{
 export function pidExtrasExportValueValid(key:string,value:string):boolean{
  if(!isPidExtrasKey(key))return false;
  if(key==='iterm_relax')return value==='0'||value==='1';
- if(pidExtrasKeyIsFloat(key)){if(!/^(?:(?:0|[1-9]\d*)(?:\.\d+)?|\.\d+)$/.test(value))return false;}
+ if(pidExtrasKeyIsFloat(key)){if(!/^(?:(?:0|[1-9]\d*)(?:\.\d+)?|\.\d+)(?:[eE][+-]?\d+)?$/.test(value))return false;}
  else if(!/^(?:0|[1-9]\d*)$/.test(value))return false;
  return validatePidExtrasValue(key,Number(value));
 }
@@ -202,7 +202,7 @@ export function parseConfigurationExport(raw:string,kind:'diff'|'dump'):Configur
   else {commands=true;if(line.startsWith('power_config ')||line.startsWith('dshot ')){
     if(!importable(headers.get('schema')))throw Error('Unexpected power/motor setting');
     if(line.startsWith('dshot ')){if(!/^dshot (300|600)$/.test(line))throw Error('Invalid DShot rate');}
-    else {const v=line.split(' ').slice(1).map(Number);if(v.length!==7||line.split(' ').slice(1).some(x=>!/^\d+(?:\.\d+)?(?:e[+-]?\d+)?$/.test(x))||v.some(x=>!Number.isFinite(x))||v[0]<1||v[0]>30||v[1]<0||v[1]>1000||(v[1]>0&&v[1]<1)||v[2]<0||v[2]>3300||!Number.isInteger(v[3])||v[3]<0||v[3]>6||v[5]<2.5||v[4]>4.3||v[5]>=v[4]||!Number.isInteger(v[6])||v[6]<0||v[6]>50000)throw Error('Invalid power setting');}
+    else {const v=line.split(' ').slice(1).map(Number);if(v.length!==7||line.split(' ').slice(1).some(x=>!/^\d+(?:\.\d+)?(?:[eE][+-]?\d+)?$/.test(x))||v.some(x=>!Number.isFinite(x))||v[0]<1||v[0]>30||v[1]<0||v[1]>1000||(v[1]>0&&v[1]<1)||v[2]<0||v[2]>3300||!Number.isInteger(v[3])||v[3]<0||v[3]>6||v[5]<2.5||v[4]>4.3||v[5]>=v[4]||!Number.isInteger(v[6])||v[6]<0||v[6]>50000)throw Error('Invalid power setting');}
     continue;
 }
    if(line.startsWith('set failsafe_')){const parts=line.split(' ');
@@ -226,7 +226,7 @@ export function parseConfigurationExport(raw:string,kind:'diff'|'dump'):Configur
     continue;}
    if(/^beacon(\s|$)/.test(line))throw Error('Unsupported export command');
    if(line.startsWith('set motor_direction ')){if(!importable(headers.get('schema'))||!/^set motor_direction (props-out|props-in)$/.test(line))throw Error('Invalid exported motor direction');continue;}
-   if(!/^(set [a-z][a-z0-9_]* -?\d+(?:\.\d+)?(?:e[+-]?\d+)?|receiver_uart [123467]|receiver_map (AETR|TAER)|mode_range (ARM|ANGLE|ACRO|HORIZON|BEEPER|PREARM|AIRMODE|FAILSAFE) [01] (?:[1-9]|1[0-2]) \d+ \d+|control_mode (angle|acro|horizon)|control_source (manual|aux))$/.test(line))throw Error('Unsupported export command');
+   if(!/^(set [a-z][a-z0-9_]* -?\d+(?:\.\d+)?(?:[eE][+-]?\d+)?|receiver_uart [123467]|receiver_map (AETR|TAER)|mode_range (ARM|ANGLE|ACRO|HORIZON|BEEPER|PREARM|AIRMODE|FAILSAFE) [01] (?:[1-9]|1[0-2]) \d+ \d+|control_mode (angle|acro|horizon)|control_source (manual|aux))$/.test(line))throw Error('Unsupported export command');
     if(line.startsWith('mode_range ')&&!isModeRangeCommand(line))throw Error('Invalid export range');
     /* N6: BEEPER/PREARM/AIRMODE/FAILSAFE rows only from firmware whose scope has modes_aux. */
     if(/^mode_range (BEEPER|PREARM|AIRMODE|FAILSAFE) /.test(line)&&!scopeHasModesAux(headers.get('scope')))throw Error('Unsupported export mode range without modes_aux');

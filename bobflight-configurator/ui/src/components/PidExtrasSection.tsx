@@ -44,7 +44,7 @@ export function pidExtrasDraftValid(key: PidExtrasKey, text: string): boolean {
   const t = text.trim();
   if (key === "iterm_relax") return t === "0" || t === "1";
   const field = PID_EXTRAS_FIELDS.find((f) => f.key === key)!;
-  if (field.integer ? !/^\d+$/.test(t) : !/^(?:\d+(?:\.\d+)?|\.\d+)$/.test(t)) return false;
+  if (field.integer ? !/^\d+$/.test(t) : !/^(?:\d+(?:\.\d+)?|\.\d+)(?:[eE][+-]?\d+)?$/.test(t)) return false;
   return validatePidExtrasValue(key, Number(t));
 }
 
