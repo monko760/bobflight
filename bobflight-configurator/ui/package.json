@@ -45,7 +45,8 @@
     "test:settings-not-loaded": "node scripts/run-settings-not-loaded.mjs",
     "test:settings-save-refresh": "node scripts/run-settings-save-refresh.mjs",
     "test:level-fallback": "esbuild scripts/test-level-fallback.tsx --bundle --platform=node --format=esm --packages=external --outfile=scripts/test-level-fallback.bundle.mjs --jsx=automatic && node scripts/test-level-fallback.bundle.mjs",
-    "test:backup-restore": "node scripts/run-backup-restore.mjs"
+    "test:backup-restore": "node scripts/run-backup-restore.mjs",
+    "test:settings-diff": "node scripts/run-settings-diff.mjs"
   },
   "dependencies": {
     "@bobflight/protocol": "file:../protocol",

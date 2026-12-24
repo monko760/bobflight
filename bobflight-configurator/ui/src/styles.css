@@ -233,6 +233,21 @@ main { flex: 1; padding: 1rem 1.25rem; overflow: auto; }
 .conn-connecting .dot, .conn-reconnecting .dot { background: #eab308; }
 .conn-error .dot { background: #ef4444; }
 .status-card-warn { border-color: #b45309; background: #2a1c0f; }
+.settings-diff-table {
+  width: 100%;
+  border-collapse: collapse;
+  margin: 0.4rem 0 0.75rem;
+  font-size: 0.9rem;
+}
+.settings-diff-table th,
+.settings-diff-table td {
+  text-align: left;
+  padding: 0.35rem 0.55rem;
+  border-bottom: 1px solid #2c3a4f;
+  vertical-align: top;
+}
+.settings-diff-table th { color: #8b9bb0; font-weight: 600; }
+[data-testid="settings-diff"] button.ghost { margin-top: 0.5rem; }
 .pill {
   display: inline-block;
   padding: 0.15rem 0.5rem;

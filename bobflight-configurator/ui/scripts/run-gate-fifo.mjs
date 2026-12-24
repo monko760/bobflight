@@ -23,6 +23,6 @@ await build({
     },
   }],
 });
-for (const f of [path.join("pages", "MotorsPage.tsx"), path.join("components", "StoragePanel.tsx"), path.join("components", "BackupRestoreSection.tsx")])
+for (const f of [path.join("pages", "MotorsPage.tsx"), path.join("components", "StoragePanel.tsx"), path.join("components", "BackupRestoreSection.tsx"), path.join("components", "SettingsDiffSection.tsx")])
   if (![...swapped].includes(f)) throw new Error(`expected useHost swapped for ${f}; got ${[...swapped].join(", ")}`);
 await import(pathToFileURL(outfile).href);
