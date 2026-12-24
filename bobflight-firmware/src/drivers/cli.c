@@ -82,7 +82,7 @@ static void cmd_help(void)
         "  status   - MCU, loops, arm, gyro, board\r\n"
         "  ports    - UART/USB pin mapping & roles\r\n"
         "  modes    - ARM & ANGLE mode ranges & active status\r\n"
-        "  mode_range <ARM|ANGLE|ACRO|HORIZON> <0|1> <1..12> <min> <max> - configure mode range\r\n"
+        "  mode_range <ARM|ANGLE|ACRO|HORIZON|BEEPER|PREARM|AIRMODE|FAILSAFE> <0|1> <1..12> <min> <max> - configure mode range\r\n"
         "  power - battery readings and configuration\r\n"
         "  power_config <divider> <mV/A or 0> <offset_mV> <cells or 0> <warn_V> <critical_V> <mAh> - until reboot\r\n"
         "  get      - get <key> (incl. erpm_m1..m4, dshot_telem_m1..m4, dshot_bidir)\r\n"

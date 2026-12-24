@@ -25,7 +25,8 @@ static void cli_write_str(const char *s){assert(strlen(output)+strlen(s)<sizeof(
 const board_t *board_get(void){return &board;}
 const mode_config_t *mode_range_get(mode_id_t m){return &modes[m];}
 /* Stub of the one mode-range defaults table (real table: host_defaults_single_source). */
-static const mode_config_t mode_defaults[4]={{true,1,1751,2100},{true,2,900,2100},{false,2,900,2100},{false,2,900,2100}};
+static const mode_config_t mode_defaults[MODE_COUNT]={{true,1,1751,2100},{true,2,900,2100},{false,2,900,2100},{false,2,900,2100}};
+const char *mode_range_name(mode_id_t m){static const char *const n[MODE_COUNT]={"ARM","ANGLE","ACRO","HORIZON","BEEPER","PREARM","AIRMODE","FAILSAFE"};return (unsigned)m<MODE_COUNT?n[m]:NULL;}
 const mode_config_t *mode_range_default(mode_id_t m){return (unsigned)m<MODE_COUNT?&mode_defaults[m]:NULL;}
 const char *crsf_map(void){return map;}
 control_mode_t control_mode_get(void){return long_mode?CONTROL_MODE_HORIZON:CONTROL_MODE_ANGLE;}

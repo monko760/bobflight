@@ -330,6 +330,8 @@ jobs:
         run: npm --prefix ui run test:sensors
       - name: Flight modes protocol and Modes tab safety
         run: npm --prefix protocol run test:flight-modes
+      - name: N6 radio-switch modes (8 modes, exact 4-or-8 validation, no false flight-mode conflict, modes_aux scope / mode_count 8, prearm label, Modes tab N6 + pre-N6)
+        run: npm --prefix protocol run test:n6-modes
       - name: Bootloader CLI parser, confirmation and transport
         run: npm --prefix protocol run test:bootloader
       - name: WebSerial smoke

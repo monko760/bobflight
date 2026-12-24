@@ -11,7 +11,7 @@ def verify(text):
  assert 'flight_enabled: 1' in text
  assert 'calibration_active: 0' in text
  assert 'armed: 0' in text
- assert len(re.findall(r'^mode: ',text,re.M))==4
+ assert len(re.findall(r'^mode: ',text,re.M))==8
  for row in ['ARM','ANGLE','ACRO','HORIZON']:assert f'mode: {row},' in text
 # Unified build: manual selection only; AUX source is refused, ranges remain editable storage.
 text=run('modes\ncontrol_source aux\nmode_range HORIZON 1 2 1301 1700\nmode_range ACRO 1 2 1701 2100\ncontrol_mode horizon\nmodes\n')

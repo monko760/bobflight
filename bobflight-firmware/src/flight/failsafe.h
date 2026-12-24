@@ -64,6 +64,9 @@ void failsafe_apply_config(void);
  * throttle in [0,1]. Returns false while the link is healthy.
  */
 bool failsafe_command_override(float sticks[4]);
+/* N6: a fresh ARM inactive->active edge is being attempted. Clears the manual
+ * FAILSAFE re-arm lock once the FAILSAFE switch is inactive. */
+void failsafe_note_arm_attempt(void);
 
 #ifdef __cplusplus
 }

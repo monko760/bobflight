@@ -7,7 +7,13 @@
 #include "flight/failsafe.h"
 #include "drivers/gyro.h"
 #include "drivers/rx.h"
+#include "flight/mode_range.h"
 #include <math.h>
+
+/* Weak: arming-only unit tests link arming.c without mode_range.c; then PREARM
+ * is never enabled. */
+__attribute__((weak)) bool mode_range_prearm_required(void);
+__attribute__((weak)) bool mode_range_is_active(mode_id_t mode);
 #include <stddef.h>
 
 static arm_state_t g_arm = ARM_DISARMED;
@@ -74,6 +80,13 @@ const char *arming_block_reason(void)
     }
     if (failsafe_active()) {
         return "failsafe";
+    }
+    /* N6 PREARM: when the PREARM range is enabled, the arm transition also needs
+     * the PREARM switch active. Releasing PREARM once armed does not disarm
+     * (loop_pid only disarms on the ARM switch / faults). */
+    if (mode_range_prearm_required && mode_range_is_active &&
+        mode_range_prearm_required() && !mode_range_is_active(MODE_PREARM)) {
+        return "prearm";
     }
     {
         const float *rc = rx_channels();

@@ -105,7 +105,7 @@ await test("N8 firmware: load tone/toggles, dirty-gated Save writes changed keys
   const opts = field("dshot_beacon_tone").findAll((e) => e.tagName === "OPTION").map((o) => visibleText(o));
   assert.deepEqual(opts, ["Off (0)", "Tone 1", "Tone 2", "Tone 3", "Tone 4", "Tone 5"]);
   assert.ok(text().includes("RX Lost Beacon") && text().includes("RX Set (AUX Switch) Beacon"));
-  assert.ok(text().includes("arrives with N6 Modes"), "RX set N6 note");
+  assert.ok(text().includes("assign the BEEPER switch to an AUX channel on the Modes tab"), "RX set N6 note points to Modes tab");
   assert.ok(text().includes("only while disarmed"), "RX lost note");
   assert.ok(text().includes("Props off"), "props-off note");
   assert.ok(await waitFor(() => text().includes("Saved scope")), "StoragePanel rendered");

@@ -224,7 +224,7 @@ export class MockSerial extends EventEmitter {
       `# board: ${board}`,
       `# firmware: ${VERSION}`,
       `# kind: ${full ? "dump" : "diff"}`,
-      "# mode_count: 4",
+      "# mode_count: 8",
       `# scope: ${STORAGE_SCOPE_V14}`,
       "# excludes: gyro_calibration",
       "# accel_calibrated: no",
@@ -285,7 +285,7 @@ export class MockSerial extends EventEmitter {
     const modes = this.modesPorts.snapshot();
     if (full || modes.mode !== "angle") lines.push(`control_mode ${modes.mode}`);
     if (full) lines.push("control_source manual");
-    const defaults = ["ARM,1,1,1751,2100", "ANGLE,1,2,900,2100", "ACRO,0,2,900,2100", "HORIZON,0,2,900,2100"];
+    const defaults = ["ARM,1,1,1751,2100", "ANGLE,1,2,900,2100", "ACRO,0,2,900,2100", "HORIZON,0,2,900,2100", "BEEPER,0,1,1700,2100", "PREARM,0,1,1700,2100", "AIRMODE,0,1,1700,2100", "FAILSAFE,0,1,1700,2100"];
     modes.rows.forEach((row, i) => {
       const parts = row.split(",");
       const cmd = `mode_range ${parts[0]} ${parts[1]} ${parts[2]} ${parts[3]} ${parts[4]}`;

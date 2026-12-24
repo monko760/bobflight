@@ -17,7 +17,12 @@ typedef enum {
     MODE_ANGLE = 1,
     MODE_ACRO = 2,
     MODE_HORIZON = 3,
-    MODE_COUNT = 4
+    /* N6 radio-switch modes (disabled by default). */
+    MODE_BEEPER = 4,
+    MODE_PREARM = 5,
+    MODE_AIRMODE = 6,
+    MODE_FAILSAFE = 7,
+    MODE_COUNT = 8
 } mode_id_t;
 
 typedef struct {
@@ -40,6 +45,15 @@ bool mode_range_arm_input(bool *active);
 bool mode_range_arm_configured(void);
 /* Invalidates cached switch edges after ARM edits/reset, including A->B->A. */
 uint32_t mode_range_arm_revision(void);
+/* CLI / export name of a mode ("ARM".."FAILSAFE"); NULL if out of range. */
+const char *mode_range_name(mode_id_t mode);
+/* N6 PREARM: true when the PREARM range is enabled (two-switch arming gate on). */
+bool mode_range_prearm_required(void);
+/* N6 AIRMODE: effective AirMode = set airmode 1, or (fresh RX and AIRMODE switch
+ * active). The one helper used by tasks.c (PID I-hold) and mixer.c (airmode shift). */
+bool mode_range_airmode_effective(void);
+/* N6 FAILSAFE: manual failsafe switch enabled, RX fresh and switch in range. */
+bool mode_range_failsafe_switch_active(void);
 
 #ifdef __cplusplus
 }

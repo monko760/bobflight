@@ -38,7 +38,9 @@
 #define V13_BYTES CONFIG_STORE_PAYLOAD_BYTES_V13
 #define LAYOUT_OFFSET 256u
 /* Bytes this firmware's layout defines. Each appended setting raises this. */
-#define LAYOUT_BYTES 288u
+#define LAYOUT_BYTES 320u
+/* Bytes the pre-N6 base mode rows occupy: modes 0..3 at 80..111, p[77] == 4. */
+#define BASE_MODE_COUNT 4u
 /* N4 failsafe settings, appended after the N3 layout (260). */
 #define FS_PROCEDURE_OFFSET 260u
 #define FS_DELAY_OFFSET 264u
@@ -49,10 +51,15 @@ _Static_assert(FS_PROCEDURE_OFFSET==260u&&FS_THROTTLE_OFFSET+4u==276u,"N4 append
 #define BEACON_TONE_OFFSET 276u
 #define BEACON_RX_LOST_OFFSET 280u
 #define BEACON_RX_SET_OFFSET 284u
-_Static_assert(BEACON_TONE_OFFSET==276u&&BEACON_RX_SET_OFFSET+4u==LAYOUT_BYTES,"N8 appends 3 x 4 bytes: 276 -> 288");
+_Static_assert(BEACON_TONE_OFFSET==276u&&BEACON_RX_SET_OFFSET+4u==288u,"N8 appends 3 x 4 bytes: 276 -> 288");
+/* N6 radio-switch modes 4..7 (BEEPER, PREARM, AIRMODE, FAILSAFE), appended after
+ * the N8 layout (288). Bytes 80..111 and p[77] == 4 keep the pre-N6 geometry. */
+#define AUX_MODES_OFFSET 288u
+#define N8_LAYOUT_BYTES 288u
+_Static_assert(AUX_MODES_OFFSET==N8_LAYOUT_BYTES&&AUX_MODES_OFFSET+4u*8u==LAYOUT_BYTES,"N6 appends 4 x 8 bytes: 288 -> 320");
 _Static_assert(LAYOUT_OFFSET==V13_BYTES,"schema 14 extension starts right after the schema 13 bytes");
 _Static_assert(LAYOUT_BYTES<=PAYLOAD_BYTES&&LAYOUT_BYTES%4u==0u,"layout must fit the schema 14 payload");
-_Static_assert(MODE_COUNT == 2 || MODE_COUNT == 4, "Update persistence schema for new mode model");
+_Static_assert(MODE_COUNT == 8, "N6 mode model: 4 base modes at 80..111 plus 4 AUX modes at 288..319");
 _Static_assert(sizeof(float)==4 && FLT_RADIX==2 && FLT_MANT_DIG==24, "binary32 config required");
 static const char *keys[18]={"rate_max_roll","rate_max_pitch","rate_max_yaw","rate_center_roll","rate_center_pitch","rate_center_yaw","rate_expo_roll","rate_expo_pitch","rate_expo_yaw","pid_roll_p","pid_roll_i","pid_roll_d","pid_pitch_p","pid_pitch_i","pid_pitch_d","pid_yaw_p","pid_yaw_i","pid_yaw_d"};
 static uint8_t saved[PAYLOAD_BYTES];
@@ -65,20 +72,28 @@ static void put16(uint8_t *p,uint16_t v){p[0]=(uint8_t)v;p[1]=(uint8_t)(v>>8);}
 static uint16_t get16(const uint8_t *p){return (uint16_t)(p[0]|((uint16_t)p[1]<<8));}
 static uint32_t board_tag(void){const board_t *b=board_get();uint32_t h=2166136261u;if(!b)return 0;for(const unsigned char *p=(const unsigned char *)b->board_id;*p;p++)h=(h^*p)*16777619u;return h;}
 static bool valid_uart(uint32_t u){const board_t *b=board_get();if(!b)return false;if(!strcmp(b->board_id,"matek_f722_px"))return u>=1&&u<=4;if(strcmp(b->board_id,"kakute_f7_hdv"))return u==b->rx_uart;return u==1||u==2||u==3||u==4||u==6||u==7;}
+static bool decode_mode_row(const uint8_t *r,mode_config_t *m){
+ if(r[0]>1||r[1]<1||r[1]>12||r[6]||r[7])return false;
+ *m=(mode_config_t){r[0]!=0,r[1],get16(r+2),get16(r+4)};
+ return m->min_us>=900&&m->max_us<=2100&&m->min_us<m->max_us;
+}
+static void put_mode_row(uint8_t *r,const mode_config_t *m){r[0]=m->enabled;r[1]=m->aux_channel;put16(r+2,m->min_us);put16(r+4,m->max_us);}
 static bool decode(const uint8_t *p,float values[18],mode_config_t modes[MODE_COUNT]){
  for(unsigned i=0;i<18;i++){uint32_t bits=get32(p+i*4);memcpy(&values[i],&bits,4);float v=values[i];
   if(!isfinite(v)||(i<3?(v<10.f||v>2000.f):i<6?(v<0.f||v>2000.f):i<9?(v<0.f||v>1.f):(v<0.f||v>10.f)))return false;
  }
- if(!valid_uart(get32(p+72))||p[76]>1||p[77]!=MODE_COUNT||p[78]>1||p[79]>(p[77]==4?2:1))return false;
+ if(!valid_uart(get32(p+72))||p[76]>1||p[77]!=BASE_MODE_COUNT||p[78]>1||p[79]>(p[77]==4?2:1))return false;
 #if !defined(BOBFLIGHT_CONTROL_SOURCE_API)
  if(p[78])return false;
 #endif
  if(p[77]==2&&p[78])return false;
  for(unsigned i=80u+p[77]*8u;i<BASE_BYTES;i++)if(p[i])return false;
- for(unsigned i=0;i<MODE_COUNT;i++){
-  const uint8_t *r=p+80+i*8;if(r[0]>1||r[1]<1||r[1]>12||r[6]||r[7])return false;
-  modes[i]=(mode_config_t){r[0]!=0,r[1],get16(r+2),get16(r+4)};
-  if(modes[i].min_us<900||modes[i].max_us>2100||modes[i].min_us>=modes[i].max_us)return false;
+ for(unsigned i=0;i<BASE_MODE_COUNT;i++){
+  if(!decode_mode_row(p+80+i*8,&modes[i]))return false;
+ }
+ /* N6: modes 4..7 at 288..319 (already defaulted when the stored layout lacked them). */
+ for(unsigned i=BASE_MODE_COUNT;i<MODE_COUNT;i++){
+  if(!decode_mode_row(p+AUX_MODES_OFFSET+(i-BASE_MODE_COUNT)*8u,&modes[i]))return false;
  }
  return true;
 }
@@ -150,6 +165,11 @@ static void extension_upgrade(uint8_t *p,uint32_t stored_layout){
  if(stored_layout<=BEACON_TONE_OFFSET)put32(p+BEACON_TONE_OFFSET,0u);
  if(stored_layout<=BEACON_RX_LOST_OFFSET)put32(p+BEACON_RX_LOST_OFFSET,0u);
  if(stored_layout<=BEACON_RX_SET_OFFSET)put32(p+BEACON_RX_SET_OFFSET,0u);
+ /* N6: pre-N6 layouts (260, 276, 288) and schema 13 load modes 4..7 disabled
+  * (0, 1, 1700, 2100). */
+ if(stored_layout<=AUX_MODES_OFFSET){
+  for(unsigned i=BASE_MODE_COUNT;i<MODE_COUNT;i++){const mode_config_t *d=mode_range_default((mode_id_t)i);if(d)put_mode_row(p+AUX_MODES_OFFSET+(i-BASE_MODE_COUNT)*8u,d);}
+ }
  put32(p+LAYOUT_OFFSET,LAYOUT_BYTES);
 }
 static void encode_extension(uint8_t *p){
@@ -161,6 +181,8 @@ static void encode_extension(uint8_t *p){
  (void)config_failsafe_get("failsafe_throttle",&v);putfloat(p+FS_THROTTLE_OFFSET,v);
  {static const char *const bk[3]={"dshot_beacon_tone","dshot_beacon_rx_lost","dshot_beacon_rx_set"};
   for(unsigned i=0;i<3;i++){uint32_t b=0u;(void)config_beacon_get(bk[i],&b);put32(p+BEACON_TONE_OFFSET+4u*i,b);}}
+ {for(unsigned i=BASE_MODE_COUNT;i<MODE_COUNT;i++){const mode_config_t *m=mode_range_get((mode_id_t)i);if(m)put_mode_row(p+AUX_MODES_OFFSET+(i-BASE_MODE_COUNT)*8u,m);}
+}
 }
 /* N4 fields: validated on the upgraded image (missing fields already defaulted). */
 static bool failsafe_fields_valid(const uint8_t *p){
@@ -190,11 +212,11 @@ static void restore_failsafe(const uint8_t *p){
 static bool encode(uint8_t p[PAYLOAD_BYTES]){
  const board_t *b=board_get();if(!b)return false;memset(p,0,PAYLOAD_BYTES);
  for(unsigned i=0;i<18;i++){float v;uint32_t bits;if(!config_get_key(keys[i],&v))return false;memcpy(&bits,&v,4);put32(p+i*4,bits);}
- put32(p+72,b->rx_uart);const char *map=crsf_map();if(strcmp(map,"AETR")&&strcmp(map,"TAER"))return false;p[76]=(uint8_t)!strcmp(map,"TAER");p[77]=MODE_COUNT;p[79]=(uint8_t)control_mode_get();
+ put32(p+72,b->rx_uart);const char *map=crsf_map();if(strcmp(map,"AETR")&&strcmp(map,"TAER"))return false;p[76]=(uint8_t)!strcmp(map,"TAER");p[77]=BASE_MODE_COUNT;p[79]=(uint8_t)control_mode_get();
 #if defined(BOBFLIGHT_CONTROL_SOURCE_API)
  p[78]=(uint8_t)!strcmp(control_source_name(),"aux");
 #endif
- for(unsigned i=0;i<MODE_COUNT;i++){const mode_config_t *m=mode_range_get((mode_id_t)i);if(!m)return false;uint8_t *r=p+80+i*8;r[0]=m->enabled;r[1]=m->aux_channel;put16(r+2,m->min_us);put16(r+4,m->max_us);}
+ for(unsigned i=0;i<BASE_MODE_COUNT;i++){const mode_config_t *m=mode_range_get((mode_id_t)i);if(!m)return false;put_mode_row(p+80+i*8,m);}
  gyro_calibration_info_t cal;gyro_calibration_info(&cal);
  if(cal.accel_valid&&!config_board_alignment_pending()){
   uint32_t binding=gyro_accel_calibration_binding();

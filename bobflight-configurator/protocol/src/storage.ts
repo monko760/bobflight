@@ -4,13 +4,17 @@ import {snapshot,bit,uint,isModeRangeCommand} from './parse-modes';
 export const STORAGE_SCOPE='pid_rates,receiver_uart,receiver_map,mode_ranges,control_selection,accel_calibration,power,dshot,min_throttle,airmode,gyro_lpf_hz,dterm_lpf_hz,pid_yaw_d,loop_rate_hz,gyro_notch1_hz,gyro_notch1_cutoff_hz,gyro_notch2_hz,gyro_notch2_cutoff_hz,rpm_filter_harmonics,rpm_filter_min_hz,rpm_filter_q_x100,motor_poles,motor_direction,align_board_roll,align_board_pitch,align_board_yaw,actual_rates';
 export const STORAGE_SCOPE_V13=STORAGE_SCOPE;
 /** Schema 14 (N3) reports the same scope as schema 13: no new saved settings yet. */
-/** Current schema 14 firmware (N8) reports the scope with `,failsafe,beacon`. */
-export const STORAGE_SCOPE_V14=`${STORAGE_SCOPE},failsafe,beacon`;
+/** Current schema 14 firmware (N6) reports the scope with `,failsafe,beacon,modes_aux`. */
+export const STORAGE_SCOPE_V14=`${STORAGE_SCOPE},failsafe,beacon,modes_aux`;
 /** N4 failsafe settings (schema 14, append-only): N4 firmware appends `,failsafe` to the schema 14 scope. */
 export const STORAGE_SCOPE_V14_PRE_N4=STORAGE_SCOPE;
 export const STORAGE_SCOPE_V14_N4=`${STORAGE_SCOPE},failsafe`;
 /** N8 DShot beacon settings (schema 14, append-only): N8 firmware appends `,beacon` after `,failsafe`. */
 export const STORAGE_SCOPE_V14_N8=`${STORAGE_SCOPE},failsafe,beacon`;
+/** N6 radio-switch modes (schema 14, append-only): N6 firmware appends `,modes_aux` after `,beacon`. */
+export const STORAGE_SCOPE_V14_N6=`${STORAGE_SCOPE},failsafe,beacon,modes_aux`;
+export function scopeHasModesAux(scope:string|undefined):boolean{return (scope??'').split(',').includes('modes_aux');}
+export const AUX_MODE_RANGE_NAMES=['BEEPER','PREARM','AIRMODE','FAILSAFE'] as const;
 export const BEACON_SETTING_KEYS=['dshot_beacon_tone','dshot_beacon_rx_lost','dshot_beacon_rx_set'] as const;
 export type BeaconSettingKey=typeof BEACON_SETTING_KEYS[number];
 export const BEACON_DEFAULTS={dshot_beacon_tone:0,dshot_beacon_rx_lost:0,dshot_beacon_rx_set:0} as const;
@@ -21,8 +25,8 @@ export function beaconExportValueValid(key:string,value:string):boolean{
  const n=Number(value);
  return key==='dshot_beacon_tone'?n<=5:n<=1;
 }
-/** Schema 14 scopes accepted from firmware: pre-N4 (no ,failsafe), N4 (,failsafe), N8 (,failsafe,beacon). */
-export const STORAGE_SCOPE_V14_ACCEPTED=[STORAGE_SCOPE_V14_PRE_N4,STORAGE_SCOPE_V14_N4,STORAGE_SCOPE_V14_N8] as const;
+/** Schema 14 scopes accepted from firmware: pre-N4 (no ,failsafe), N4 (,failsafe), N8 (,failsafe,beacon), N6 (,failsafe,beacon,modes_aux). */
+export const STORAGE_SCOPE_V14_ACCEPTED=[STORAGE_SCOPE_V14_PRE_N4,STORAGE_SCOPE_V14_N4,STORAGE_SCOPE_V14_N8,STORAGE_SCOPE_V14_N6] as const;
 export function isAcceptedV14Scope(scope:string|undefined):boolean{return (STORAGE_SCOPE_V14_ACCEPTED as readonly string[]).includes(scope??'');}
 export const FAILSAFE_SETTING_KEYS=['failsafe_procedure','failsafe_delay_ms','failsafe_off_delay_ms','failsafe_throttle'] as const;
 export type FailsafeSettingKey=typeof FAILSAFE_SETTING_KEYS[number];
@@ -119,7 +123,7 @@ export function parseStorage(raw:string):StorageSnapshot {
 }
 export function isVerifiedFlashSave(raw:string):boolean{return raw.trim()==='saved: flash verified';}
 export function canSaveStorage(s:StorageSnapshot|null,connected:boolean,pending:boolean):boolean{return connected&&!pending&&!!s&&s.backend==='flash'&&s.lastError!=='fresh_install_required'&&s.lastError!=='invalid_record'&&s.lastError!=='newer_settings'&&!s.armed&&!s.benchActive&&!s.calibrationActive;}
-export interface ConfigurationExport {raw:string;board:string;firmware:string;kind:'diff'|'dump';modeCount:2|4}
+export interface ConfigurationExport {raw:string;board:string;firmware:string;kind:'diff'|'dump';modeCount:2|4|8}
 export function parseConfigurationExport(raw:string,kind:'diff'|'dump'):ConfigurationExport {
  if(raw.length>CONFIG_EXPORT_MAX_BYTES)throw Error(`Configuration export is ${raw.length} bytes; the limit is ${CONFIG_EXPORT_MAX_BYTES} bytes`);
  const lines=raw.trim().split(/\r?\n/);if(lines[0]!=='# bobflight_config: 1'||lines.at(-1)!=='# config_end: 1')throw Error('Incomplete configuration export');
@@ -141,8 +145,10 @@ export function parseConfigurationExport(raw:string,kind:'diff'|'dump'):Configur
     continue;}
    if(/^beacon(\s|$)/.test(line))throw Error('Unsupported export command');
    if(line.startsWith('set motor_direction ')){if(!importable(headers.get('schema'))||!/^set motor_direction (props-out|props-in)$/.test(line))throw Error('Invalid exported motor direction');continue;}
-   if(!/^(set [a-z][a-z0-9_]* -?\d+(?:\.\d+)?(?:e[+-]?\d+)?|receiver_uart [123467]|receiver_map (AETR|TAER)|mode_range (ARM|ANGLE|ACRO|HORIZON) [01] (?:[1-9]|1[0-2]) \d+ \d+|control_mode (angle|acro|horizon)|control_source (manual|aux))$/.test(line))throw Error('Unsupported export command');
+   if(!/^(set [a-z][a-z0-9_]* -?\d+(?:\.\d+)?(?:e[+-]?\d+)?|receiver_uart [123467]|receiver_map (AETR|TAER)|mode_range (ARM|ANGLE|ACRO|HORIZON|BEEPER|PREARM|AIRMODE|FAILSAFE) [01] (?:[1-9]|1[0-2]) \d+ \d+|control_mode (angle|acro|horizon)|control_source (manual|aux))$/.test(line))throw Error('Unsupported export command');
     if(line.startsWith('mode_range ')&&!isModeRangeCommand(line))throw Error('Invalid export range');
+    /* N6: BEEPER/PREARM/AIRMODE/FAILSAFE rows only from firmware whose scope has modes_aux. */
+    if(/^mode_range (BEEPER|PREARM|AIRMODE|FAILSAFE) /.test(line)&&!scopeHasModesAux(headers.get('scope')))throw Error('Unsupported export mode range without modes_aux');
     if(line.startsWith('set loop_rate_hz ')){if(!importable(headers.get('schema'))||!/^set loop_rate_hz (1000|4000|8000)$/.test(line))throw Error('Invalid exported loop rate');continue;}
     if(/^set gyro_notch[12]_(?:cutoff_)?hz /.test(line)){const [,key,value]=line.split(' ');const n=Number(value);if(!importable(headers.get('schema'))||!Number.isFinite(n)||(key.endsWith('_cutoff_hz')?(n<0||n>=1000):(n!==0&&(n<20||n>1000))))throw Error('Invalid exported gyro notch');continue;}
     if(/^set (?:rpm_filter_(?:harmonics|min_hz|q_x100)|motor_poles) /.test(line)){const [,key,value]=line.split(' ');if(!importable(headers.get('schema'))||!/^\d+$/.test(value)||!rpmExportValueValid(key,Number(value)))throw Error('Invalid exported RPM filter setting');continue;}
@@ -156,12 +162,12 @@ export function parseConfigurationExport(raw:string,kind:'diff'|'dump'):Configur
  }
  const board=headers.get('board')??'',firmware=headers.get('firmware')??'',count=headers.get('mode_count');
  const excludes='gyro_calibration';
- if(!importable(headers.get('schema'))||headers.get('kind')!==kind||(headers.get('scope')!==scopeFor(headers.get('schema'))&&!(headers.get('schema')==='14'&&isAcceptedV14Scope(headers.get('scope'))))||headers.get('excludes')!==excludes||!['2','4'].includes(count??'')||!/^[-a-zA-Z0-9_]+$/.test(board)||!/^[-a-zA-Z0-9._+]+$/.test(firmware))throw Error('Unsupported export identity/schema');
+ if(!importable(headers.get('schema'))||headers.get('kind')!==kind||(headers.get('scope')!==scopeFor(headers.get('schema'))&&!(headers.get('schema')==='14'&&isAcceptedV14Scope(headers.get('scope'))))||headers.get('excludes')!==excludes||!(count==='2'||count==='4'||(count==='8'&&headers.get('schema')==='14'&&scopeHasModesAux(headers.get('scope'))))||!/^[-a-zA-Z0-9_]+$/.test(board)||!/^[-a-zA-Z0-9._+]+$/.test(firmware))throw Error('Unsupported export identity/schema');
  if(headers.get('schema')!=='1'){
   if(!['yes','no'].includes(headers.get('accel_calibrated')??'')||headers.get('calibration_restore')!=='metadata-only-recalibrate-if-flash-lost'||!['ram-only','error','not-calibrated','unsaved','flash-verified','host-sim'].includes(headers.get('accel_storage')??''))throw Error('Invalid calibration metadata');
   for(const key of ['accel_bias','accel_scale']){const parts=(headers.get(key)??'').split(' ');if(parts.length!==3||parts.some(v=>!v||!Number.isFinite(Number(v))))throw Error('Invalid calibration vector');const v=parts.map(Number);if(key==='accel_bias'?Math.hypot(...v)>0.300001:v.some(x=>x<0.9||x>1.1))throw Error('Invalid calibration bounds');}
  }
- return {raw,board,firmware,kind,modeCount:Number(count) as 2|4};
+ return {raw,board,firmware,kind,modeCount:Number(count) as 2|4|8};
 }
 
 /** Separate optional capability: do not bulk-query old firmware for these keys. */

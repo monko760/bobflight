@@ -14,7 +14,7 @@ const invalid=[
  'mode_range ARM 1 1 66636 68000','mode_range ARM 1 4294967297 1100 1450',
  'mode_range ARM 1 1 899 1450','mode_range ARM 1 1 1100 2101',
  'mode_range ARM 1 1 1500 1500','mode_range ARM 2 1 1100 1450',
- 'mode_range BEEPER 1 1 1100 1450','mode_range ARM 1 1 1100 1450 junk'
+ 'mode_range TURTLE 1 1 1100 1450','mode_range ARM 1 1 1100 1450 junk'
 ];
 const commands=['ports','receiver_uart 1','ports','modes','mode_range ARM 1 12 1100 1450','modes','mode_range ANGLE 1 1 1200 1800','modes',...invalid.flatMap(x=>[x,'modes'])];
 const run=spawnSync(binary,[],{input:commands.join('\n')+'\n',encoding:'utf8',maxBuffer:1024*1024});

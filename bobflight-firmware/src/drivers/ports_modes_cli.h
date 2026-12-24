@@ -115,10 +115,9 @@ static void cmd_modes(void)
         (unsigned long)control_level_fallback_count(),attitude_state_name());
     if(n<0 || (size_t)n>=sizeof(buf)){cli_write_str("modes response failed: overflow\r\n");return;}
     cli_write_str(buf);
-    const char *names[MODE_COUNT]={"ARM","ANGLE","ACRO","HORIZON"};
     for(unsigned i=0;i<MODE_COUNT;i++){
         const mode_config_t *cfg=mode_range_get((mode_id_t)i);
-        n=snprintf(buf,sizeof(buf),"mode: %s,%u,%u,%u,%u,%u\r\n",names[i],cfg->enabled,
+        n=snprintf(buf,sizeof(buf),"mode: %s,%u,%u,%u,%u,%u\r\n",mode_range_name((mode_id_t)i),cfg->enabled,
             (unsigned)cfg->aux_channel,(unsigned)cfg->min_us,(unsigned)cfg->max_us,mode_range_is_active((mode_id_t)i));
         if(n<0 || (size_t)n>=sizeof(buf)){cli_write_str("modes response failed: overflow\r\n");return;}
         cli_write_str(buf);
@@ -190,6 +189,14 @@ static void cmd_mode_range_handle(const char *line)
         mode = MODE_ACRO;
     } else if (strcmp(tokens[1], "HORIZON") == 0) {
         mode = MODE_HORIZON;
+    } else if (strcmp(tokens[1], "BEEPER") == 0) {
+        mode = MODE_BEEPER;
+    } else if (strcmp(tokens[1], "PREARM") == 0) {
+        mode = MODE_PREARM;
+    } else if (strcmp(tokens[1], "AIRMODE") == 0) {
+        mode = MODE_AIRMODE;
+    } else if (strcmp(tokens[1], "FAILSAFE") == 0) {
+        mode = MODE_FAILSAFE;
     } else {
         cli_write_str("mode_range refused: invalid mode\r\n");
         return;

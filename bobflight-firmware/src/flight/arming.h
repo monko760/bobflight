@@ -30,7 +30,7 @@ bool arming_rate_only(void);
 bool arming_try_arm(void);   /* false if gyro / failsafe / throttle high */
 /* First check arming_try_arm() would fail, as a stable lowercase token
  * ("bench-build", "no-motor-output", "settings-not-loaded", "receiver-stale", "gravity-not-ready",
- * "gyro-not-ready", "gyro-unhealthy", "failsafe", "throttle-not-low"), or
+ * "gyro-not-ready", "gyro-unhealthy", "failsafe", "prearm", "throttle-not-low"), or
  * NULL when it would arm. Never changes the arm state. */
 const char *arming_block_reason(void);
 void arming_disarm(void);

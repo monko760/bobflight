@@ -6,7 +6,8 @@ const assert = require("node:assert/strict");
 const p = require("../dist");
 const PRE = p.STORAGE_SCOPE_V14_PRE_N4, N4 = p.STORAGE_SCOPE_V14_N4, N8 = p.STORAGE_SCOPE_V14_N8;
 assert.equal(N8, N4 + ",beacon");
-assert.equal(p.STORAGE_SCOPE_V14, N8, "mock/current schema 14 scope is N8");
+assert.equal(p.STORAGE_SCOPE_V14, p.STORAGE_SCOPE_V14_N6, "mock/current schema 14 scope is N6");
+assert.equal(p.STORAGE_SCOPE_V14_N6, N8 + ",modes_aux");
 assert.deepEqual([...p.BEACON_SETTING_KEYS], ["dshot_beacon_tone", "dshot_beacon_rx_lost", "dshot_beacon_rx_set"]);
 assert.deepEqual({ ...p.BEACON_DEFAULTS }, { dshot_beacon_tone: 0, dshot_beacon_rx_lost: 0, dshot_beacon_rx_set: 0 });
 assert.equal(p.scopeHasBeacon(PRE), false);
@@ -59,10 +60,11 @@ for (const c of ["set dshot_beacon_tone 6", "beacon test 6", "beacon test 0", "b
 
 /* older-firmware: expected scope is the N8 scope. */
 const live = (scope, schema = 14) => p.readVerifiedLiveStorage(storage(scope, schema).replace(/\n/g, "\r\n"));
-assert.equal(p.detectOlderFirmware(live(N8)), null, "N8 schema 14 silent");
-assert.deepEqual(p.detectOlderFirmware(live(N4)).missingScopes, ["beacon"], "N4 schema 14 flagged missing beacon");
-assert.deepEqual(p.detectOlderFirmware(live(PRE)).missingScopes, ["failsafe", "beacon"], "pre-N4 schema 14 flagged");
-assert.equal(p.detectOlderFirmware(live(N4)).expectedScope, N8);
+assert.deepEqual(p.detectOlderFirmware(live(N8)).missingScopes, ["modes_aux"], "N8 schema 14 flagged missing modes_aux");
+assert.equal(p.detectOlderFirmware(live(p.STORAGE_SCOPE_V14_N6)), null, "N6 schema 14 silent");
+assert.deepEqual(p.detectOlderFirmware(live(N4)).missingScopes, ["beacon", "modes_aux"], "N4 schema 14 flagged missing beacon");
+assert.deepEqual(p.detectOlderFirmware(live(PRE)).missingScopes, ["failsafe", "beacon", "modes_aux"], "pre-N4 schema 14 flagged");
+assert.equal(p.detectOlderFirmware(live(N4)).expectedScope, p.STORAGE_SCOPE_V14_N6);
 
 /* Protocol mock FC. */
 (async () => {

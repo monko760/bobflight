@@ -1,7 +1,15 @@
 /* SPDX-License-Identifier: Apache-2.0 */
 import type { CliCommand } from './types';
 export type ControlMode='angle'|'acro'|'horizon';
-export interface ModeRow {name:'ARM'|'ANGLE'|'ACRO'|'HORIZON';enabled:boolean;aux:number;minUs:number;maxUs:number;active:boolean}
+export type ModeName='ARM'|'ANGLE'|'ACRO'|'HORIZON'|'BEEPER'|'PREARM'|'AIRMODE'|'FAILSAFE';
+/** Modes every modes_api 2 firmware reports (pre-N6 and N6). */
+export const BASE_MODE_NAMES:readonly ModeName[]=['ARM','ANGLE','ACRO','HORIZON'];
+/** N6 radio-switch modes, appended after the base modes (storage scope token modes_aux). */
+export const AUX_MODE_NAMES:readonly ModeName[]=['BEEPER','PREARM','AIRMODE','FAILSAFE'];
+export const N6_MODE_NAMES:readonly ModeName[]=[...BASE_MODE_NAMES,...AUX_MODE_NAMES];
+/** Flight modes an AUX selection could pick; the N6 switch modes never count as flight modes. */
+const FLIGHT_MODE_NAMES:readonly string[]=['ANGLE','ACRO','HORIZON'];
+export interface ModeRow {name:ModeName;enabled:boolean;aux:number;minUs:number;maxUs:number;active:boolean}
 /** N1 leveled-mode rate fallback (frozen; a new reason or state value is a contract change). */
 export type LevelFallbackReason='none'|'attitude-invalid'|'failsafe-gravity-unqualified';
 export type AttitudeState='valid'|'uninitialized'|'accel-invalid'|'gravity-timeout'|'recovering';
@@ -38,14 +46,19 @@ export function parseModes(raw:string):ParsedModes {
  const semantics=field(f,'semantics');
  if(apiVersion===2 ? semantics!=='bench-control' : semantics!=='control'&&semantics!=='preview')throw Error('Unsupported mode semantics');
  const rxFresh=bit(field(f,'rx_fresh'));
- const names=apiVersion===2?['ARM','ANGLE','ACRO','HORIZON']:['ARM','ANGLE'];
+  /* modes_api 2: exactly the 4 pre-N6 modes, or exactly all 8 N6 modes (never a partial mix). */
+ const names:readonly string[]=apiVersion===2?['ARM','ANGLE','ACRO','HORIZON','BEEPER','PREARM','AIRMODE','FAILSAFE']:['ARM','ANGLE'];
  const modes:ModeRow[]=rows.map(r=>{
   const a=r.split(',');if(a.length!==6||!names.includes(a[0]))throw Error('Invalid mode row');
   const enabled=bit(a[1]),aux=uint(a[2],1,12),minUs=uint(a[3],900,2100),maxUs=uint(a[4],900,2100),active=bit(a[5]);
   if(minUs>=maxUs||active&&(!rxFresh||!enabled))throw Error('Contradictory mode row');
   return {name:a[0] as ModeRow['name'],enabled,aux,minUs,maxUs,active};
  });
- if(modes.length!==names.length||new Set(modes.map(m=>m.name)).size!==names.length)throw Error('Expected exactly one of each supported mode');
+  const unique=new Set(modes.map(m=>m.name)).size===modes.length;
+  const exactBase=modes.length===4&&BASE_MODE_NAMES.every(n=>modes.some(m=>m.name===n));
+  const exactN6=modes.length===8&&N6_MODE_NAMES.every(n=>modes.some(m=>m.name===n));
+  const exactLegacy=apiVersion!==2&&modes.length===2&&modes.some(m=>m.name==='ARM')&&modes.some(m=>m.name==='ANGLE');
+  if(!unique||!(apiVersion===2?(exactBase||exactN6):exactLegacy))throw Error('Expected exactly one of each supported mode');
  let channels:number[]|undefined;if(f.has('channels')){channels=field(f,'channels').split(',').map(v=>uint(v,900,2100));if(channels.length!==16)throw Error('Expected 16 channels');}
  const base:ParsedModes={raw,apiVersion:apiVersion as 1|2,calibrationActive:false,persistence:field(f,'persistence') as 'session'|'flash',semantics:semantics as ParsedModes['semantics'],flightEnabled:bit(field(f,'flight_enabled')),armed:bit(field(f,'armed')),benchActive:bit(field(f,'bench_active')),rxFresh,modes,channels,source:f.get('source')};
  if(apiVersion===2){
@@ -54,7 +67,7 @@ export function parseModes(raw:string):ParsedModes {
   if(!['angle','acro','horizon'].includes(requested)||!['angle','acro','horizon'].includes(effective))throw Error('Invalid control mode');
   const armSemantics=field(f,'arm_semantics');
   if(armSemantics!=='preview'&&armSemantics!=='configured')throw Error('Unsupported ARM semantics');
-  const conflict=bit(field(f,'mode_conflict')),matches=modes.filter(m=>m.name!=='ARM'&&m.active);
+  const conflict=bit(field(f,'mode_conflict')),matches=modes.filter(m=>FLIGHT_MODE_NAMES.includes(m.name)&&m.active);
   if(conflict!==(source==='aux'&&matches.length>1))throw Error('Contradictory conflict indication');
   if(source==='aux'){
    const expected=matches.length===1?matches[0].name.toLowerCase():'angle';
@@ -83,5 +96,5 @@ export function controlModeCommand(mode:'angle'|'acro'|'horizon'):CliCommand{
 export function canSelectControlMode(s:ParsedModes|null,connected:boolean,pending:boolean):boolean{
  return canEditModeRanges(s,connected,pending)&&s?.apiVersion===2;
 }
-export function isModeRangeCommand(s:string):boolean{const a=s.split(' ');if(a.length!==6||a[0]!=='mode_range'||!['ARM','ANGLE','ACRO','HORIZON'].includes(a[1]))return false;try{bit(a[2]);uint(a[3],1,12);return uint(a[4],900,2100)<uint(a[5],900,2100);}catch{return false;}}
+export function isModeRangeCommand(s:string):boolean{const a=s.split(' ');if(a.length!==6||a[0]!=='mode_range'||!['ARM','ANGLE','ACRO','HORIZON','BEEPER','PREARM','AIRMODE','FAILSAFE'].includes(a[1]))return false;try{bit(a[2]);uint(a[3],1,12);return uint(a[4],900,2100)<uint(a[5],900,2100);}catch{return false;}}
 export function modeRangeCommand(m:Pick<ModeRow,'name'|'enabled'|'aux'|'minUs'|'maxUs'>):CliCommand{const s=`mode_range ${m.name} ${m.enabled?1:0} ${m.aux} ${m.minUs} ${m.maxUs}`;if(!isModeRangeCommand(s))throw Error('Invalid mode range: numeric AUX 1–12 and integer bounds 900–2100 required');return s as CliCommand;}

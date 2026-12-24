@@ -42,7 +42,7 @@ sets=[l for l in lines if l.startswith('set motor_direction')]
 assert sets==['set motor_direction props-in']*3,sets
 assert 'motor_direction=props-in' in lines and 'motor_direction=props-out' not in lines,lines
 assert values(lines,'schema')==['14'] and values(lines,'# schema')==['14']*4,lines
-assert all(s.endswith(',motor_poles,motor_direction,align_board_roll,align_board_pitch,align_board_yaw,actual_rates,failsafe,beacon') for s in values(lines,'scope')+values(lines,'# scope')),lines
+assert all(s.endswith(',motor_poles,motor_direction,align_board_roll,align_board_pitch,align_board_yaw,actual_rates,failsafe,beacon,modes_aux') for s in values(lines,'scope')+values(lines,'# scope')),lines
 
 # An accepted set makes storage dirty; a refused one does not.
 lines=run(['save','storage','set motor_direction bogus','storage','set motor_direction props-in','storage'])

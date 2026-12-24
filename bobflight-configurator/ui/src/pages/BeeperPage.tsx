@@ -24,7 +24,7 @@ export const HARDWARE_BUZZER_UNAVAILABLE =
 export const BEACON_TEST_SAFETY_NOTE =
   "Props off for bench tests. Test Beacon plays the selected tone on the motors through DShot while disarmed.";
 export const RX_SET_N6_NOTE =
-  "Saved now; assigning it to an AUX switch arrives with N6 Modes.";
+  "Saved now; assign the BEEPER switch to an AUX channel on the Modes tab (Radio-switch modes).";
 export const RX_LOST_NOTE =
   "Fires about every 1.2 s, only while disarmed, after a receiver link that was seen since boot is lost.";
 
