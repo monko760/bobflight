@@ -14,6 +14,10 @@
 #define FAILSAFE_DEFAULT_HOLD_MS 0u
 #define FAILSAFE_DEFAULT_LAND_MS 3000u
 #define FAILSAFE_DEFAULT_LAND_THROTTLE 0.35f
+/* F6: longest the HOLD action may keep the held throttle in PROCEDURE before
+ * it disarms. Same length as the default LAND timer; not configurable, so no
+ * setting can make HOLD unbounded. Counted from PROCEDURE entry. */
+#define FAILSAFE_HOLD_MAX_MS 3000u
 
 static bool g_never_seen;
 static failsafe_stage_t g_stage;
@@ -147,7 +151,12 @@ void failsafe_tick(uint32_t now_ms)
         (now_ms - g_stage_ms) >= g_land_ms) {
         arming_disarm();
     }
-    /* HOLD rides in PROCEDURE until a frame brings the link back. */
+    /* F6: HOLD rides in PROCEDURE until a frame brings the link back, but
+     * only up to FAILSAFE_HOLD_MAX_MS; then it disarms like LAND's timer. */
+    if (g_action == FAILSAFE_ACTION_HOLD &&
+        (now_ms - g_stage_ms) >= FAILSAFE_HOLD_MAX_MS) {
+        arming_disarm();
+    }
 }
 
 bool failsafe_command_override(float sticks[4])

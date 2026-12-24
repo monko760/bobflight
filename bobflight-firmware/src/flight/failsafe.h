@@ -11,6 +11,9 @@
  * Stage PROCEDURE: hold window elapsed. The configured action runs:
  *                 DROP (disarm now), HOLD (stay level until RX returns),
  *                 or LAND (level + descent throttle, disarm on timeout).
+ *                 HOLD is bounded: after FAILSAFE_HOLD_MAX_MS in PROCEDURE
+ *                 it disarms. Re-arming after any failsafe disarm needs the
+ *                 link back and a fresh ARM switch OFF -> ON edge.
  *
  * Until the first RX frame ever arrives the module reports active, which
  * blocks arming at boot. Defaults preserve the verified baseline: DROP
@@ -28,7 +31,7 @@ extern "C" {
 
 typedef enum {
     FAILSAFE_ACTION_DROP = 0, /* disarm as soon as the hold window is out */
-    FAILSAFE_ACTION_HOLD,    /* level + held throttle until RX returns */
+    FAILSAFE_ACTION_HOLD,    /* level + held throttle until RX returns or the hold cap */
     FAILSAFE_ACTION_LAND      /* level + descent throttle, disarm on timer */
 } failsafe_action_t;
 
