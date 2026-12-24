@@ -313,6 +313,15 @@ if(BOBFLIGHT_HOST_SMOKE AND NOT CMAKE_CROSSCOMPILING)
   target_include_directories(bobflight_settings_schema14_test PRIVATE tests)
   target_link_libraries(bobflight_settings_schema14_test m)
   add_test(NAME settings_schema14 COMMAND bobflight_settings_schema14_test)
+  # N4: failsafe settings persistence (layout 276, pre-N4 layout 260 / schema 13 upgrade).
+  add_executable(bobflight_n4_failsafe_persist_test tests/host_n4_failsafe_persist.c src/sched/loop_rate_setting.c src/flight/config.c src/flight/mode_range.c src/drivers/sensor_calibration.c src/drivers/power.c)
+  target_include_directories(bobflight_n4_failsafe_persist_test PRIVATE tests)
+  target_link_libraries(bobflight_n4_failsafe_persist_test m)
+  add_test(NAME n4_failsafe_persist COMMAND bobflight_n4_failsafe_persist_test)
+  # N4: live failsafe runtime with custom failsafe_* settings.
+  add_executable(bobflight_n4_failsafe_runtime_test tests/host_n4_failsafe_runtime.c src/flight/failsafe.c src/flight/arming.c src/flight/config.c)
+  target_link_libraries(bobflight_n4_failsafe_runtime_test m)
+  add_test(NAME n4_failsafe_runtime COMMAND bobflight_n4_failsafe_runtime_test)
   # F2: failed settings load blocks arming (settings-not-loaded); real persist + arming + tasks.
   add_executable(bobflight_settings_load_block_test tests/host_settings_load_block.c
     src/flight/arming.c src/flight/failsafe.c src/sched/scheduler.c src/sched/tasks.c
@@ -335,6 +344,9 @@ if(BOBFLIGHT_HOST_SMOKE AND NOT CMAKE_CROSSCOMPILING)
   add_executable(bobflight_motor_direction_cli_test src/flight/mixer.c src/flight/config.c src/flight/pid.c src/flight/filter.c tests/host_motor_direction_cli.c)
   target_link_libraries(bobflight_motor_direction_cli_test m)
   add_test(NAME motor_direction_cli_unit COMMAND bobflight_motor_direction_cli_test)
+  add_executable(bobflight_n4_failsafe_cli_unit_test src/flight/config.c tests/host_n4_failsafe_cli_unit.c)
+  target_link_libraries(bobflight_n4_failsafe_cli_unit_test m)
+  add_test(NAME n4_failsafe_cli_unit COMMAND bobflight_n4_failsafe_cli_unit_test)
   # Safety S1 (docs/SAFETY-NOISE.md): PID anti-windup + D-term order unit test,
   # and HF-noise rectification through the real scheduler/PID/mixer/filters.
   add_executable(bobflight_pid_s1_test src/flight/pid.c src/flight/filter.c src/flight/config.c tests/host_pid_s1.c)
@@ -523,7 +535,7 @@ if(BOBFLIGHT_HOST_SMOKE AND NOT CMAKE_CROSSCOMPILING)
 
   add_executable(bobflight_arming_edges_test
     src/flight/arming.c
-    src/flight/failsafe.c
+    src/flight/failsafe.c src/flight/config.c
     tests/host_arming_edges.c)
   target_link_libraries(bobflight_arming_edges_test m)
   target_include_directories(bobflight_arming_edges_test PRIVATE
@@ -533,7 +545,7 @@ if(BOBFLIGHT_HOST_SMOKE AND NOT CMAKE_CROSSCOMPILING)
 
   add_executable(bobflight_failsafe_test
     src/flight/arming.c
-    src/flight/failsafe.c
+    src/flight/failsafe.c src/flight/config.c
     tests/host_failsafe.c)
   target_link_libraries(bobflight_failsafe_test m)
 
@@ -585,7 +597,7 @@ if(BOBFLIGHT_HOST_SMOKE AND NOT CMAKE_CROSSCOMPILING)
   add_executable(bobflight_accel_offset_test src/drivers/sensor_calibration.c tests/host_accel_offset.c)
   target_link_libraries(bobflight_accel_offset_test m)
   add_test(NAME accel_offset COMMAND bobflight_accel_offset_test)
-  add_executable(bobflight_arming_calibration_test src/flight/arming.c src/flight/failsafe.c tests/host_arming_edges.c)
+  add_executable(bobflight_arming_calibration_test src/flight/arming.c src/flight/failsafe.c src/flight/config.c tests/host_arming_edges.c)
   target_compile_definitions(bobflight_arming_calibration_test PRIVATE BOBFLIGHT_MCU=1 BOBFLIGHT_FLIGHT_ENABLE=1)
   target_link_libraries(bobflight_arming_calibration_test m)
   add_test(NAME arming_calibration COMMAND bobflight_arming_calibration_test)
@@ -597,7 +609,7 @@ if(BOBFLIGHT_HOST_SMOKE AND NOT CMAKE_CROSSCOMPILING)
     endif()
     add_test(NAME accel_${policy}_policy COMMAND bobflight_accel_${policy}_policy_test)
   endforeach()
-  add_executable(bobflight_relaxed_arming_test src/flight/arming.c src/flight/failsafe.c tests/host_relaxed_arming.c)
+  add_executable(bobflight_relaxed_arming_test src/flight/arming.c src/flight/failsafe.c src/flight/config.c tests/host_relaxed_arming.c)
   target_compile_definitions(bobflight_relaxed_arming_test PRIVATE BOBFLIGHT_ACCEL_BENCH_RELAXED=1)
   target_link_libraries(bobflight_relaxed_arming_test m)
   add_test(NAME relaxed_arming COMMAND bobflight_relaxed_arming_test)
@@ -714,6 +726,8 @@ if(BOBFLIGHT_HOST_SMOKE AND NOT CMAKE_CROSSCOMPILING)
     ${CMAKE_SOURCE_DIR}/tests/host_rpm_filter_cli.py $<TARGET_FILE:bobflight_host> ${BOBFLIGHT_BOARD})
   add_test(NAME motor_direction_cli COMMAND ${Python3_EXECUTABLE}
     ${CMAKE_SOURCE_DIR}/tests/host_motor_direction_cli.py $<TARGET_FILE:bobflight_host> ${BOBFLIGHT_BOARD})
+  add_test(NAME n4_failsafe_settings_cli COMMAND ${Python3_EXECUTABLE}
+    ${CMAKE_SOURCE_DIR}/tests/host_n4_failsafe_settings_cli.py $<TARGET_FILE:bobflight_host> ${BOBFLIGHT_BOARD})
   add_test(NAME defaults_scoped_cli COMMAND ${Python3_EXECUTABLE}
     ${CMAKE_SOURCE_DIR}/tests/host_defaults_cli.py $<TARGET_FILE:bobflight_host> ${BOBFLIGHT_BOARD})
 

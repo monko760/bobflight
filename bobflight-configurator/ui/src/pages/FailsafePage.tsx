@@ -1,31 +1,101 @@
-import { useState } from "react";
+// Copyright 2026 Robert Leclercq — SPDX-License-Identifier: Apache-2.0
+import { useCallback, useEffect, useRef, useState } from "react";
 import { useHost } from "../hooks/useHost";
+import {
+  parseStorage,
+  scopeHasFailsafe,
+  failsafeExportValueValid,
+  type StorageSnapshot,
+} from "../protocol";
+import { StoragePanel } from "../components/StoragePanel";
+import type { CliCommand } from "../protocol";
 
 /**
- * Failsafe page — FW-locked surface.
- * Read-only failsafe status (ok|ACTIVE) with no editable configuration.
- * Procedure/timeout editors honest-disabled — FW has no failsafe config API.
- * No invented BF failsafe commands.
+ * Failsafe page (N4).
+ * Read-only failsafe status (ok|ACTIVE) always.
+ * Failsafe settings are editable only when the connected firmware advertises
+ * `failsafe` in its `storage` scope (N4, schema 14 append-only). Older firmware
+ * keeps the honest-disabled surface.
  */
 
 const FAILSAFE_DISABLED_REASON =
-  "Firmware does not expose editable failsafe settings.";
+  "This firmware does not advertise failsafe settings (storage scope has no failsafe).";
 
 const DISABLED_SECTIONS = [
   { id: "procedure", title: "Failsafe procedure", action: "Edit procedure…" },
   { id: "timeout", title: "RX-loss timeout", action: "Edit timeout…" },
 ] as const;
 
+export interface FailsafeDraft {
+  failsafe_procedure: string;
+  failsafe_delay_ms: string;
+  failsafe_off_delay_ms: string;
+  failsafe_throttle: string;
+}
+const KEYS = ["failsafe_procedure", "failsafe_delay_ms", "failsafe_off_delay_ms", "failsafe_throttle"] as const;
+type Key = (typeof KEYS)[number];
+
+const RANGES: Record<Key, string> = {
+  failsafe_procedure: "drop or land",
+  failsafe_delay_ms: "whole milliseconds 0..5000",
+  failsafe_off_delay_ms: "whole milliseconds 0..10000",
+  failsafe_throttle: "normalized 0.0..0.8",
+};
+
+/** Draft problem for one field, or null. Validation mirrors the firmware domain. */
+export function failsafeDraftProblem(key: Key, value: string): string | null {
+  return failsafeExportValueValid(key, value.trim()) ? null : `${key} must be ${RANGES[key]}.`;
+}
+
+const errorText = (e: unknown) => (e instanceof Error ? e.message : String(e));
+
+function parseGet(raw: string, key: string): string {
+  const line = raw.split(/\r?\n/).map((l) => l.trim()).find(Boolean) ?? "";
+  if (!line.startsWith(`${key}=`)) throw new Error(`get ${key} failed: ${JSON.stringify(raw.trim())}`);
+  return line.slice(key.length + 1);
+}
+
 export function FailsafePage() {
-  const { connectionStatus, status, refreshStatus, setLastError } = useHost();
+  const { host, connectionStatus, status, refreshStatus, setLastError, postFlashGate } = useHost();
   const [busy, setBusy] = useState(false);
+  const [storage, setStorage] = useState<StorageSnapshot | null>(null);
+  const [supported, setSupported] = useState(false);
+  const [loaded, setLoaded] = useState<FailsafeDraft | null>(null);
+  const [draft, setDraft] = useState<FailsafeDraft | null>(null);
+  const [error, setError] = useState("");
+  const [message, setMessage] = useState("");
+  const [storagePending, setStoragePending] = useState(false);
+  const [revision, setRevision] = useState(0);
+  const epoch = useRef(0);
 
   const connected = connectionStatus === "connected";
   const failsafeRaw =
-    status?.failsafe === undefined || status.failsafe === ""
-      ? null
-      : String(status.failsafe);
+    status?.failsafe === undefined || status.failsafe === "" ? null : String(status.failsafe);
   const failsafeWarn = failsafeRaw === "ACTIVE";
+
+  const load = useCallback(async () => {
+    const token = ++epoch.current;
+    setStorage(null); setSupported(false); setLoaded(null); setDraft(null); setError(""); setMessage("");
+    if (connectionStatus !== "connected") return;
+    setBusy(true);
+    try {
+      const snap = parseStorage(await host.sendCommand("storage"));
+      if (token !== epoch.current) return;
+      setStorage(snap);
+      if (!scopeHasFailsafe(snap.scope)) return;
+      const next = {} as FailsafeDraft;
+      for (const k of KEYS) {
+        next[k] = parseGet(await host.sendCommand(`get ${k}` as CliCommand), k);
+        if (token !== epoch.current) return;
+      }
+      setLoaded(next); setDraft({ ...next }); setSupported(true);
+    } catch (e) {
+      if (token === epoch.current) setError(errorText(e));
+    } finally {
+      if (token === epoch.current) setBusy(false);
+    }
+  }, [host, connectionStatus]);
+  useEffect(() => { void load(); return () => { epoch.current++; }; }, [load]);
 
   async function onRefresh() {
     if (!connected || busy) return;
@@ -34,19 +104,54 @@ export function FailsafePage() {
     try {
       await refreshStatus();
     } catch (err) {
-      const msg = err instanceof Error ? err.message : String(err);
-      setLastError(msg);
+      setLastError(errorText(err));
     } finally {
       setBusy(false);
     }
   }
 
+  const armed = !!storage?.armed;
+  const problems = draft ? KEYS.map((k) => failsafeDraftProblem(k, draft[k])).filter((p): p is string => !!p) : [];
+  const dirty = !!draft && !!loaded && KEYS.some((k) => draft[k].trim() !== loaded[k]);
+  const locked = busy || storagePending || armed || !!postFlashGate || !connected;
+  const canApply = supported && !!draft && dirty && problems.length === 0 && !locked;
+
+  async function apply() {
+    if (!canApply || !draft || !loaded) return;
+    const token = epoch.current;
+    setBusy(true); setError(""); setMessage("");
+    try {
+      for (const k of KEYS) {
+        const v = draft[k].trim();
+        if (v === loaded[k]) continue;
+        if (token !== epoch.current || host.getConnectionStatus() !== "connected") throw new Error("Connection changed; reload failsafe settings before continuing");
+        const reply = await host.sendCommand(`set ${k} ${v}` as CliCommand);
+        const first = reply.split(/\r?\n/).map((l) => l.trim()).find(Boolean) ?? "";
+        if (!first.startsWith(`ok ${k}=`)) throw new Error(first || `set ${k} failed`);
+      }
+      const next = {} as FailsafeDraft;
+      for (const k of KEYS) next[k] = parseGet(await host.sendCommand(`get ${k}` as CliCommand), k);
+      if (token !== epoch.current) return;
+      setLoaded(next); setDraft({ ...next });
+      setRevision((r) => r + 1);
+      setMessage("Applied to controller RAM. Use Save to controller to keep it after reboot.");
+    } catch (e) {
+      if (token === epoch.current) setError(`${errorText(e)}. Some values may already be applied. Reload before retrying.`);
+    } finally {
+      if (token === epoch.current) setBusy(false);
+    }
+  }
+
+  const thr = draft ? Number(draft.failsafe_throttle) : NaN;
+  const pct = Number.isFinite(thr) ? `${Number((thr * 100).toFixed(2))}%` : "—";
+
   return (
     <div className="panel">
       <h2>Failsafe</h2>
       <p className="muted">
-        Failsafe behavior is defined in firmware. This page displays status only;
-        procedure and timeout settings are not editable or saved here.
+        {supported
+          ? "Failsafe settings are stored on the controller (schema 14). Apply writes them to RAM; Save to controller keeps them."
+          : "Failsafe behavior is defined in firmware. This page displays status only; procedure and timeout settings are not editable or saved here."}
       </p>
 
       {!connected && (
@@ -56,19 +161,12 @@ export function FailsafePage() {
       <section style={{ marginTop: "1rem" }}>
         <h3>Status</h3>
         <div className="row" style={{ alignItems: "center" }}>
-          <button
-            type="button"
-            className="ghost"
-            disabled={!connected || busy}
-            onClick={() => void onRefresh()}
-          >
+          <button type="button" className="ghost" disabled={!connected || busy} onClick={() => void onRefresh()}>
             Refresh status
           </button>
         </div>
         <div className="status-grid" style={{ marginTop: "0.75rem" }}>
-          <div
-            className={`status-card${failsafeWarn ? " status-card-warn" : ""}`}
-          >
+          <div className={`status-card${failsafeWarn ? " status-card-warn" : ""}`}>
             <div className="k">failsafe</div>
             <div className="v">{failsafeRaw ?? "—"}</div>
           </div>
@@ -78,26 +176,68 @@ export function FailsafePage() {
         </p>
       </section>
 
-      <div className="banner-warn" role="status" style={{ marginTop: "1rem" }}>
-        Disabled: {FAILSAFE_DISABLED_REASON}
-      </div>
-
-      {DISABLED_SECTIONS.map((section) => (
-        <section key={section.id} style={{ marginTop: "1rem" }}>
-          <h3>{section.title}</h3>
-          <div className="row" style={{ alignItems: "center" }}>
-            <button
-              type="button"
-              className="primary"
-              disabled
-              title={`Disabled: ${FAILSAFE_DISABLED_REASON}`}
-            >
-              {section.action}
-            </button>
+      {supported && draft && loaded ? (
+        <section style={{ marginTop: "1rem" }} data-failsafe-settings="editable">
+          <h3>Failsafe settings</h3>
+          {armed && <p className="fail">Disarm to change failsafe settings.</p>}
+          <fieldset disabled={locked} style={{ border: 0, padding: 0 }}>
+            <div className="row" style={{ alignItems: "center" }}>
+              <label htmlFor="failsafe_procedure">Failsafe procedure</label>
+              <select id="failsafe_procedure" aria-label="failsafe_procedure" value={draft.failsafe_procedure}
+                onChange={(e) => setDraft({ ...draft, failsafe_procedure: e.target.value })}>
+                <option value="drop">drop</option>
+                <option value="land">land</option>
+                {draft.failsafe_procedure !== "drop" && draft.failsafe_procedure !== "land" && (
+                  <option value={draft.failsafe_procedure}>{draft.failsafe_procedure}</option>
+                )}
+              </select>
+            </div>
+            <div className="row" style={{ alignItems: "center" }}>
+              <label htmlFor="failsafe_delay_ms">Stage 1 recovery window (failsafe_delay_ms, 0..5000 ms)</label>
+              <input id="failsafe_delay_ms" aria-label="failsafe_delay_ms" inputMode="numeric" value={draft.failsafe_delay_ms}
+                onChange={(e) => setDraft({ ...draft, failsafe_delay_ms: e.target.value })} />
+            </div>
+            <div className="row" style={{ alignItems: "center" }}>
+              <label htmlFor="failsafe_off_delay_ms">Land duration before motor cut (failsafe_off_delay_ms, 0..10000 ms)</label>
+              <input id="failsafe_off_delay_ms" aria-label="failsafe_off_delay_ms" inputMode="numeric" value={draft.failsafe_off_delay_ms}
+                onChange={(e) => setDraft({ ...draft, failsafe_off_delay_ms: e.target.value })} />
+            </div>
+            <div className="row" style={{ alignItems: "center" }}>
+              <label htmlFor="failsafe_throttle">Land throttle (failsafe_throttle, normalized 0.0..0.8)</label>
+              <input id="failsafe_throttle" aria-label="failsafe_throttle" inputMode="decimal" value={draft.failsafe_throttle}
+                onChange={(e) => setDraft({ ...draft, failsafe_throttle: e.target.value })} />
+              <span className="muted" data-failsafe-throttle-hint>= {pct} throttle</span>
+            </div>
+          </fieldset>
+          {problems.map((p) => <p className="fail" key={p}>{p}</p>)}
+          <div className="row">
+            <button type="button" className="primary" disabled={!canApply} onClick={() => void apply()}>Apply failsafe settings</button>
+            <button type="button" disabled={busy || !connected} onClick={() => void load()}>Reload controller</button>
           </div>
-          <p className="muted">Disabled: {FAILSAFE_DISABLED_REASON}</p>
+          {message && <p className="muted">{message}</p>}
+          <StoragePanel requiredScope="failsafe" revision={revision} blocked={dirty || problems.length > 0} onPending={setStoragePending} onRestored={load} />
         </section>
-      ))}
+      ) : (
+        <>
+          {!connected ? null : (
+            <div className="banner-warn" role="status" style={{ marginTop: "1rem" }} data-failsafe-settings="disabled">
+              Disabled: {FAILSAFE_DISABLED_REASON}
+            </div>
+          )}
+          {DISABLED_SECTIONS.map((section) => (
+            <section key={section.id} style={{ marginTop: "1rem" }}>
+              <h3>{section.title}</h3>
+              <div className="row" style={{ alignItems: "center" }}>
+                <button type="button" className="primary" disabled title={`Disabled: ${FAILSAFE_DISABLED_REASON}`}>
+                  {section.action}
+                </button>
+              </div>
+              <p className="muted">Disabled: {FAILSAFE_DISABLED_REASON}</p>
+            </section>
+          ))}
+        </>
+      )}
+      {error && <p className="fail" role="alert">{error}</p>}
     </div>
   );
 }

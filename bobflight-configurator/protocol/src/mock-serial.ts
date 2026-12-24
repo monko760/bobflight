@@ -29,6 +29,7 @@ import { isRpmFilterKey } from "./rpm-filter";
 import { DEFAULTS_GROUP_KEYS, isDefaultsGroup } from "./defaults-scoped";
 import { DEFAULTS_MOCK_ERROR_LINES, MOCK_BARE_DEFAULTS_REPLY, type DefaultsMockScenario } from "./defaults-scoped-mock";
 import { STORAGE_SCOPE_V14, isBoardAlignmentCommand } from "./storage";
+import { MockFailsafeSettings } from "./failsafe-mock";
 import { DEFAULT_SETTING_VALUES } from "./settings";
 import { restoreReplyFailed } from "./backup-restore";
 
@@ -131,6 +132,8 @@ export class MockSerial extends EventEmitter {
   private readonly rpmFilterScenario: RpmFilterMockScenario | undefined;
   /** `get/set motor_direction` + `mixer` (schema 10; old-fc = older firmware). */
   private readonly motorDirection: MockMotorDirection;
+  /** N4 failsafe settings (schema 14, scope ...,failsafe). */
+  private readonly failsafeSettings = new MockFailsafeSettings();
   /** dshot_bidir after power-up (RAM-only): the RPM scenario's when one is given, else the loop-rate scenario's. */
   private bootBidir(): boolean {
     return this.rpmFilterScenario !== undefined ? MockRpmFilter.scenarioBidir(this.rpmFilterScenario) : mockLoopRateBidir(this.loopRateScenario);
@@ -249,6 +252,14 @@ export class MockSerial extends EventEmitter {
       if ((isGyroNotchKey(key) && !this.gyroNotch.supported) || (isRpmFilterKey(key) && !this.rpmFilter.supported)) continue;
       const value = settingValue(key);
       if (full || value !== settingDefault(key)) lines.push(`set ${key} ${formatFwFloat(value)}`);
+    }
+    /* N4 failsafe settings: dump lists all four; diff only non-default ones. */
+    {
+      const fs = this.failsafeSettings;
+      if (full || !fs.isDefault("failsafe_procedure")) lines.push(`set failsafe_procedure ${fs.exportValue("failsafe_procedure")}`);
+      for (const k of ["failsafe_delay_ms", "failsafe_off_delay_ms", "failsafe_throttle"] as const) {
+        if (full || !fs.isDefault(k)) lines.push(`set ${k} ${fs.exportValue(k)}`);
+      }
     }
     if (this.motorDirection.supported) {
       const dir = this.motorDirection.value() ?? "props-out";
@@ -452,6 +463,7 @@ export class MockSerial extends EventEmitter {
     {const lr=this.loopRateSetting.handle(line,this.armed);if(lr!==null){if(line.startsWith("set ")&&!restoreReplyFailed(lr))this.markDirty();this.emitData(lr);return;}}
     {const gn=this.gyroNotch.handle(line,this.armed);if(gn!==null){if(line.startsWith("set ")&&!restoreReplyFailed(gn))this.markDirty();this.emitData(gn);return;}}
     {const rf=this.rpmFilter.handle(line,this.armed);if(rf!==null){if(line.startsWith("set ")&&!restoreReplyFailed(rf))this.markDirty();this.emitData(rf);return;}}
+    {const fs=this.failsafeSettings.handle(line,this.armed);if(fs!==null){if(line.startsWith("set ")&&!restoreReplyFailed(fs))this.markDirty();this.emitData(fs);return;}}
     {const md=this.motorDirection.handle(line,this.armed,this.bench.active);if(md!==null){if(line.startsWith("set ")&&!restoreReplyFailed(md))this.markDirty();this.emitData(md);return;}}
     const pm = this.modesPorts.handle(line,this.armed,this.bench.active);
     if(pm!==null){if(/^(mode_range |control_)/.test(line)&&!restoreReplyFailed(pm))this.markDirty();this.emitData(pm);return;}

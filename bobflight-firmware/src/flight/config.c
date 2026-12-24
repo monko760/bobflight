@@ -254,3 +254,53 @@ bool config_set_key(const char *key,float value){
  *slot=value;
  return true;
 }
+
+/* N4 failsafe settings (see config.h). */
+static failsafe_procedure_t g_fs_procedure=FAILSAFE_PROCEDURE_DROP;
+static uint32_t g_fs_delay_ms=0u;
+static uint32_t g_fs_off_delay_ms=3000u;
+static float g_fs_throttle=0.35f;
+static uint32_t g_fs_revision;
+void config_failsafe_defaults(void){g_fs_procedure=FAILSAFE_PROCEDURE_DROP;g_fs_delay_ms=0u;g_fs_off_delay_ms=3000u;g_fs_throttle=0.35f;g_fs_revision++;}
+uint32_t config_failsafe_revision(void){return g_fs_revision;}
+failsafe_procedure_t config_failsafe_procedure(void){return g_fs_procedure;}
+bool config_set_failsafe_procedure(failsafe_procedure_t p){
+ if(p!=FAILSAFE_PROCEDURE_DROP&&p!=FAILSAFE_PROCEDURE_LAND)return false;
+ g_fs_procedure=p;g_fs_revision++;return true;
+}
+const char *config_failsafe_procedure_name(failsafe_procedure_t p){return p==FAILSAFE_PROCEDURE_DROP?"drop":p==FAILSAFE_PROCEDURE_LAND?"land":NULL;}
+bool config_failsafe_procedure_parse(const char *t,failsafe_procedure_t *out){
+ if(!t||!out)return false;
+ if(!strcmp(t,"drop")){*out=FAILSAFE_PROCEDURE_DROP;return true;}
+ if(!strcmp(t,"land")){*out=FAILSAFE_PROCEDURE_LAND;return true;}
+ return false;
+}
+bool config_is_failsafe_numeric_key(const char *key){return key&&(!strcmp(key,"failsafe_delay_ms")||!strcmp(key,"failsafe_off_delay_ms")||!strcmp(key,"failsafe_throttle"));}
+bool config_failsafe_get(const char *key,float *out){
+ if(!key||!out)return false;
+ if(!strcmp(key,"failsafe_delay_ms")){*out=(float)g_fs_delay_ms;return true;}
+ if(!strcmp(key,"failsafe_off_delay_ms")){*out=(float)g_fs_off_delay_ms;return true;}
+ if(!strcmp(key,"failsafe_throttle")){*out=g_fs_throttle;return true;}
+ return false;
+}
+bool config_failsafe_default(const char *key,float *out){
+ if(!key||!out)return false;
+ if(!strcmp(key,"failsafe_procedure")){*out=0.f;return true;}
+ if(!strcmp(key,"failsafe_delay_ms")){*out=0.f;return true;}
+ if(!strcmp(key,"failsafe_off_delay_ms")){*out=3000.f;return true;}
+ if(!strcmp(key,"failsafe_throttle")){*out=0.35f;return true;}
+ return false;
+}
+bool config_failsafe_value_valid(const char *key,float v){
+ if(!config_is_failsafe_numeric_key(key)||!isfinite(v))return false;
+ if(!strcmp(key,"failsafe_throttle"))return v>=0.f&&v<=CONFIG_FAILSAFE_THROTTLE_MAX;
+ if(v<0.f||v!=floorf(v))return false;
+ return v<=(float)(!strcmp(key,"failsafe_delay_ms")?CONFIG_FAILSAFE_DELAY_MAX_MS:CONFIG_FAILSAFE_OFF_DELAY_MAX_MS);
+}
+bool config_failsafe_set(const char *key,float v){
+ if(!config_failsafe_value_valid(key,v))return false;
+ if(!strcmp(key,"failsafe_delay_ms"))g_fs_delay_ms=(uint32_t)v;
+ else if(!strcmp(key,"failsafe_off_delay_ms"))g_fs_off_delay_ms=(uint32_t)v;
+ else g_fs_throttle=v;
+ g_fs_revision++;return true;
+}

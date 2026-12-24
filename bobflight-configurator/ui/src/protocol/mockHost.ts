@@ -1,3 +1,4 @@
+import { MockFailsafeSettings } from "../../../protocol/src/failsafe-mock";
 /* Copyright 2026 Robert Leclercq. SPDX-License-Identifier: Apache-2.0 */
 import { boardIdMockVersion, type BoardIdMockScenario } from "@bobflight/protocol";
 import { ARM_REFUSED_PREFIX, mockArmRefusal, mockArmSwitchEdge, mockLegacyArm, type ArmCliMockScenario, type MockArmGateState } from "@bobflight/protocol";
@@ -27,6 +28,7 @@ import {
   MockRpmFilter,
   isRpmFilterKey,
   isRpmFilterCliCommand,
+  isFailsafeCliCommand,
   type RpmFilterMockScenario,
   MockMotorDirection,
   type MotorDirectionMockScenario,
@@ -115,6 +117,7 @@ export class MockBobFlightHost implements BobFlightHost {
 
   /** motor_direction + `mixer` (schema 10; same wire as protocol MockSerial). A running bench test refuses sets. */
   private readonly motorDirection: MockMotorDirection;
+  private readonly failsafeSettings = new MockFailsafeSettings();
 
   constructor(opts?: { connectDelayMs?: number; gyroHealthy?: boolean; loopRateScenario?: LoopRateMockScenario; gyroNotchScenario?: GyroNotchMockScenario; rpmFilterScenario?: RpmFilterMockScenario; motorDirectionScenario?: MotorDirectionMockScenario; receiverLinkScenario?: ReceiverLinkMockScenario; gyroHealthScenario?: GyroHealthMockScenario; boardIdScenario?: BoardIdMockScenario; armCli?: ArmCliMockScenario }) {
     this.armCli = opts?.armCli ?? "check";
@@ -227,7 +230,7 @@ export class MockBobFlightHost implements BobFlightHost {
 
   async sendCommand(cmd: CliCommand): Promise<string> {
     if (/[\r\n]/.test(cmd)) throw new Error(`unsupported CLI command: ${String(cmd)}`);
-    if (!isModeRangeCommand(cmd) && !isControlSourceCommand(cmd) && !ALLOWED_CLI_COMMANDS.includes(cmd) && !/^(receiver|receiver_map (?:AETR|TAER)|receiver_uart [123467]|motor_test [0-4]|motor_pulse [1-4] (?:[0-9]|[1-9][0-9]|100)|motor_seq|dshot(?: (?:300|600))?)$/.test(cmd) && !/^(get erpm_m[1-4]|get dshot_telem_m[1-4]|get dshot_bidir|set dshot_bidir (?:on|off))$/.test(cmd) && !isGyroNotchCliCommand(cmd) && !isRpmFilterCliCommand(cmd)) {
+    if (!isModeRangeCommand(cmd) && !isControlSourceCommand(cmd) && !ALLOWED_CLI_COMMANDS.includes(cmd) && !/^(receiver|receiver_map (?:AETR|TAER)|receiver_uart [123467]|motor_test [0-4]|motor_pulse [1-4] (?:[0-9]|[1-9][0-9]|100)|motor_seq|dshot(?: (?:300|600))?)$/.test(cmd) && !/^(get erpm_m[1-4]|get dshot_telem_m[1-4]|get dshot_bidir|set dshot_bidir (?:on|off))$/.test(cmd) && !isGyroNotchCliCommand(cmd) && !isRpmFilterCliCommand(cmd) && !isFailsafeCliCommand(cmd)) {
       throw new Error(`unsupported CLI command: ${String(cmd)}`);
     }
     if (this.status !== "connected") {
@@ -401,6 +404,7 @@ export class MockBobFlightHost implements BobFlightHost {
     {const lr=this.loopRateSetting.handle(cmd,this.armed);if(lr!==null)return lr;}
     {const gn=this.gyroNotch.handle(cmd,this.armed);if(gn!==null)return gn;}
     {const rf=this.rpmFilter.handle(cmd,this.armed);if(rf!==null)return rf;}
+    {const fs=this.failsafeSettings.handle(cmd,this.armed);if(fs!==null)return fs;}
     {const md=this.motorDirection.handle(cmd,this.armed,this.bench.active);if(md!==null)return md;}
     const sensorReply = mockSensorReply(cmd, this.armed);
     if (sensorReply !== null) return sensorReply;

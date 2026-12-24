@@ -56,6 +56,7 @@ static void cli_write_str(const char *s)
 #include "drivers/filters_cli.h"
 #include "drivers/rpm_filter_cli.h"
 #include "drivers/motor_direction_cli.h"
+#include "drivers/failsafe_cli.h"
 #include "drivers/defaults_cli.h"
 
 static void cmd_control_mode(void)
@@ -318,6 +319,9 @@ static void cmd_get(const char *key)
     if (cmd_get_motor_direction(key)) {
         return;
     }
+    if (cmd_get_failsafe(key)) {
+        return;
+    }
     if (strcmp(key, "loop_rate_hz") == 0) {
         snprintf(buf, sizeof(buf), "loop_rate_hz=%lu\r\n", (unsigned long)loop_rate_setting_get());
         cli_write_str(buf);
@@ -350,6 +354,10 @@ static void cmd_set(const char *key, const char *valstr)
         }
         snprintf(buf,sizeof(buf),"ok %s=%.0f\r\n",key,(double)v);cli_write_str(buf);
         cli_write_str("note: mounting takes effect after save + reboot; recalibrate afterward\r\n");return;
+    }
+    /* N4 failsafe settings: token / strict decimal checks, disarmed only. */
+    if (cmd_set_failsafe(key, valstr)) {
+        return;
     }
     /* motor_direction (schema 10): motor-test refusal and token check. */
     if (cmd_set_motor_direction(key, valstr)) {
