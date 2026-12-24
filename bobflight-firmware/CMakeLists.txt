@@ -134,6 +134,7 @@ set(BF_COMMON_SOURCES
   src/flight/mode_range.c
   src/drivers/gyro.c src/drivers/sensor_calibration.c
   src/drivers/dshot.c
+  src/drivers/beacon.c
   src/drivers/dshot_gcr.c
   src/drivers/dshot_telem.c src/drivers/rpm_filter_gyro.c
   src/drivers/blackbox_inputs.c
@@ -318,6 +319,14 @@ if(BOBFLIGHT_HOST_SMOKE AND NOT CMAKE_CROSSCOMPILING)
   target_include_directories(bobflight_n4_failsafe_persist_test PRIVATE tests)
   target_link_libraries(bobflight_n4_failsafe_persist_test m)
   add_test(NAME n4_failsafe_persist COMMAND bobflight_n4_failsafe_persist_test)
+  # N8: DShot beacon runtime (encoding, refusals, cooldown, armed/bench cancel, RX_LOST).
+  add_executable(bobflight_n8_beacon_runtime_test tests/host_n8_beacon_runtime.c src/drivers/beacon.c src/drivers/dshot.c src/flight/config.c)
+  target_link_libraries(bobflight_n8_beacon_runtime_test m)
+  add_test(NAME n8_beacon_runtime COMMAND bobflight_n8_beacon_runtime_test)
+  add_executable(bobflight_n8_beacon_persist_test tests/host_n8_beacon_persist.c src/sched/loop_rate_setting.c src/flight/config.c src/flight/mode_range.c src/drivers/sensor_calibration.c src/drivers/power.c)
+  target_include_directories(bobflight_n8_beacon_persist_test PRIVATE tests)
+  target_link_libraries(bobflight_n8_beacon_persist_test m)
+  add_test(NAME n8_beacon_persist COMMAND bobflight_n8_beacon_persist_test)
   # F4: min_throttle 0.01..0.2 and pre-F4 stored values clamped on load.
   add_executable(bobflight_f4_min_throttle_persist_test tests/host_f4_min_throttle_persist.c src/sched/loop_rate_setting.c src/flight/config.c src/flight/mode_range.c src/drivers/sensor_calibration.c src/drivers/power.c)
   target_include_directories(bobflight_f4_min_throttle_persist_test PRIVATE tests)
@@ -746,6 +755,8 @@ if(BOBFLIGHT_HOST_SMOKE AND NOT CMAKE_CROSSCOMPILING)
     ${CMAKE_SOURCE_DIR}/tests/host_motor_direction_cli.py $<TARGET_FILE:bobflight_host> ${BOBFLIGHT_BOARD})
   add_test(NAME n4_failsafe_settings_cli COMMAND ${Python3_EXECUTABLE}
     ${CMAKE_SOURCE_DIR}/tests/host_n4_failsafe_settings_cli.py $<TARGET_FILE:bobflight_host> ${BOBFLIGHT_BOARD})
+  add_test(NAME n8_beacon_cli COMMAND ${Python3_EXECUTABLE}
+    ${CMAKE_SOURCE_DIR}/tests/host_n8_beacon_cli.py $<TARGET_FILE:bobflight_host> ${BOBFLIGHT_BOARD})
   add_test(NAME defaults_scoped_cli COMMAND ${Python3_EXECUTABLE}
     ${CMAKE_SOURCE_DIR}/tests/host_defaults_cli.py $<TARGET_FILE:bobflight_host> ${BOBFLIGHT_BOARD})
 

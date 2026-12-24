@@ -221,6 +221,9 @@ export {isBoardAlignmentCommand,STORAGE_SCOPE_V13,STORAGE_PAYLOAD_BYTES_V13} fro
 export {STORAGE_SCOPE_V14,STORAGE_SCOPE_V14_PRE_N4,STORAGE_SCOPE_V14_N4,FAILSAFE_SETTING_KEYS,FAILSAFE_DEFAULTS,scopeHasFailsafe,failsafeExportValueValid,isFailsafeCliCommand} from "./storage";
 export type {FailsafeSettingKey} from "./storage";
 export {MockFailsafeSettings} from "./failsafe-mock";
+export {STORAGE_SCOPE_V14_N8,STORAGE_SCOPE_V14_ACCEPTED,isAcceptedV14Scope,BEACON_SETTING_KEYS,BEACON_DEFAULTS,scopeHasBeacon,beaconExportValueValid,isBeaconCliCommand} from "./storage";
+export type {BeaconSettingKey} from "./storage";
+export {MockBeaconSettings} from "./beacon-mock";
 
 export { BOARD_ID_KEYS, BOARD_ID_TOKEN, BOARD_ID_MOCK_SCENARIOS, parseBoardIdentity, boardIdentityComplete, BOARD_ID_MAX, boardIdFieldText, boardIdMockVersion } from "./board-id";
 export type { BoardIdKey, BoardIdField, BoardIdentity, BoardIdMockScenario } from "./board-id";

@@ -37,6 +37,7 @@ export { parsePorts, parseModes, modeRangeCommand, isModeRangeCommand, controlSo
 export type { ParsedPorts, ParsedModes, ModeRow, LevelFallbackStatus, LevelFallbackReason, AttitudeState } from "@bobflight/protocol";
 
 export {scopeHasFailsafe,failsafeExportValueValid,FAILSAFE_SETTING_KEYS} from "@bobflight/protocol";
+export {scopeHasBeacon,beaconExportValueValid,BEACON_SETTING_KEYS,BEACON_DEFAULTS} from "@bobflight/protocol";
 export {parseStorage,parseConfigurationExport,canSaveStorage,isVerifiedFlashSave,StorageReplyError,StorageFreshInstallError,StorageFirmwareUpdateError,STORAGE_SCHEMA,STORAGE_CARRY_OVER_TEXT,STORAGE_FIRMWARE_UPDATE_TEXT,STORAGE_DOWNGRADE_NOTE,STORAGE_NEWER_SETTINGS_TEXT} from "@bobflight/protocol";
 export {parseBackupFile,matchBackupBoard,restoreRefusalReason,restoreReplyFailed,runRestoreSequence,assertSafeBackupCommand,isUnsafeBackupCommand,BackupFileError,BACKUP_BLOCKED_LAST_ERRORS} from "@bobflight/protocol";
 export type {ParsedBackupFile,BoardMatchResult,RestoreGuardState,RestoreProgress,RestoreSequenceOptions,RestoreSequenceResult} from "@bobflight/protocol";

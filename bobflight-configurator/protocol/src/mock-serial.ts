@@ -30,6 +30,7 @@ import { DEFAULTS_GROUP_KEYS, isDefaultsGroup } from "./defaults-scoped";
 import { DEFAULTS_MOCK_ERROR_LINES, MOCK_BARE_DEFAULTS_REPLY, type DefaultsMockScenario } from "./defaults-scoped-mock";
 import { STORAGE_SCOPE_V14, isBoardAlignmentCommand } from "./storage";
 import { MockFailsafeSettings } from "./failsafe-mock";
+import { MockBeaconSettings } from "./beacon-mock";
 import { DEFAULT_SETTING_VALUES } from "./settings";
 import { restoreReplyFailed } from "./backup-restore";
 
@@ -134,6 +135,8 @@ export class MockSerial extends EventEmitter {
   private readonly motorDirection: MockMotorDirection;
   /** N4 failsafe settings (schema 14, scope ...,failsafe). */
   private readonly failsafeSettings = new MockFailsafeSettings();
+  /** N8 DShot beacon settings (schema 14, scope ...,failsafe,beacon). */
+  private readonly beaconSettings = new MockBeaconSettings();
   /** dshot_bidir after power-up (RAM-only): the RPM scenario's when one is given, else the loop-rate scenario's. */
   private bootBidir(): boolean {
     return this.rpmFilterScenario !== undefined ? MockRpmFilter.scenarioBidir(this.rpmFilterScenario) : mockLoopRateBidir(this.loopRateScenario);
@@ -259,6 +262,13 @@ export class MockSerial extends EventEmitter {
       if (full || !fs.isDefault("failsafe_procedure")) lines.push(`set failsafe_procedure ${fs.exportValue("failsafe_procedure")}`);
       for (const k of ["failsafe_delay_ms", "failsafe_off_delay_ms", "failsafe_throttle"] as const) {
         if (full || !fs.isDefault(k)) lines.push(`set ${k} ${fs.exportValue(k)}`);
+      }
+    }
+    /* N8 DShot beacon settings: dump lists all three; diff only non-default ones. */
+    {
+      const bc = this.beaconSettings;
+      for (const k of ["dshot_beacon_tone", "dshot_beacon_rx_lost", "dshot_beacon_rx_set"] as const) {
+        if (full || !bc.isDefault(k)) lines.push(`set ${k} ${bc.exportValue(k)}`);
       }
     }
     if (this.motorDirection.supported) {
@@ -464,6 +474,7 @@ export class MockSerial extends EventEmitter {
     {const gn=this.gyroNotch.handle(line,this.armed);if(gn!==null){if(line.startsWith("set ")&&!restoreReplyFailed(gn))this.markDirty();this.emitData(gn);return;}}
     {const rf=this.rpmFilter.handle(line,this.armed);if(rf!==null){if(line.startsWith("set ")&&!restoreReplyFailed(rf))this.markDirty();this.emitData(rf);return;}}
     {const fs=this.failsafeSettings.handle(line,this.armed);if(fs!==null){if(line.startsWith("set ")&&!restoreReplyFailed(fs))this.markDirty();this.emitData(fs);return;}}
+    {const bc=this.beaconSettings.handle(line,this.armed,this.bench.active);if(bc!==null){if(line.startsWith("set ")&&!restoreReplyFailed(bc))this.markDirty();this.emitData(bc);return;}}
     {const md=this.motorDirection.handle(line,this.armed,this.bench.active);if(md!==null){if(line.startsWith("set ")&&!restoreReplyFailed(md))this.markDirty();this.emitData(md);return;}}
     const pm = this.modesPorts.handle(line,this.armed,this.bench.active);
     if(pm!==null){if(/^(mode_range |control_)/.test(line)&&!restoreReplyFailed(pm))this.markDirty();this.emitData(pm);return;}

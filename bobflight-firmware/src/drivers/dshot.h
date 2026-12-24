@@ -52,6 +52,8 @@ uint16_t dshot_encode_packet(uint16_t throttle11);
 uint16_t dshot_encode_packet_ex(uint16_t throttle11, bool request_telem);
 /** Bidirectional DShot frame: telemetry bit 0, inverted CRC nibble (BDShot). */
 uint16_t dshot_encode_packet_bidir(uint16_t throttle11);
+/** N8 beacon: DShot special command tone 1..5, telemetry bit set (bidir: inverted CRC). */
+uint16_t dshot_encode_beacon(unsigned tone, bool bidir);
 /** Last packet built for motor 0..3 by dshot_write (0 if out of range). */
 uint16_t dshot_last_packet(unsigned motor);
 /** Expand packet MSB-first into CCR high-time buffer; out_n >= DSHOT_BURST_LEN. */

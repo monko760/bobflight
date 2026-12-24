@@ -74,6 +74,22 @@ uint16_t dshot_encode_packet_bidir(uint16_t throttle11)
     return (uint16_t)(pkt ^ 0x000Fu);
 }
 
+/* N8 DShot beacon: public special command 1..5 with the telemetry-request bit
+ * set. Unidirectional DShot: normal CRC. Bidirectional DShot: same value and
+ * telemetry bit, inverted CRC nibble. Out-of-range tones encode command 0. */
+uint16_t dshot_encode_beacon(unsigned tone, bool bidir)
+{
+    uint16_t pkt;
+    if (tone < 1u || tone > 5u) {
+        tone = 0u;
+    }
+    pkt = dshot_encode_packet_ex((uint16_t)tone, true);
+    return bidir ? (uint16_t)(pkt ^ 0x000Fu) : pkt;
+}
+
+/* Weak: no beacon runtime linked (small unit tests) means normal frames. */
+__attribute__((weak)) unsigned beacon_frame_command(void) { return 0u; }
+
 uint16_t dshot_encode_packet(uint16_t throttle11)
 {
     return dshot_encode_packet_ex(throttle11, false);
@@ -149,6 +165,8 @@ void dshot_write(const float motor[DSHOT_MOTOR_COUNT])
         return;
     }
     bidir = dshot_bidir_enabled();
+    /* N8: one queued beacon frame replaces this disarmed frame on every motor. */
+    const unsigned beacon = beacon_frame_command();
     /* B2 pipeline (never blocks): harvest + decode the reply to the PREVIOUS
      * frame, captured by DMA while the gyro slot ran. */
     if (bidir) {
@@ -170,7 +188,8 @@ void dshot_write(const float motor[DSHOT_MOTOR_COUNT])
         if (th == 0u && arming_state() == ARM_ARMED) {
             th = 48u;
         }
-        g_last_pkt[i] = bidir ? dshot_encode_packet_bidir(th) : dshot_encode_packet_ex(th, false);
+        g_last_pkt[i] = beacon ? dshot_encode_beacon(beacon, bidir)
+                               : bidir ? dshot_encode_packet_bidir(th) : dshot_encode_packet_ex(th, false);
         if (g_tim[i]) {
             dshot_expand_frame(g_last_pkt[i], g_burst[i], DSHOT_BURST_LEN);
         }

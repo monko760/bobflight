@@ -4,11 +4,26 @@ import {snapshot,bit,uint,isModeRangeCommand} from './parse-modes';
 export const STORAGE_SCOPE='pid_rates,receiver_uart,receiver_map,mode_ranges,control_selection,accel_calibration,power,dshot,min_throttle,airmode,gyro_lpf_hz,dterm_lpf_hz,pid_yaw_d,loop_rate_hz,gyro_notch1_hz,gyro_notch1_cutoff_hz,gyro_notch2_hz,gyro_notch2_cutoff_hz,rpm_filter_harmonics,rpm_filter_min_hz,rpm_filter_q_x100,motor_poles,motor_direction,align_board_roll,align_board_pitch,align_board_yaw,actual_rates';
 export const STORAGE_SCOPE_V13=STORAGE_SCOPE;
 /** Schema 14 (N3) reports the same scope as schema 13: no new saved settings yet. */
-/** Current schema 14 firmware (N4) reports the scope with `,failsafe`. */
-export const STORAGE_SCOPE_V14=`${STORAGE_SCOPE},failsafe`;
+/** Current schema 14 firmware (N8) reports the scope with `,failsafe,beacon`. */
+export const STORAGE_SCOPE_V14=`${STORAGE_SCOPE},failsafe,beacon`;
 /** N4 failsafe settings (schema 14, append-only): N4 firmware appends `,failsafe` to the schema 14 scope. */
 export const STORAGE_SCOPE_V14_PRE_N4=STORAGE_SCOPE;
 export const STORAGE_SCOPE_V14_N4=`${STORAGE_SCOPE},failsafe`;
+/** N8 DShot beacon settings (schema 14, append-only): N8 firmware appends `,beacon` after `,failsafe`. */
+export const STORAGE_SCOPE_V14_N8=`${STORAGE_SCOPE},failsafe,beacon`;
+export const BEACON_SETTING_KEYS=['dshot_beacon_tone','dshot_beacon_rx_lost','dshot_beacon_rx_set'] as const;
+export type BeaconSettingKey=typeof BEACON_SETTING_KEYS[number];
+export const BEACON_DEFAULTS={dshot_beacon_tone:0,dshot_beacon_rx_lost:0,dshot_beacon_rx_set:0} as const;
+export function scopeHasBeacon(scope:string|undefined):boolean{return (scope??'').split(',').includes('beacon');}
+/** Fail-closed domain check for one `set dshot_beacon_*` value token (exact FW spelling: plain decimal integer). */
+export function beaconExportValueValid(key:string,value:string):boolean{
+ if(!(BEACON_SETTING_KEYS as readonly string[]).includes(key)||!/^(?:0|[1-9]\d?)$/.test(value))return false;
+ const n=Number(value);
+ return key==='dshot_beacon_tone'?n<=5:n<=1;
+}
+/** Schema 14 scopes accepted from firmware: pre-N4 (no ,failsafe), N4 (,failsafe), N8 (,failsafe,beacon). */
+export const STORAGE_SCOPE_V14_ACCEPTED=[STORAGE_SCOPE_V14_PRE_N4,STORAGE_SCOPE_V14_N4,STORAGE_SCOPE_V14_N8] as const;
+export function isAcceptedV14Scope(scope:string|undefined):boolean{return (STORAGE_SCOPE_V14_ACCEPTED as readonly string[]).includes(scope??'');}
 export const FAILSAFE_SETTING_KEYS=['failsafe_procedure','failsafe_delay_ms','failsafe_off_delay_ms','failsafe_throttle'] as const;
 export type FailsafeSettingKey=typeof FAILSAFE_SETTING_KEYS[number];
 export const FAILSAFE_DEFAULTS={failsafe_procedure:'drop',failsafe_delay_ms:0,failsafe_off_delay_ms:3000,failsafe_throttle:0.35} as const;
@@ -91,7 +106,7 @@ export function parseStorage(raw:string):StorageSnapshot {
  const backend=get('backend'),state=get('state');
  if(!['flash','host_sim','unsupported'].includes(backend))bad(`unknown backend "${backend}"`);
  if(!['saved','dirty','defaults','error','unsupported'].includes(state))bad(`unknown state "${state}"`);
- if(get('scope')!==scopeFor(schema)&&!(schema===String(STORAGE_SCHEMA)&&get('scope')===STORAGE_SCOPE_V14_PRE_N4))bad(`scope does not match storage schema ${STORAGE_SCHEMA}`);
+ if(get('scope')!==scopeFor(schema)&&!(schema===String(STORAGE_SCHEMA)&&isAcceptedV14Scope(get('scope'))))bad(`scope does not match storage schema ${STORAGE_SCHEMA}`);
  let dirty=false;try{dirty=bit(get('dirty'));}catch(e){if(e instanceof StorageReplyError)throw e;bad('invalid dirty flag');}
  if(state==='saved'&&dirty||state==='dirty'&&!dirty||backend==='unsupported'&&state!=='unsupported')bad('contradictory storage state');
  const lastError=get('last_error');if(!/^[a-z_]+$/.test(lastError)||state==='saved'&&lastError!=='none')bad('invalid storage status');
@@ -118,8 +133,13 @@ export function parseConfigurationExport(raw:string,kind:'diff'|'dump'):Configur
     continue;
 }
    if(line.startsWith('set failsafe_')){const parts=line.split(' ');
-    if(headers.get('schema')!=='14'||headers.get('scope')!==STORAGE_SCOPE_V14_N4||parts.length!==3||!(FAILSAFE_SETTING_KEYS as readonly string[]).includes(parts[1])||!failsafeExportValueValid(parts[1],parts[2]))throw Error('Invalid or unsupported exported failsafe setting');
+    if(headers.get('schema')!=='14'||!scopeHasFailsafe(headers.get('scope'))||!isAcceptedV14Scope(headers.get('scope'))||parts.length!==3||!(FAILSAFE_SETTING_KEYS as readonly string[]).includes(parts[1])||!failsafeExportValueValid(parts[1],parts[2]))throw Error('Invalid or unsupported exported failsafe setting');
     continue;}
+   if(line.startsWith('set dshot_beacon_')){const parts=line.split(' ');
+    /* N8: beacon lines only from N8 schema 14 firmware (scope ...,failsafe,beacon). */
+    if(headers.get('schema')!=='14'||!scopeHasBeacon(headers.get('scope'))||!isAcceptedV14Scope(headers.get('scope'))||parts.length!==3||!beaconExportValueValid(parts[1],parts[2]))throw Error('Invalid or unsupported exported beacon setting');
+    continue;}
+   if(/^beacon(\s|$)/.test(line))throw Error('Unsupported export command');
    if(line.startsWith('set motor_direction ')){if(!importable(headers.get('schema'))||!/^set motor_direction (props-out|props-in)$/.test(line))throw Error('Invalid exported motor direction');continue;}
    if(!/^(set [a-z][a-z0-9_]* -?\d+(?:\.\d+)?(?:e[+-]?\d+)?|receiver_uart [123467]|receiver_map (AETR|TAER)|mode_range (ARM|ANGLE|ACRO|HORIZON) [01] (?:[1-9]|1[0-2]) \d+ \d+|control_mode (angle|acro|horizon)|control_source (manual|aux))$/.test(line))throw Error('Unsupported export command');
     if(line.startsWith('mode_range ')&&!isModeRangeCommand(line))throw Error('Invalid export range');
@@ -136,7 +156,7 @@ export function parseConfigurationExport(raw:string,kind:'diff'|'dump'):Configur
  }
  const board=headers.get('board')??'',firmware=headers.get('firmware')??'',count=headers.get('mode_count');
  const excludes='gyro_calibration';
- if(!importable(headers.get('schema'))||headers.get('kind')!==kind||(headers.get('scope')!==scopeFor(headers.get('schema'))&&!(headers.get('schema')==='14'&&headers.get('scope')===STORAGE_SCOPE_V14_PRE_N4))||headers.get('excludes')!==excludes||!['2','4'].includes(count??'')||!/^[-a-zA-Z0-9_]+$/.test(board)||!/^[-a-zA-Z0-9._+]+$/.test(firmware))throw Error('Unsupported export identity/schema');
+ if(!importable(headers.get('schema'))||headers.get('kind')!==kind||(headers.get('scope')!==scopeFor(headers.get('schema'))&&!(headers.get('schema')==='14'&&isAcceptedV14Scope(headers.get('scope'))))||headers.get('excludes')!==excludes||!['2','4'].includes(count??'')||!/^[-a-zA-Z0-9_]+$/.test(board)||!/^[-a-zA-Z0-9._+]+$/.test(firmware))throw Error('Unsupported export identity/schema');
  if(headers.get('schema')!=='1'){
   if(!['yes','no'].includes(headers.get('accel_calibrated')??'')||headers.get('calibration_restore')!=='metadata-only-recalibrate-if-flash-lost'||!['ram-only','error','not-calibrated','unsaved','flash-verified','host-sim'].includes(headers.get('accel_storage')??''))throw Error('Invalid calibration metadata');
   for(const key of ['accel_bias','accel_scale']){const parts=(headers.get(key)??'').split(' ');if(parts.length!==3||parts.some(v=>!v||!Number.isFinite(Number(v))))throw Error('Invalid calibration vector');const v=parts.map(Number);if(key==='accel_bias'?Math.hypot(...v)>0.300001:v.some(x=>x<0.9||x>1.1))throw Error('Invalid calibration bounds');}
@@ -154,4 +174,10 @@ export function isBoardAlignmentCommand(cmd:string):boolean{
 export function isFailsafeCliCommand(cmd:string):boolean{
  const g=/^get (failsafe_[a-z_]+)$/.exec(cmd);if(g)return (FAILSAFE_SETTING_KEYS as readonly string[]).includes(g[1]);
  const s=/^set (failsafe_[a-z_]+) (\S+)$/.exec(cmd);return !!s&&(FAILSAFE_SETTING_KEYS as readonly string[]).includes(s[1])&&failsafeExportValueValid(s[1],s[2]);
+}
+/** N8 beacon CLI lines the Configurator may send: `get dshot_beacon_*`, `set dshot_beacon_* <valid>`, `beacon test [1..5]`. */
+export function isBeaconCliCommand(cmd:string):boolean{
+ if(cmd==='beacon test'||/^beacon test [1-5]$/.test(cmd))return true;
+ const g=/^get (dshot_beacon_[a-z_]+)$/.exec(cmd);if(g)return (BEACON_SETTING_KEYS as readonly string[]).includes(g[1]);
+ const m=/^set (dshot_beacon_[a-z_]+) (\S+)$/.exec(cmd);return !!m&&beaconExportValueValid(m[1],m[2]);
 }

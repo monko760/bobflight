@@ -3,7 +3,7 @@
 get/set for failsafe_procedure, failsafe_delay_ms, failsafe_off_delay_ms and
 failsafe_throttle; bounds and token rejection (hold, negative, out of range,
 nan/inf, junk); diff/dump lines; `defaults pid|rates|filters` leave them alone;
-storage scope and export `# scope:` end in ,failsafe; save + reboot round trip."""
+storage scope and export `# scope:` end in ,failsafe,beacon; save + reboot round trip."""
 import os,subprocess,sys
 exe,board=sys.argv[1],sys.argv[2]
 def run(cmds,reinit=False):
@@ -56,7 +56,7 @@ assert fs==['set failsafe_off_delay_ms 1500','set failsafe_throttle 0.200000003'
             'set failsafe_procedure drop','set failsafe_delay_ms 0','set failsafe_off_delay_ms 1500','set failsafe_throttle 0.200000003'],fs
 lines=run(['storage','diff','dump'])
 scopes=values(lines,'scope')+values(lines,'# scope')
-assert len(scopes)==3 and all(s.endswith(',actual_rates,failsafe') for s in scopes),scopes
+assert len(scopes)==3 and all(s.endswith(',actual_rates,failsafe,beacon') for s in scopes),scopes
 assert values(lines,'schema')==['14'] and values(lines,'# schema')==['14']*2,lines
 
 # QA PR #120: dump/diff print binary32 0.8f as 0.800000012 (%.9g); re-applying that dumped
