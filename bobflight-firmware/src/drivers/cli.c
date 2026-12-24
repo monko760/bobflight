@@ -577,8 +577,13 @@ static void handle_line(char *line)
             cli_write_str(buf);
         } else cli_write_str("dshot speed refused (300 or 600, disarmed, bench stopped only)\r\n");
     } else if (strcmp(line, "reboot") == 0) {
-        cli_write_str("reboot...\r\n");
-        g_reboot_req = true;
+        /* F5 bench safety: never reset an armed aircraft from the CLI. */
+        if (arming_state() == ARM_ARMED) {
+            cli_write_str("reboot refused: armed\r\n");
+        } else {
+            cli_write_str("reboot...\r\n");
+            g_reboot_req = true;
+        }
     } else {
         cli_write_str("unknown — try help\r\n");
     }
