@@ -278,6 +278,19 @@ if(BOBFLIGHT_HOST_SMOKE AND NOT CMAKE_CROSSCOMPILING)
   add_test(NAME bootloader_reset_policy COMMAND bobflight_bootloader_policy_test)
   add_executable(bobflight_bootloader_cli_test tests/host_bootloader_cli.c)
   add_test(NAME bootloader_cli_safety COMMAND bobflight_bootloader_cli_test)
+  # F5 bench safety: reboot refused while armed; bl / bl discard stay refused.
+  set(BF_HOST_NO_MAIN ${BF_COMMON_SOURCES})
+  list(REMOVE_ITEM BF_HOST_NO_MAIN src/app/main.c)
+  add_executable(bobflight_reboot_bench_safety_test ${BF_HOST_NO_MAIN} src/hal/host/hal_host.c
+    tests/host_reboot_bench_safety.c)
+  target_compile_definitions(bobflight_reboot_bench_safety_test PRIVATE
+    BOBFLIGHT_FLIGHT_ENABLE=1 BOBFLIGHT_HOST=1 BOBFLIGHT_BOARD_ID="${BOBFLIGHT_BOARD}")
+  target_link_libraries(bobflight_reboot_bench_safety_test m)
+  target_link_options(bobflight_reboot_bench_safety_test PRIVATE
+    -Wl,--wrap=hal_usb_cdc_read -Wl,--wrap=hal_usb_cdc_write -Wl,--wrap=hal_bootloader_request)
+  add_dependencies(bobflight_reboot_bench_safety_test bobflight_pins_gen)
+  add_test(NAME reboot_bench_safety_disarmed COMMAND bobflight_reboot_bench_safety_test disarmed)
+  add_test(NAME reboot_bench_safety_armed COMMAND bobflight_reboot_bench_safety_test armed)
   add_test(NAME matek_target_contract COMMAND ${Python3_EXECUTABLE}
     ${CMAKE_SOURCE_DIR}/tests/host_matek_target.py ${CMAKE_SOURCE_DIR} ${CMAKE_C_COMPILER})
   if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
