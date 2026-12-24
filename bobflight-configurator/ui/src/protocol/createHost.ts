@@ -25,6 +25,7 @@ import {
   type SettingsKey,
   type TransportFactory,
   type WebSerialRequestPortOptions,
+  assertSafeBackupCommand,
 } from "@bobflight/protocol";
 import type { BobFlightHost, HostCallOptions } from "./types";
 import { CommandGate, commandGateOptions, GATE_DISCONNECTED_MESSAGE, GATE_SESSION_CHANGED_MESSAGE } from "./commandGate";
@@ -384,6 +385,16 @@ class ProtocolHostAdapter implements BobFlightHost {
   async getAllSettings(opts?: HostCallOptions): Promise<Record<SettingsKey, string>> {
     try {
       return await this.commands.run((y) => this.client.getAllSettings({ beforeSend: y }), { signal: opts?.signal });
+    } catch (err) {
+      this.lastError = err instanceof Error ? err.message : String(err);
+      throw err;
+    }
+  }
+
+  async sendBackupCommand(cmd: string, opts?: HostCallOptions): Promise<string> {
+    assertSafeBackupCommand(cmd);
+    try {
+      return await this.commands.run(() => this.client.sendRaw(cmd), { ...commandGateOptions(cmd), signal: opts?.signal });
     } catch (err) {
       this.lastError = err instanceof Error ? err.message : String(err);
       throw err;
