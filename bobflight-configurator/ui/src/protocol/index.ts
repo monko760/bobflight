@@ -39,6 +39,8 @@ export type { ParsedPorts, ParsedModes, ModeRow, LevelFallbackStatus, LevelFallb
 export {parseStorage,parseConfigurationExport,canSaveStorage,isVerifiedFlashSave,StorageReplyError,StorageFreshInstallError,StorageFirmwareUpdateError,STORAGE_SCHEMA,STORAGE_CARRY_OVER_TEXT,STORAGE_FIRMWARE_UPDATE_TEXT,STORAGE_DOWNGRADE_NOTE,STORAGE_NEWER_SETTINGS_TEXT} from "@bobflight/protocol";
 export {parseBackupFile,matchBackupBoard,restoreRefusalReason,restoreReplyFailed,runRestoreSequence,assertSafeBackupCommand,isUnsafeBackupCommand,BackupFileError,BACKUP_BLOCKED_LAST_ERRORS} from "@bobflight/protocol";
 export type {ParsedBackupFile,BoardMatchResult,RestoreGuardState,RestoreProgress,RestoreSequenceOptions,RestoreSequenceResult} from "@bobflight/protocol";
+export {parseChangedSettings,diffConfigurationExports,formatSettingsDiffReport,normalizeExportEntry,exportCommandLines,settingsDiffGroup,SETTINGS_DIFF_GROUPS,SETTINGS_DIFF_READ_ONLY_NOTICE,SETTINGS_DIFF_CALIBRATION_NOTE,SETTINGS_DIFF_BACKUP_NOTE,SETTINGS_DIFF_EMPTY_TEXT} from "@bobflight/protocol";
+export type {SettingsDiffGroup,SettingsDiffRow,ChangedSettingsResult,SettingsDiffIdentity,SettingsDiffChangedEntry,SettingsDiffSideEntry,ConfigurationExportDiff,SettingsDiffReportInput} from "@bobflight/protocol";
 export {readAccelCalSaved,ACCEL_CAL_SAVED_UNKNOWN,type AccelCalSaved} from "@bobflight/protocol";
 export type {StorageSnapshot} from "@bobflight/protocol";
 

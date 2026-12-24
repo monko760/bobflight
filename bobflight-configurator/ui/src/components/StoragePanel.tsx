@@ -6,6 +6,7 @@ import {runStorageGated,readStorage,saveSequence,exportSequence,describeStorageE
 import {requestRefresh,storageDirty,browserConfirm} from './storageRefresh';
 import {AccelCalSavedNote} from './AccelCalSavedNote';
 import {BackupRestoreSection} from './BackupRestoreSection';
+import {SettingsDiffSection} from './SettingsDiffSection';
 /**
  * Load, Save and Export each run as ONE gated storage sequence with a bounded
  * busy-only retry (storageSequence.ts). The panel reloads only on connect,
@@ -18,16 +19,16 @@ import {BackupRestoreSection} from './BackupRestoreSection';
 export function StoragePanel({revision=0,blocked=false,requiredScope,onPending,onRestored}:{revision?:number|string;blocked?:boolean;requiredScope?:string;onPending?:(pending:boolean)=>void;onRestored?:()=>void|Promise<void>}){
  const {host,connectionStatus,postFlashGate,refreshStatus}=useHost();
  const connected=connectionStatus==='connected'&&!postFlashGate;
- const [state,setState]=useState<StorageSnapshot|null>(null),[pending,setPending]=useState(false),[restoreRunning,setRestoreRunning]=useState(false),[error,setError]=useState<StorageProblem|null>(null),[message,setMessage]=useState('');
- const panelBusy=pending||restoreRunning;
+ const [state,setState]=useState<StorageSnapshot|null>(null),[pending,setPending]=useState(false),[restoreRunning,setRestoreRunning]=useState(false),[diffRunning,setDiffRunning]=useState(false),[error,setError]=useState<StorageProblem|null>(null),[message,setMessage]=useState('');
+ const panelBusy=pending||restoreRunning||diffRunning;
  const [storageRaw,setStorageRaw]=useState('');/* D1 accel_cal_saved line: the raw reply behind `state` */
- const epoch=useRef(0),busy=useRef(false),restoreRunningRef=useRef(false);
+ const epoch=useRef(0),busy=useRef(false),restoreRunningRef=useRef(false),diffRunningRef=useRef(false);
  /** Aborted on unmount / revision change: drops this panel's commands still waiting in the shared CommandGate queue. */
  const abort=useRef<AbortController|null>(null);
  const live=(id:number)=>id===epoch.current&&host.getConnectionStatus()==='connected';
  /** mode: 'user' (a button), 'auto' (first load), 'quiet' (re-read after the page unblocks: keeps the shown status and message until it answers). */
  async function run(action:StorageAction,mode:'user'|'auto'|'quiet'='user'){
-  if(!connected||busy.current||restoreRunningRef.current||(blocked&&mode==='user'))return;
+  if(!connected||busy.current||restoreRunningRef.current||diffRunningRef.current||(blocked&&mode==='user'))return;
   const id=epoch.current;busy.current=true;setPending(true);if(mode!=='quiet'){setError(null);setMessage('');}
   try{
    const result:StorageResult=await runStorageGated(host,action,send=>
@@ -52,7 +53,7 @@ export function StoragePanel({revision=0,blocked=false,requiredScope,onPending,o
   }
   finally{if(id===epoch.current){busy.current=false;setPending(false);}}
  }
- useEffect(()=>{onPending?.(pending||restoreRunning);},[pending,restoreRunning,onPending]);
+ useEffect(()=>{onPending?.(pending||restoreRunning||diffRunning);},[pending,restoreRunning,diffRunning,onPending]);
  useEffect(()=>()=>{onPending?.(false);},[onPending]);
  // Auto-load once per connect/host/revision. It waits while `blocked` (the page's own first read
  // goes first) and is deferred one task so a page's mount-time command gets the gate first.
@@ -95,6 +96,7 @@ export function StoragePanel({revision=0,blocked=false,requiredScope,onPending,o
   {error&&<p role="alert" data-testid="storage-error">{error.text}</p>}
   {error?.detail&&<p className="muted" data-testid="storage-error-detail">{error.detail}</p>}
   {message&&<p role="status" data-testid="storage-message">{message}</p>}
-  <BackupRestoreSection blocked={blocked||pending} storage={state} onRunningChange={running=>{restoreRunningRef.current=running;setRestoreRunning(running);}} onStorageChanged={()=>void run('refresh','quiet')} onRestored={onRestored}/>
+  <BackupRestoreSection blocked={blocked||pending||diffRunning} storage={state} onRunningChange={running=>{restoreRunningRef.current=running;setRestoreRunning(running);}} onStorageChanged={()=>void run('refresh','quiet')} onRestored={onRestored}/>
+  <SettingsDiffSection blocked={blocked||pending||restoreRunning} onRunningChange={running=>{diffRunningRef.current=running;setDiffRunning(running);}}/>
  </section>;
 }
