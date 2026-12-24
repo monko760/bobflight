@@ -551,15 +551,19 @@ export function FlasherPage({ onBusyChange }: { onBusyChange?: (busy: boolean) =
       const raw = err instanceof DOMException && err.name === "AbortError"
         ? "Flash cancelled"
         : formatDfuUsbError(err);
+      const cancelled = (err instanceof DOMException && err.name === "AbortError")
+        || raw.toLowerCase() === "flash cancelled";
       const lost = /disconnect/i.test(raw);
       setFlashFailure({
-        stage,
-        message: lost
-          ? `Flash failed at ${stage}: device disconnected. ${raw}`
-          : `Flash failed at ${stage}. ${raw}`,
+        stage: cancelled ? "cancelled" : stage,
+        message: cancelled
+          ? `Flash cancelled during ${stage}.`
+          : lost
+            ? `Flash failed at ${stage}: device disconnected. ${raw}`
+            : `Flash failed at ${stage}. ${raw}`,
       });
       setError(raw);
-      setProgress((prev) => ({ ...prev, phase: err instanceof DOMException && err.name === "AbortError" ? "cancelled" : "error", message: raw }));
+      setProgress((prev) => ({ ...prev, phase: cancelled ? "cancelled" : "error", message: raw }));
     } finally {
       operationRef.current = false;
       onBusyChange?.(false);
@@ -1120,7 +1124,7 @@ export function FlasherPage({ onBusyChange }: { onBusyChange?: (busy: boolean) =
               type="button"
               id="flash-again"
               className="primary"
-              disabled={!parsed || !!parseError || !!validationError || (isLive && (!stDfuClaimed || !dfuOpened || !!deviceMcuMismatch || cdcConnectedLive))}
+              disabled={!parsed || !!parseError || !!validationError || (isLive && (!stDfuClaimed || !dfuOpened || !!deviceMcuMismatch || cdcConnectedLive || !boardMatchConfirmed))}
               onClick={() => void onFlash()}
             >
               Flash again

@@ -295,5 +295,34 @@ function parsed(regions) { return {baseAddress:regions[0].address,regions,bytes:
     }
     console.log('PASS descriptor parser: missing/blank refused (no default size), extra segments and option bytes refused for sector and full erase.');
   }
+  {
+    // Windows WebUSB may omit interfaceName. After cancel, inspectDevice must
+    // still open 0483:DF11 via the raw descriptor fallback.
+    for (const expectedMcu of ['F722', 'F745']) {
+      const layout = expectedMcu === 'F722'
+        ? '@Internal Flash /0x08000000/04*016Kg,01*064Kg,03*128Kg'
+        : '@Internal Flash /0x08000000/04*032Kg,01*128Kg,03*256Kg';
+      const device = new Device('cancel');
+      device.f722 = expectedMcu === 'F722';
+      device.configuration.interfaces[0].alternates[0].interfaceName = null;
+      device.descriptors = require('./fixtures/dfu-descriptors.cjs').device({ layout });
+      Object.defineProperty(global, 'navigator', { configurable: true, value: { usb: { async requestDevice() { return device; } } } });
+      const flasher = new WebUsbDfuFlasher();
+      flasher.onProgress(p => { if (p.phase === 'writing') flasher.cancel(); });
+      await flasher.requestDevice();
+      const opened = await flasher.inspectDevice({ expectedMcu });
+      assert.equal(opened.opened, true);
+      assert.equal(opened.flashBytes, expectedMcu === 'F722' ? 512 * 1024 : 1024 * 1024);
+      let cancelled;
+      try { await flasher.flash(image, { expectedMcu, verify: true, leave: true }); } catch (e) { cancelled = e; }
+      assert.match(cancelled?.message ?? '', /cancel/i);
+      await flasher.requestDevice();
+      const again = await flasher.inspectDevice({ expectedMcu });
+      assert.equal(again.opened, true, `${expectedMcu}: inspect after cancel must succeed when interfaceName is null`);
+      assert.equal(again.layoutName, layout);
+      assert.equal(device.erases.length > 0, true);
+    }
+    console.log('PASS inspectDevice after cancel with null interfaceName (Windows descriptor fallback) for F722 and F745.');
+  }
   console.log('PASS: sector coverage, deduplication, F722/F745 boundaries, stale-error recovery, programming errors, short transfers, readback mismatch, cancellation, DFU state transitions, leave errors, and address bounds.');
 })().catch(e=>{console.error(e);process.exitCode=1;});

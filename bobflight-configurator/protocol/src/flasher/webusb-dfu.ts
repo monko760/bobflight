@@ -275,6 +275,7 @@ export class WebUsbDfuFlasher implements Flasher {
    * Refuses when the opened device geometry does not match the selected MCU.
    */
   async inspectDevice(opts?: DfuInspectOptions): Promise<DfuInspectResult> {
+    this.cancelled = false;
     this.ensureBrowser();
     let device: UsbDevice | null = null;
     try {
