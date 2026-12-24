@@ -187,6 +187,7 @@ jobs:
           npm --prefix protocol run test:bootloader
           npm --prefix ui run test:firmware-validation
           npm --prefix ui run test:flasher-journey
+          npm --prefix ui run test:safer-flashing
           npm --prefix ui run test:diagnostic-console
           npm --prefix ui run test:post-flash
           npm --prefix ui run test:transport-identity
@@ -251,6 +252,10 @@ jobs:
         run: npm --prefix ui run test:receiver-link
       - name: Status Arm check (CLI arm never arms; firmware refusal tokens, verbatim reply, disabled reason, honest mock ARM switch)
         run: npm --prefix ui run test:status-arm
+      - name: F2 settings-not-loaded (settings_ok parsing, token order and text, Status card, App banner)
+        run: npm --prefix ui run test:settings-not-loaded
+      - name: F2 post-Save status refresh (verified Save re-reads status; settings-not-loaded banner clears)
+        run: npm --prefix ui run test:settings-save-refresh
       - name: Live receiver switch identification in Modes
         run: node ui/scripts/test-mode-receiver.cjs
       - name: Modes tab leveled-mode rate fallback readout (N1; mocks report nothing)

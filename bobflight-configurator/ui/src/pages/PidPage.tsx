@@ -99,7 +99,7 @@ function AxisGroup({ title, keys, values, ready, onChange }: {
 }
 
 export function PidPage() {
-  const { host, connectionStatus, postFlashGate } = useHost();
+  const { host, connectionStatus, postFlashGate, refreshStatus } = useHost();
   const [values, setValues] = useState<PidConfig>(emptyPid);
   const [loaded, setLoaded] = useState<PidConfig | null>(null);
   const [msg, setMsg] = useState<string | null>(null);
@@ -237,6 +237,7 @@ export function PidPage() {
       setValues(read);
       setLoaded(read);
       setMsg("Saved to controller flash and verified.");
+      void refreshStatus?.().catch(() => {}); // F2: re-read status after a verified Save (settings_ok)
       setSavedRev((r) => r + 1);
       await load();
     } catch (e) {

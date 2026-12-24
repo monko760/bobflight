@@ -11,6 +11,8 @@ export type {
   FlashOptions,
   Flasher,
   FlashDeviceInfo,
+  DfuInspectResult,
+  DfuInspectOptions,
   BobFlightMcu,
   HexRegion,
 } from "@bobflight/protocol";

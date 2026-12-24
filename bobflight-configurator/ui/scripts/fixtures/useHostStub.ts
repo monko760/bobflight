@@ -5,3 +5,4 @@ export function useHost(): any {
   if (!ctx) throw new Error("useHost stub: __setupTestHost not set");
   return ctx;
 }
+export function HostProvider({ children }: { children?: unknown }) { return children as never; }

@@ -59,10 +59,29 @@ export interface FlashDeviceInfo {
   serialNumber?: string;
 }
 
+/** Result of opening a claimed ST ROM DFU device and reading its flash layout.
+ * Geometry is MCU-family flash size, not exact board identity. */
+export interface DfuInspectResult extends FlashDeviceInfo {
+  /** True only after 0483:DF11 was opened (not merely selected). */
+  opened: boolean;
+  flashBytes: number;
+  layoutName: string;
+}
+
+export interface DfuInspectOptions {
+  expectedMcu?: BobFlightMcu | string;
+  imageProfile?: "f405-usb-diagnostic";
+}
+
 export interface Flasher {
   readonly kind: "mock" | "webusb-dfu";
   /** WebUSB user-gesture device picker (optional on mock). */
   requestDevice?(): Promise<FlashDeviceInfo>;
+  /**
+   * Open the claimed 0483:DF11 device and read its DFU flash layout.
+   * Does not erase or program. A USB disconnect is not DFU; this is.
+   */
+  inspectDevice?(opts?: DfuInspectOptions): Promise<DfuInspectResult>;
   flash(
     firmware: ParsedHex | Uint8Array,
     opts?: FlashOptions

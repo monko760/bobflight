@@ -22,6 +22,7 @@ export function shouldDisableArm(status: ParsedStatus | null): boolean {
   if (!status) return true;
   if (status.gyro_ok === "no") return true;
   if (status.failsafe === "ACTIVE") return true;
+  if (status.settings_ok === "no") return true;
   return false;
 }
 
@@ -39,6 +40,7 @@ export function statusArmRefusal(status: ParsedStatus | null): string | null {
   if (status.arm === "armed") lines.push("arm: armed");
   if (status.gyro_ok === "no") lines.push("gyro_ok: no");
   if (status.failsafe === "ACTIVE") lines.push("failsafe: ACTIVE");
+  if (status.settings_ok === "no") lines.push("settings_ok: no");
   return lines.length ? `${STATUS_DISABLED_PREFIX}${lines.join(" and ")}` : null;
 }
 

@@ -116,6 +116,17 @@ function parsed(regions) { return {baseAddress:regions[0].address,regions,bytes:
     const r = await run(image,fault); assert.match(r.error?.message ?? '',pattern);
     assert.equal(r.device.leaves,0); assert.equal(r.device.clears,0); assert.ok(!r.phases.some(p=>p.phase==='done'));
   }
+  {
+    const writeFail = await run(image,'write');
+    const writeErrorAt = writeFail.phases.findIndex(p=>p.phase==='error');
+    assert.ok(writeErrorAt>0);
+    assert.equal(writeFail.phases[writeErrorAt-1].phase,'writing','first write failure must report writing, not erasing');
+    const corruptFail = await run(image,'corrupt');
+    const corruptErrorAt = corruptFail.phases.findIndex(p=>p.phase==='error');
+    assert.ok(corruptErrorAt>0);
+    assert.equal(corruptFail.phases[corruptErrorAt-1].phase,'verifying','first readback failure must report verifying, not writing');
+    console.log('PASS first write/readback failure reports writing/verifying as the last stage before error.');
+  }
   const stale = await run(image,'stale'); assert.ifError(stale.error); assert.equal(stale.device.clears,1);
   const leave = await run(image,'leave'); assert.match(leave.error?.message ?? '',/leave failed/); assert.ok(!leave.phases.some(p=>p.phase==='done'));
   const short = await run(parsed([region(BASE,2051)])); assert.ifError(short.error); assert.equal(short.device.uploads,2);
@@ -237,15 +248,19 @@ function parsed(regions) { return {baseAddress:regions[0].address,regions,bytes:
     // F7: the device's DFU flash-layout descriptor decides size and erase sectors (Config Lead blocker).
     const big=parsed([region(BASE,600*1024)]);
     const small=await run(big,'',{layout:'@Internal Flash /0x08000000/04*032Kg,01*128Kg,01*256Kg'});
-    assert.match(small.error?.message??'',/does not fit this device: image ends at 0x80960000? but DFU reports 512 KiB/);
+    assert.match(small.error?.message??'',/flash size 524288 bytes does not match selected F745 flash \(1048576 bytes\)|does not match selected F745|does not fit this device/);
     assert.equal(small.device.erases.length,0);assert.equal(small.device.writes,0);assert.equal(small.device.outRequests||0,0);
     assert.equal(small.phases.at(-1).phase,'error');assert.equal(small.phases.at(-1).message,small.error.message);
     const full=await run(big,'',{layout:'@Internal Flash /0x08000000/04*032Kg,01*128Kg,03*256Kg'});
     assert.ifError(full.error);
     assert.deepEqual(full.device.erases,[BASE,BASE+32768,BASE+65536,BASE+98304,BASE+131072,BASE+262144,BASE+524288]);
-    // A descriptor with different sector boundaries is followed, not the static table.
+    // Opened DFU geometry must match the selected MCU family before erase.
     const odd=await run(parsed([region(BASE+65536,16)]),'',{layout:'@Internal Flash /0x08000000/02*064Kg,01*128Kg,03*256Kg'});
-    assert.ifError(odd.error);assert.deepEqual(odd.device.erases,[BASE+65536]);
+    assert.match(odd.error?.message??'',/geometry does not match selected F745/);
+    assert.equal(odd.device.erases.length,0);assert.equal(odd.device.writes,0);assert.equal(odd.device.outRequests||0,0);
+    const f722OnF745=await run(image,'',{expectedMcu:'F745',layout:'@Internal Flash /0x08000000/04*016Kg,01*064Kg,03*128Kg'});
+    assert.match(f722OnF745.error?.message??'',/flash size|geometry does not match/);
+    assert.equal(f722OnF745.device.erases.length,0);assert.equal(f722OnF745.device.writes,0);
     for(const layout of ['@Internal Flash /0x08000000/04*032Kg,banana','@Internal Flash /0x08004000/04*032Kg,01*128Kg,03*256Kg',
                          '@Option Bytes /0x1FFF0000/01*032 e','@Internal Flash /0x08000000/00*032Kg']) {
       const bad=await run(image,'',{layout});
@@ -290,6 +305,35 @@ function parsed(regions) { return {baseAddress:regions[0].address,regions,bytes:
       assert.match(r.error?.message??'',/Full erase requires valid BobFlight F7 stack and mapped Thumb reset vectors/);assert.equal(r.device.outRequests||0,0);
     }
     console.log('PASS descriptor parser: missing/blank refused (no default size), extra segments and option bytes refused for sector and full erase.');
+  }
+  {
+    // Windows WebUSB may omit interfaceName. After cancel, inspectDevice must
+    // still open 0483:DF11 via the raw descriptor fallback.
+    for (const expectedMcu of ['F722', 'F745']) {
+      const layout = expectedMcu === 'F722'
+        ? '@Internal Flash /0x08000000/04*016Kg,01*064Kg,03*128Kg'
+        : '@Internal Flash /0x08000000/04*032Kg,01*128Kg,03*256Kg';
+      const device = new Device('cancel');
+      device.f722 = expectedMcu === 'F722';
+      device.configuration.interfaces[0].alternates[0].interfaceName = null;
+      device.descriptors = require('./fixtures/dfu-descriptors.cjs').device({ layout });
+      Object.defineProperty(global, 'navigator', { configurable: true, value: { usb: { async requestDevice() { return device; } } } });
+      const flasher = new WebUsbDfuFlasher();
+      flasher.onProgress(p => { if (p.phase === 'writing') flasher.cancel(); });
+      await flasher.requestDevice();
+      const opened = await flasher.inspectDevice({ expectedMcu });
+      assert.equal(opened.opened, true);
+      assert.equal(opened.flashBytes, expectedMcu === 'F722' ? 512 * 1024 : 1024 * 1024);
+      let cancelled;
+      try { await flasher.flash(image, { expectedMcu, verify: true, leave: true }); } catch (e) { cancelled = e; }
+      assert.match(cancelled?.message ?? '', /cancel/i);
+      await flasher.requestDevice();
+      const again = await flasher.inspectDevice({ expectedMcu });
+      assert.equal(again.opened, true, `${expectedMcu}: inspect after cancel must succeed when interfaceName is null`);
+      assert.equal(again.layoutName, layout);
+      assert.equal(device.erases.length > 0, true);
+    }
+    console.log('PASS inspectDevice after cancel with null interfaceName (Windows descriptor fallback) for F722 and F745.');
   }
   console.log('PASS: sector coverage, deduplication, F722/F745 boundaries, stale-error recovery, programming errors, short transfers, readback mismatch, cancellation, DFU state transitions, leave errors, and address bounds.');
 })().catch(e=>{console.error(e);process.exitCode=1;});

@@ -10,6 +10,10 @@ import type { ParsedHex } from "./intel-hex";
 import { assertMcuGate, normalizeFirmware } from "./mcu-gate";
 import {
   DEFAULT_FLASH_BASE,
+  MCU_FLASH_SIZE,
+  type BobFlightMcu,
+  type DfuInspectOptions,
+  type DfuInspectResult,
   type FlashDeviceInfo,
   type FlashOptions,
   type FlashProgress,
@@ -53,6 +57,23 @@ export class MockFlasher implements Flasher {
       vendorId: 0x0483,
       productId: 0xdf11,
       serialNumber: "MOCK-DFU-001",
+    };
+  }
+
+  /** Demo inspect: reports the selected MCU flash size. Never claims real DFU. */
+  async inspectDevice(opts?: DfuInspectOptions): Promise<DfuInspectResult> {
+    const mcu = opts?.expectedMcu;
+    const flashBytes = mcu === "F745" || mcu === "F722" || mcu === "F405"
+      ? MCU_FLASH_SIZE[mcu as BobFlightMcu]
+      : MCU_FLASH_SIZE.F745;
+    return {
+      productName: "Mock ST DFU [MOCK — no USB]",
+      vendorId: 0x0483,
+      productId: 0xdf11,
+      serialNumber: "MOCK-DFU-001",
+      opened: true,
+      flashBytes,
+      layoutName: "[MOCK — no USB] simulated DFU layout; not a real bootloader",
     };
   }
 

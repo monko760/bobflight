@@ -94,6 +94,19 @@ def n2_expected_status(golden):
     print('NOTE status: expected also has N2 arm_cli right after arm')
     return dict(golden, status=keys[:i] + N2_ARM_CLI_STATUS_KEYS + keys[i:])
 
+# F2 (Audit 2, frozen by the Config Lead): status gains exactly one key,
+# settings_ok, immediately after failsafe (value yes|no; no only while the
+# saved settings failed to load, which blocks arming: settings-not-loaded).
+F2_SETTINGS_OK_STATUS_KEYS = ['settings_ok']
+
+def f2_expected_status(golden):
+    keys = golden['status']
+    assert keys.count('failsafe') == 1, keys
+    assert 'settings_ok' not in keys, 'golden already has settings_ok'
+    i = keys.index('failsafe') + 1
+    print('NOTE status: expected also has F2 settings_ok right after failsafe')
+    return dict(golden, status=keys[:i] + F2_SETTINGS_OK_STATUS_KEYS + keys[i:])
+
 def main():
     if sys.argv[1] == '--capture':
         exe, board = sys.argv[2], sys.argv[3]
@@ -103,7 +116,7 @@ def main():
     golden = json.load(open(GOLDEN))['tmotor_f7_v2' if board=='matek_f722_px' else board]
     golden = s2_expected_receiver(golden)
     got = capture(exe)
-    golden = n2_expected_status(s3_expected_status(golden))
+    golden = f2_expected_status(n2_expected_status(s3_expected_status(golden)))
     notes = []
     for r in REPORTS:
         if golden[r] is None:

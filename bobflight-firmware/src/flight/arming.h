@@ -29,12 +29,15 @@ arm_state_t arming_state(void);
 bool arming_rate_only(void);
 bool arming_try_arm(void);   /* false if gyro / failsafe / throttle high */
 /* First check arming_try_arm() would fail, as a stable lowercase token
- * ("bench-build", "no-motor-output", "receiver-stale", "gravity-not-ready",
+ * ("bench-build", "no-motor-output", "settings-not-loaded", "receiver-stale", "gravity-not-ready",
  * "gyro-not-ready", "gyro-unhealthy", "failsafe", "throttle-not-low"), or
  * NULL when it would arm. Never changes the arm state. */
 const char *arming_block_reason(void);
 void arming_disarm(void);
 void arming_set_gyro_healthy(bool healthy);
+/* F2: persist.c reports whether the saved settings loaded. false blocks arming
+ * with "settings-not-loaded" and disarms if armed. */
+void arming_set_settings_ok(bool ok);
 
 #ifdef __cplusplus
 }

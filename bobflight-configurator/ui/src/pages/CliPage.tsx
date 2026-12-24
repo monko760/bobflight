@@ -6,6 +6,14 @@ import {
   ALLOWED_CLI_COMMANDS, parseCliInput, isBootloaderCommand,
   type CliCommand,
 } from "../protocol";
+import {
+  BOOTLOADER_RESET_NOTE,
+  BOOTLOADER_UNVERIFIED_NOTE,
+  bootloaderConfirmLabel,
+  bootloaderConfirmMessage,
+  bootloaderConfirmTitle,
+  isBootloaderResetAck,
+} from "../protocol/bootloaderConfirm";
 
 export function CliPage() {
   const { host, connectionStatus, cliLines, appendCli, refreshStatus } =
@@ -58,10 +66,10 @@ export function CliPage() {
         }
       }
       const reply = await host.sendCommand(cmd);
-      if (isBootloaderCommand(cmd) && /bl: resetting to ST ROM bootloader/.test(reply)) {
-        appendCli("[bootloader] Reset acknowledged; verify STM32 DFU 0483:DF11 separately. Serial disconnect alone does not prove DFU.");
+      if (isBootloaderCommand(cmd) && isBootloaderResetAck(reply)) {
+        appendCli(`[bootloader] ${BOOTLOADER_RESET_NOTE}`);
       }
-      if (cmd === "status" || cmd === "arm" || cmd === "disarm") {
+      if (cmd === "status" || cmd === "arm" || cmd === "disarm" || cmd === "save") {
         if (host.getConnectionStatus() === "connected") {
           await refreshStatus();
         }
@@ -70,7 +78,7 @@ export function CliPage() {
       const msg = err instanceof Error ? err.message : String(err);
       appendCli(`[error] ${msg}`);
       setUiMessage(msg);
-      if (isBootloaderCommand(cmd)) appendCli("[bootloader] Request not verified; do not retry automatically. Check the firmware reply and actual USB DFU device before proceeding.");
+      if (isBootloaderCommand(cmd)) appendCli(`[bootloader] ${BOOTLOADER_UNVERIFIED_NOTE}`);
     }
   }
 
@@ -122,9 +130,9 @@ export function CliPage() {
       {pending && (
         <ConfirmDialog
           open
-          title={pending === "arm" ? "Confirm arm check" : `Confirm ${pending}`}
-          message={isBootloaderCommand(pending) ? `Remove propellers; USB only. Request ST ROM bootloader entry? No automatic save. Unsaved calibration/settings and RAM-only values are lost on reset.${pending === 'bl discard' ? ' DISCARD explicitly accepts losing unsaved configuration; it does not bypass firmware safety checks.' : ' Back up diff all and save supported settings first; dirty configuration will be refused.'} Verify actual STM32 DFU separately; USB disconnect alone is not proof.` : pending === 'bench_switch' ? 'Confirm all propellers are removed. This enables AUX1 to spin all four motors at 8% for up to three seconds. Keep throttle low. This is a bench test, not flight arming.' : pending === "arm" ? "Run an arm check? The exact CLI command 'arm' is sent only if status reports arm_cli: check (current firmware never arms from USB and replies with the first check that blocks arming). Older firmware can arm on this command, so it is never sent to it." : `Send the exact CLI command '${pending}'?`}
-          confirmLabel={pending === "arm" ? "Run arm check" : `Send ${pending}`}
+          title={pending === "arm" ? "Confirm arm check" : isBootloaderCommand(pending) ? bootloaderConfirmTitle(pending) : `Confirm ${pending}`}
+          message={isBootloaderCommand(pending) ? bootloaderConfirmMessage(pending) : pending === 'bench_switch' ? 'Confirm all propellers are removed. This enables AUX1 to spin all four motors at 8% for up to three seconds. Keep throttle low. This is a bench test, not flight arming.' : pending === "arm" ? "Run an arm check? The exact CLI command 'arm' is sent only if status reports arm_cli: check (current firmware never arms from USB and replies with the first check that blocks arming). Older firmware can arm on this command, so it is never sent to it." : `Send the exact CLI command '${pending}'?`}
+          confirmLabel={pending === "arm" ? "Run arm check" : isBootloaderCommand(pending) ? bootloaderConfirmLabel(pending) : `Send ${pending}`}
           danger={pending === "arm" || pending === "reboot" || pending === "bench_switch" || isBootloaderCommand(pending)}
           onCancel={() => setPending(null)}
           onConfirm={() => void send(pending)}
