@@ -8,7 +8,8 @@
 /* --- stubs for symbols dshot.c now references --- */
 #include "flight/arming.h"
 bool bench_motor_active(void) { return false; }
-arm_state_t arming_state(void) { return ARM_DISARMED; }
+static arm_state_t g_arm_stub = ARM_DISARMED;
+arm_state_t arming_state(void) { return g_arm_stub; }
 bool hal_tim_dma_set_bit_rate(uint32_t hz) { return hz==300000u || hz==600000u; }
 
 /* R0c: telem M1 wrappers are inline in dshot_telem.h; stub indexed API. */
@@ -123,7 +124,36 @@ int main(void)
         }
     }
 
+    /* F4: armed, a zero/negative/NaN motor command never goes out as DShot 0;
+     * it is floored at 48. Disarmed, 0 stays 0 (stop / bench tests unchanged). */
+    {
+        const float zero[4] = {0.f, 0.f, 0.f, 0.f};
+        const float neg[4] = {-0.2f, 0.f, -1.f, 0.f};
+        const uint16_t p0 = dshot_encode_packet(0u), p48 = dshot_encode_packet(48u);
+        dshot_init();
+        g_arm_stub = ARM_DISARMED;
+        dshot_write(zero);
+        for (unsigned i = 0; i < 4; i++) if (dshot_last_packet(i) != p0) return fail("disarmed zero stays DShot 0");
+        dshot_write(neg);
+        for (unsigned i = 0; i < 4; i++) if (dshot_last_packet(i) != p0) return fail("disarmed negative stays DShot 0");
+        g_arm_stub = ARM_ARMED;
+        dshot_write(zero);
+        for (unsigned i = 0; i < 4; i++) if (dshot_last_packet(i) != p48) return fail("armed zero floored at DShot 48");
+        dshot_write(neg);
+        for (unsigned i = 0; i < 4; i++) if (dshot_last_packet(i) != p48) return fail("armed negative floored at DShot 48");
+        {
+            const float nanv[4] = {0.f / 0.f, 0.5f, 0.f / 0.f, 1.f};
+            dshot_write(nanv);
+            if (dshot_last_packet(0) != p48 || dshot_last_packet(2) != p48) return fail("armed NaN floored at DShot 48");
+            if (dshot_last_packet(1) != dshot_encode_packet((uint16_t)(48u + (unsigned)(0.5f * 1999u)))) return fail("armed nonzero unchanged");
+            if (dshot_last_packet(3) != dshot_encode_packet(2047u)) return fail("armed full unchanged");
+        }
+        g_arm_stub = ARM_DISARMED;
+        dshot_write(zero);
+        for (unsigned i = 0; i < 4; i++) if (dshot_last_packet(i) != p0) return fail("disarmed after armed: zero stays DShot 0");
+    }
+
     (void)DSHOT_BIT_TICKS;
-    puts("PASS: DShot300 frame encode / bit timing");
+    puts("PASS: DShot300 frame encode / bit timing; F4 armed packets floored at 48, disarmed 0 unchanged");
     return 0;
 }

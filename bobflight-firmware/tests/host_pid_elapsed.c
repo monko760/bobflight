@@ -50,6 +50,9 @@ void dshot_write(const float m[4]){memcpy(motors,m,sizeof(motors));}
 #include <math.h>
 static unsigned updates,sets,resets,floors;static float measured_dt,d_dt_floor;
 void pid_init(void){resets++;}
+static unsigned i_resets;static bool i_hold;
+void pid_reset_i(void){i_resets++;}
+void pid_set_i_hold(bool hold){i_hold=hold;if(hold)i_resets++;}
 void pid_set_dt(float dt){sets++;measured_dt=dt;}
 void pid_set_d_dt_floor(float dt){floors++;d_dt_floor=dt;}
 void pid_update(const float g[3],const float s[3],pid_axis_out_t *out){(void)g;(void)s;updates++;*out=(pid_axis_out_t){0};}
@@ -79,10 +82,13 @@ int main(void){
  }
  prime();sample(1000,false);sample(1000,false);sample(1750,true);
  CHECK(updates==1 && fabsf(measured_dt-0.00375f)<1e-8f);
- /* Low throttle clears the timing epoch; raising it primes without update. */
- rc[3]=0;sample(1000,true);unsigned before=updates;
- rc[3]=0.4f;sample(1000,true);CHECK(updates==before);
- sample(1000,true);CHECK(updates==before+1&&fabsf(measured_dt-0.001f)<1e-8f);
+ /* N5: low throttle with airmode off keeps P+D and the timing epoch (only I held at 0). */
+ unsigned resets_before=resets;
+ unsigned before=updates;rc[3]=0;sample(1000,true);CHECK(updates==before+1&&i_hold);
+ CHECK(resets==resets_before);
+ rc[3]=0.4f;sample(1000,true);CHECK(updates==before+2&&!i_hold); /* no re-prime on crossing 5 % */
+ sample(1000,true);CHECK(updates==before+3&&fabsf(measured_dt-0.001f)<1e-8f);
+ CHECK(resets==resets_before);
  CHECK(floors>0&&fabsf(d_dt_floor-125e-6f)<1e-9f); /* fallback 8 kHz, divider 1: floor is the nominal period, not the measured one */
  /* Zero/backward/too-long PID intervals disarm and never call pid_set_dt. */
  prime();before=sets;loop_pid();CHECK(arm==ARM_DISARMED&&sets==before);
@@ -106,5 +112,5 @@ int main(void){
  arm=ARM_ARMED;rc[3]=0.f;sample(1000,true); /* primes only */
  before=updates;sample(1000,true);CHECK(updates==before+1);
 
- puts("PASS real PID task: dividers1/2/4/8, elapsed delays, first/zero epoch, low-throttle reset, airmode idle integrate, invalid/gap disarm and 32-bit boundary");return 0;
+ puts("PASS real PID task: dividers1/2/4/8, elapsed delays, first/zero epoch, N5 low-throttle P+D continuity, airmode idle integrate, invalid/gap disarm and 32-bit boundary");return 0;
 }

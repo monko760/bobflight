@@ -145,11 +145,19 @@ int main(void)
         if (!near(motors[i], 0.4f)) return fail("thr 0.4 passthrough");
     }
 
-    /* min_throttle 0: allow true zero (bench / props-off). */
-    if (!config_set_key("min_throttle", 0.f)) return fail("set mt 0");
+    /* F4: min_throttle below 0.01 is rejected; the armed floor is 0.01. */
+    pid.roll = 0.f;
+    if (config_set_key("min_throttle", 0.f)) return fail("mt 0 must be rejected (F4)");
+    if (config_set_key("min_throttle", 0.009f)) return fail("mt 0.009 must be rejected (F4)");
+    if (!config_set_key("min_throttle", 0.01f)) return fail("set mt 0.01");
     mixer_update(&pid, 0.f, motors);
     for (int i = 0; i < MIXER_MOTOR_COUNT; i++) {
-        if (!near(motors[i], 0.f)) return fail("mt0 allows zero");
+        if (!near(motors[i], 0.01f)) return fail("mt 0.01 floor");
+    }
+    /* F4: non-finite input while armed holds the floor instead of stopping. */
+    mixer_update(&pid, NAN, motors);
+    for (int i = 0; i < MIXER_MOTOR_COUNT; i++) {
+        if (!near(motors[i], 0.01f)) return fail("NaN throttle holds F4 floor");
     }
 
     /* Post-mix floor: PID that would drive a motor below idle. */
@@ -169,6 +177,7 @@ int main(void)
     /* Range reject */
     if (config_set_key("min_throttle", 0.25f)) return fail("mt>0.2 should fail");
     if (config_set_key("min_throttle", -0.01f)) return fail("mt<0 should fail");
+    if (config_set_key("min_throttle", 0.005f)) return fail("mt<0.01 should fail (F4)");
 
     puts("PASS host_mixer_idle: min_throttle stick+post-mix floor; S1 desaturation (low-side scale, span scale, high-side shift, mean <= commanded, shape kept, airmode shift-up only when enabled) + saturation flag; top-bound and spread-threshold boundaries (at / just below / just above)");
     return 0;

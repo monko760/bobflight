@@ -42,7 +42,8 @@
     "test:backup-restore": "tsc && node tests/backup-restore.cjs",
     "test:failsafe-settings": "tsc && node tests/failsafe-settings.cjs",
     "test:settings-diff": "tsc && node tests/settings-diff.cjs",
-    "test:older-firmware": "tsc && node tests/older-firmware.cjs"
+    "test:older-firmware": "tsc && node tests/older-firmware.cjs",
+    "test:f4-min-throttle": "tsc && node tests/f4-min-throttle.cjs"
   },
   "engines": {
     "node": ">=18"

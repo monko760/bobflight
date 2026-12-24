@@ -14,4 +14,7 @@
 #define pid_set_mixer_saturated pid_diag_core_set_mixer_saturated
 #define pid_set_dterm_lpf_pt2 pid_diag_core_set_dterm_lpf_pt2
 #define pid_dterm_lpf_pt2 pid_diag_core_dterm_lpf_pt2
+/* N5 I-term helpers live in their own namespace as well. */
+#define pid_reset_i pid_diag_core_reset_i
+#define pid_set_i_hold pid_diag_core_set_i_hold
 #include "pid.c"

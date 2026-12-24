@@ -336,12 +336,14 @@ void loop_pid(void)
         horizon_setpoint(sticks,g_setpoint);
     else
         attitude_setpoint(sticks,g_setpoint);
-    /* R2 AirMode: always reset I on disarm. At idle throttle, reset unless airmode. */
+    /* R2 AirMode: always reset everything on disarm. N5: armed at idle throttle
+     * with airmode off, P and D keep running (timing epoch and D history kept,
+     * no re-prime when the stick crosses 5 %); only the I-term is held at 0 so
+     * it cannot wind up on the ground or bounce on landing. */
     const bf_config_t *cfg = config_get();
     const bool airmode_on = cfg && cfg->airmode;
+    const bool idle_i_reset = arming_state()==ARM_ARMED && sticks[3]<0.05f && !airmode_on;
     if(arming_state()!=ARM_ARMED){
-        pid_init();g_pid=(pid_axis_out_t){0};have_pid_time=false;
-    } else if(sticks[3]<0.05f && !airmode_on){
         pid_init();g_pid=(pid_axis_out_t){0};have_pid_time=false;
     } else if(pid_first){
         /* Prime after startup/disarm/low-throttle (non-airmode); no invented first interval. */
@@ -349,6 +351,8 @@ void loop_pid(void)
     } else {
         pid_set_dt((float)pid_elapsed*0.000001f);
         pid_set_d_dt_floor(nominal_pid_dt());
+        pid_set_i_hold(idle_i_reset);
+        if(idle_i_reset)pid_reset_i();
         pid_update(g_gyro_filt,g_setpoint,&g_pid);
     }
 }

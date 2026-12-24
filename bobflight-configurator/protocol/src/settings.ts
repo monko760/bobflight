@@ -21,7 +21,7 @@
  *   rate_expo_*: 0..1; rate_center_*: 0..2000
  *   other pid_*: 0..10, must be finite
  *   gyro_lpf_hz / dterm_lpf_hz: 0=off else 10..1000 — FW Lead+Flight lock 2026-09-22
- *   min_throttle: 0..0.2; airmode: 0|1
+ *   min_throttle: 0.01..0.2 (F4: no motor stop while armed); airmode: 0|1
  *
  * LOCKED Schema 6 / Yaw D (FW Lead freeze):
  *   key pid_yaw_d float; default 0 (was 0.00005 until 2026-11; owner-approved change,
@@ -150,7 +150,9 @@ export function validateSettingValue(key: SettingsKey, value: number): boolean {
   if(key.startsWith("rate_center_"))return value>=0&&value<=2000;
   if(key.startsWith("rate_expo_"))return value>=0&&value<=1;
   if (key.startsWith("rate_max_")) return value >= 10 && value <= 2000;
-  if (key === "min_throttle") return value >= 0 && value <= 0.2;
+  /* F4: 0.01..0.2, compared at binary32 precision because FW stores float and prints %.9g
+   * (0.01f -> 0.00999999978, 0.2f -> 0.200000003). Pre-F4 backups with min_throttle 0 fail closed. */
+  if (key === "min_throttle") return Math.fround(value) >= Math.fround(0.01) && Math.fround(value) <= Math.fround(0.2);
   if (key === "airmode") return value === 0 || value === 1;
   if (key === "gyro_lpf_hz" || key === "dterm_lpf_hz") return value === 0 || (value >= 10 && value <= 1000);
   // Single-value domain only; the pair rule (cutoff < centre) is notchPairProblem in gyro-notch.ts.

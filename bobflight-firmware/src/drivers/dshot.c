@@ -166,6 +166,10 @@ void dshot_write(const float motor[DSHOT_MOTOR_COUNT])
         }
         /* DShot throttle 48..2047; 0 = disarmed command. Dummy never bursts. */
         th = (n <= 0.f) ? 0u : (uint16_t)(48u + (unsigned)(n * (2047u - 48u)));
+        /* F4: while armed never send the motor-stop command 0; floor at 48. */
+        if (th == 0u && arming_state() == ARM_ARMED) {
+            th = 48u;
+        }
         g_last_pkt[i] = bidir ? dshot_encode_packet_bidir(th) : dshot_encode_packet_ex(th, false);
         if (g_tim[i]) {
             dshot_expand_frame(g_last_pkt[i], g_burst[i], DSHOT_BURST_LEN);

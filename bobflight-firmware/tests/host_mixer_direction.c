@@ -35,7 +35,7 @@ int main(void)
     /* 1a. Symmetry: props-in(r, p, y) == props-out(r, p, -y), bit for bit, saturating cases included. */
     static const float v[] = {-0.9f, -0.5f, -0.2f, -0.013f, 0.f, 0.0071f, 0.2f, 0.5f, 0.9f};
     static const float t[] = {0.f, 0.04f, 0.05f, 0.1f, 0.3f, 0.5f, 0.8f, 0.95f, 1.f};
-    static const float mts[] = {0.f, 0.05f, 0.2f};
+    static const float mts[] = {0.01f, 0.05f, 0.2f}; /* F4: lowest allowed min_throttle */
     unsigned cases = 0, saturated = 0;
     for (unsigned air = 0; air < 2; air++) for (unsigned q = 0; q < 3; q++) {
         CHECK(config_set_key("airmode", (float)air));

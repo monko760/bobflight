@@ -258,7 +258,7 @@ export function PidPage() {
     <div className="panel">
       <h2>PID</h2>
       <p className="muted">
-        Per-axis P/I/D (incl. yaw D) via Protocol <code>get/set/save</code> and <code>defaults pid</code> (this tab only). Keys: {PID_KEYS.filter((k) => (SETTINGS_KEYS as readonly string[]).includes(k)).join(", ")}. AirMode default <strong>off</strong> (props-off safe); enable for idle I-term while armed. Min throttle default <strong>0.05</strong> (BF-like idle suggestion; independent of arm gate). Not flight-qualified.
+        Per-axis P/I/D (incl. yaw D) via Protocol <code>get/set/save</code> and <code>defaults pid</code> (this tab only). Keys: {PID_KEYS.filter((k) => (SETTINGS_KEYS as readonly string[]).includes(k)).join(", ")}. AirMode default <strong>off</strong>; with AirMode off, P and D still run at low throttle while armed and only the I-term is zeroed. Min throttle default <strong>0.05</strong> (armed idle floor, 0.01..0.2; independent of arm gate). Not flight-qualified.
       </p>
       {!ready && !err && !readErr && <p className="muted">Connecting / loading settings…</p>}
       <fieldset disabled={!ready || busy} style={{ border: 0, padding: 0 }}>
@@ -273,11 +273,11 @@ export function PidPage() {
               <input id="airmode" type="checkbox" checked={values.airmode === 1} onChange={(e) => updateAirmode(e.target.checked)} />
             </div>
             <div className="tuning-field">
-              <label htmlFor="min_throttle">Min throttle (0..0.2)</label>
+              <label htmlFor="min_throttle">Min throttle (0.01..0.2)</label>
               <input
                 id="min_throttle"
                 type="number"
-                min={0}
+                min={0.01}
                 max={0.2}
                 step="0.01"
                 value={Number.isFinite(values.min_throttle) ? values.min_throttle : ""}
@@ -286,7 +286,13 @@ export function PidPage() {
               />
             </div>
           </div>
-          <p className="muted">Enable AirMode + set Min throttle, then Save. Disarmed motors stay at 0. ARMING_THROTTLE_MAX arm gate remains 0.05 independently.</p>
+          <p className="muted">Set Min throttle (0.01..0.2) and AirMode, then Save. While armed, motors keep spinning at or above the Min throttle idle; disarmed motors stay at 0. With AirMode off, P and D still run at low throttle and only the I-term is zeroed. ARMING_THROTTLE_MAX arm gate remains 0.05 independently.</p>
+          {ready && values.airmode === 1 && (
+            <p className="muted" role="note" data-testid="airmode-warning">AirMode is on: full PID and I-term authority at zero throttle, so motors can spin up on the bench or on the ground. Remove props for bench work and disarm immediately after landing.</p>
+          )}
+          {ready && values.airmode === 0 && validateSettingValue("min_throttle", values.min_throttle) && values.min_throttle > 0.1 && (
+            <p className="muted" role="note" data-testid="high-idle-warning">Min throttle above 0.10 with AirMode off raises armed idle thrust without enabling zero-throttle I-term stabilization.</p>
+          )}
         </fieldset>
       </fieldset>
       {ready && !draftOk && <p className="fail">Enter finite values within range.</p>}

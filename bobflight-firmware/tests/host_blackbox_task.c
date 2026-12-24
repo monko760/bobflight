@@ -35,7 +35,8 @@ int main(void){
  tick(1000);CHECK(!recorder_pop(&s));
  CHECK(contexts==2&&fills==1); /* decimated loop: context only, no slow reads */
  rc[3]=.01f;tick(1000);CHECK(recorder_pop(&s));
- CHECK(s.armed&&!s.pid_valid&&s.p[0]==0&&s.i[0]==0&&s.d[0]==0&&s.pid_output[0]==0&&s.dt_us==1000);
+ /* N5: armed low throttle with airmode off still runs P+D (trace valid); I stays 0. */
+ CHECK(s.armed&&s.pid_valid&&NEAR(s.p[0],.09f)&&s.i[0]==0&&s.i[1]==0&&s.i[2]==0&&s.dt_us==1000);
  for(unsigned i=0;i<4;i++)CHECK(s.motor[i]==motors[i]);
  tick(1000);rc[4]=0;tick(1000);CHECK(recorder_pop(&s));CHECK(!s.armed&&!s.pid_valid);
  CHECK(s.events&BB_EVENT_DISARM);CHECK(!(s.events&BB_EVENT_ARM));
