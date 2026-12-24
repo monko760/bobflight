@@ -116,6 +116,17 @@ function parsed(regions) { return {baseAddress:regions[0].address,regions,bytes:
     const r = await run(image,fault); assert.match(r.error?.message ?? '',pattern);
     assert.equal(r.device.leaves,0); assert.equal(r.device.clears,0); assert.ok(!r.phases.some(p=>p.phase==='done'));
   }
+  {
+    const writeFail = await run(image,'write');
+    const writeErrorAt = writeFail.phases.findIndex(p=>p.phase==='error');
+    assert.ok(writeErrorAt>0);
+    assert.equal(writeFail.phases[writeErrorAt-1].phase,'writing','first write failure must report writing, not erasing');
+    const corruptFail = await run(image,'corrupt');
+    const corruptErrorAt = corruptFail.phases.findIndex(p=>p.phase==='error');
+    assert.ok(corruptErrorAt>0);
+    assert.equal(corruptFail.phases[corruptErrorAt-1].phase,'verifying','first readback failure must report verifying, not writing');
+    console.log('PASS first write/readback failure reports writing/verifying as the last stage before error.');
+  }
   const stale = await run(image,'stale'); assert.ifError(stale.error); assert.equal(stale.device.clears,1);
   const leave = await run(image,'leave'); assert.match(leave.error?.message ?? '',/leave failed/); assert.ok(!leave.phases.some(p=>p.phase==='done'));
   const short = await run(parsed([region(BASE,2051)])); assert.ifError(short.error); assert.equal(short.device.uploads,2);

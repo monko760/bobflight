@@ -721,6 +721,7 @@ export class WebUsbDfuFlasher implements Flasher {
       }
 
       let written = 0;
+      this.emit({ phase: "writing", bytesWritten: 0, bytesTotal: total, message: `Written 0 / ${total} bytes` });
       for (const region of regions) {
         this.throwIfCancelled(written, total);
         let off = 0;
@@ -745,6 +746,7 @@ export class WebUsbDfuFlasher implements Flasher {
 
       if (verify) {
         let verified = 0;
+        this.emit({ phase: "verifying", bytesWritten: written, bytesTotal: total, message: `Verified 0 / ${total} bytes` });
         for (const region of regions) {
           for (let off = 0; off < region.data.length; off += this.transferSize) {
             this.throwIfCancelled(written, total);

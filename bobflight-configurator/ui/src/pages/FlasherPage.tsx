@@ -1124,7 +1124,7 @@ export function FlasherPage({ onBusyChange }: { onBusyChange?: (busy: boolean) =
               type="button"
               id="flash-again"
               className="primary"
-              disabled={!parsed || !!parseError || !!validationError || (isLive && (!stDfuClaimed || !dfuOpened || !!deviceMcuMismatch || cdcConnectedLive || !boardMatchConfirmed))}
+              disabled={!parsed || !!parseError || !!validationError || (isLive && (!stDfuClaimed || !dfuOpened || !!deviceMcuMismatch || cdcConnectedLive || !boardMatchConfirmed || idGate.blocked))}
               onClick={() => void onFlash()}
             >
               Flash again
@@ -1171,7 +1171,7 @@ export function FlasherPage({ onBusyChange }: { onBusyChange?: (busy: boolean) =
         {error && <div className="fail" style={{ marginTop: "0.65rem" }}>{error}</div>}
         {flashFailure && (
           <div className="banner-warn" id="flash-failure" role="alert" style={{ marginTop: "0.65rem" }}>
-            <strong>Flash failed at {flashFailure.stage}.</strong> {flashFailure.message}
+            <strong>{flashFailure.stage === "cancelled" ? "Flash cancelled." : `Flash failed at ${flashFailure.stage}.`}</strong> {flashFailure.message}
             <p style={{ marginTop: "0.4rem" }}>{FLASH_FAIL_RECOVERY}</p>
           </div>
         )}
