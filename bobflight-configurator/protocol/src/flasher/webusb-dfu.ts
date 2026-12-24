@@ -20,6 +20,8 @@ import {
   DEFAULT_FLASH_BASE,
   MCU_FLASH_SIZE,
   type BobFlightMcu,
+  type DfuInspectOptions,
+  type DfuInspectResult,
   type FlashDeviceInfo,
   type FlashOptions,
   type FlashProgress,
@@ -266,6 +268,49 @@ export class WebUsbDfuFlasher implements Flasher {
       productId: device.productId,
       serialNumber: device.serialNumber,
     };
+  }
+
+  /**
+   * Open 0483:DF11 and read the DFU flash-layout descriptor. No erase/program.
+   * Refuses when the opened device geometry does not match the selected MCU.
+   */
+  async inspectDevice(opts?: DfuInspectOptions): Promise<DfuInspectResult> {
+    this.cancelled = false;
+    this.ensureBrowser();
+    let device: UsbDevice | null = null;
+    try {
+      device = await this.openDevice(DEFAULT_ALT);
+      this.assertClaimedForFlash();
+      const selected = device.configuration?.interfaces.find(i => i.interfaceNumber === this.interfaceNumber);
+      const alternate = selected?.alternates.find(a => a.alternateSetting === DEFAULT_ALT);
+      let name = alternate?.interfaceName;
+      if (name == null || name.trim() === "") {
+        name = await readDfuInterfaceName(device, device.configuration!.configurationValue,
+          this.interfaceNumber, DEFAULT_ALT, () => this.throwIfCancelled(0, 0));
+      }
+      const layout = parseDfuFlashLayout(name);
+      if (opts?.expectedMcu) {
+        const expected = MCU_FLASH_SIZE[opts.expectedMcu as BobFlightMcu];
+        if (expected !== undefined && layout.totalBytes !== expected) {
+          throw new Error(
+            `Opened DFU device flash size ${layout.totalBytes} bytes does not match selected ${opts.expectedMcu} flash (${expected} bytes). No erase/program issued.`,
+          );
+        }
+        assertMainFlashLayout(name, opts.expectedMcu);
+      }
+      if (opts?.imageProfile === "f405-usb-diagnostic") assertF405DfuLayout(name);
+      return {
+        productName: device.productName,
+        vendorId: device.vendorId,
+        productId: device.productId,
+        serialNumber: device.serialNumber,
+        opened: true,
+        flashBytes: layout.totalBytes,
+        layoutName: name ?? "",
+      };
+    } finally {
+      if (device) await this.closeDevice(device);
+    }
   }
 
   private throwIfCancelled(bytesWritten: number, bytesTotal: number): void {
@@ -613,7 +658,21 @@ export class WebUsbDfuFlasher implements Flasher {
           name = await readDfuInterfaceName(device, device.configuration!.configurationValue,
             this.interfaceNumber, DEFAULT_ALT, () => this.throwIfCancelled(0, total));
         }
-        if (fullErase) assertMainFlashLayout(name, opts?.expectedMcu);
+        // Size and MCU-family geometry must match the selected board before any
+        // erase, including ordinary sector erase. This is not exact board identity.
+        {
+          const layout = parseDfuFlashLayout(name);
+          const expectedMcu = opts?.expectedMcu;
+          if (expectedMcu === "F745" || expectedMcu === "F722" || expectedMcu === "F405") {
+            const expectedBytes = MCU_FLASH_SIZE[expectedMcu];
+            if (layout.totalBytes !== expectedBytes) {
+              throw new Error(
+                `Opened DFU device flash size ${layout.totalBytes} bytes does not match selected ${expectedMcu} flash (${expectedBytes} bytes). No erase/program issued.`,
+              );
+            }
+          }
+        }
+        assertMainFlashLayout(name, opts?.expectedMcu);
         if (opts?.imageProfile === "f405-usb-diagnostic") assertF405DfuLayout(name);
         const layoutSectors = planSectorErasesFromLayout(regions, parseDfuFlashLayout(name));
         eraseAddresses = fullErase ? planFullChipErases(opts?.expectedMcu) : layoutSectors;
@@ -662,6 +721,7 @@ export class WebUsbDfuFlasher implements Flasher {
       }
 
       let written = 0;
+      this.emit({ phase: "writing", bytesWritten: 0, bytesTotal: total, message: `Written 0 / ${total} bytes` });
       for (const region of regions) {
         this.throwIfCancelled(written, total);
         let off = 0;
@@ -686,6 +746,7 @@ export class WebUsbDfuFlasher implements Flasher {
 
       if (verify) {
         let verified = 0;
+        this.emit({ phase: "verifying", bytesWritten: written, bytesTotal: total, message: `Verified 0 / ${total} bytes` });
         for (const region of regions) {
           for (let off = 0; off < region.data.length; off += this.transferSize) {
             this.throwIfCancelled(written, total);

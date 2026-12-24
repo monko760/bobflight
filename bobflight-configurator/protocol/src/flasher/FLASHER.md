@@ -44,6 +44,8 @@ Artifact reference (primary):
 
 Pass `FlashOptions.expectedMcu` (`"F745"` \| `"F722"`) and/or tag firmware via `parseFirmware(..., { mcu })`.
 **NEVER** flash an F722 image onto an F745 (or the reverse) — the gate refuses mismatches and oversized images.
+After the DFU device is opened, its reported flash size and MCU-family geometry
+must also match the selected board. A mismatch refuses before erase.
 
 ## Safety
 
@@ -51,6 +53,53 @@ Pass `FlashOptions.expectedMcu` (`"F745"` \| `"F722"`) and/or tag firmware via `
 - DFU path does **not** arm motors; there is no arm command in the flasher.
 - After leave → CDC: **refuse configuration UI** until `version` and `status` succeed and look sane (`board:`, fail-closed gates as documented for CLI).
 - Use MockFlasher in CI; live flash needs Chrome/Edge + device in ST ROM DFU.
+
+## Safer flashing (Configurator)
+
+### Reboot to bootloader from the Flasher page
+
+When a CDC session is connected, the Flasher page shows **Reboot to bootloader…**.
+That path uses the same `parseCliInput` allowlist, the same confirmation copy as
+the CLI `bl` dialog, and the same refusal handling.
+
+- Plain `bl` is the default. `bl discard` is never sent automatically; it has
+  its own button and confirm.
+- A firmware `bl refused: …` (or `bl unavailable: …`) reply is shown word for
+  word. Success is never shown after a refusal or a port error.
+- Mock CDC keeps `bl unavailable: mock transport has no ROM bootloader` and
+  does not fake DFU.
+- A USB disconnect is **not** proof of DFU. After disconnect the page asks you
+  to **Select STM32 BOOTLOADER (0483:DF11)**. DFU is ready only when that
+  device is actually opened (`inspectDevice` opens WebUSB and reads the flash
+  layout; it does not erase or program).
+
+### HEX checks before erase
+
+Before Flash is enabled, and again before any erase, the image is refused for:
+
+- Intel HEX parse errors, any record checksum failure, a missing EOF record,
+  unsupported record types, an empty image, overlapping records
+- data below `0x08000000`, data outside the selected board flash range, or an
+  image too big for the board
+- the existing MCU gate (F745 / F722 / explicit F405 diagnostic)
+
+If the opened DFU device flash size or MCU-family geometry does not match the
+selected board, flashing is refused and Flash stays disabled. Geometry is MCU
+family, not exact board identity.
+
+The HEX has **no** board-identity marker in current firmware. The UI reports
+what was actually checked: file integrity, address range and MCU family. It
+does not claim the file was verified as built for this exact board.
+
+### Flash again
+
+If erase, write or verify fails, or the device disconnects, the page shows the
+stage that failed and explains that the board stays in, or can re-enter, the
+ROM bootloader. **Flash again** re-runs the same validated HEX without
+re-picking the file, after DFU is selected again if the device was lost.
+Retries are never automatic. BOOT-button and BOOT-bridge recovery remain
+available. After a successful flash, identity is still checked through CDC
+`status` `board:`.
 
 ## Usage (sketch)
 
