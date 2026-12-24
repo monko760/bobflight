@@ -124,6 +124,55 @@ static unsigned run_loss(unsigned ms,bool phase,bool *saw_stale_idle,bool *saw_s
  return disarmed_at;
 }
 
+
+/* QA F6 regression: on a healthy link (FAILSAFE_STAGE_IDLE) no PROCEDURE
+ * action (HOLD cap, LAND timer) may run. Armed by switch, a fresh frame
+ * every step, must stay armed and IDLE for every step. */
+static void healthy_for(unsigned ms,const char *what){
+ for(unsigned i=1;i<=ms;i++){
+  controls(.5f,1);step();
+  if(arming_state()!=ARM_ARMED||failsafe_stage()!=FAILSAFE_STAGE_IDLE){
+   fprintf(stderr,"%s: step %u (t=%u ms): arming=%d stage=%d\n",what,i,hal_millis(),(int)arming_state(),(int)failsafe_stage());
+   exit(1);
+  }
+  REQUIRE(rx_frame_fresh());
+ }
+}
+/* Disarmed, fresh frames, switch OFF, until hal_millis() reaches target. */
+static void idle_until(uint32_t target){
+ while(hal_millis()<target){controls(0,-1);step();REQUIRE(arming_state()==ARM_DISARMED);}
+}
+static void healthy_case(failsafe_action_t action,const char *scenario){
+ failsafe_set_action(action);
+ failsafe_set_hold_ms(2000); /* Stage 1 window long enough for a ~0.8 s loss */
+ failsafe_set_land_ms(3000);
+ if(!strcmp(scenario,"boot")){
+  start();
+  healthy_for(6000,"healthy from boot");
+  printf("%s healthy from boot: armed through t=%u ms\n",action==FAILSAFE_ACTION_HOLD?"HOLD":"LAND",hal_millis());
+ }else if(!strcmp(scenario,"arm-late")){
+  idle_until(5000);
+  REQUIRE(hal_millis()>=5000);
+  start();
+  uint32_t armed_at=hal_millis();
+  healthy_for(6000,"healthy, armed late");
+  printf("%s armed at t=%u ms: still armed at t=%u ms\n",action==FAILSAFE_ACTION_HOLD?"HOLD":"LAND",armed_at,hal_millis());
+ }else if(!strcmp(scenario,"recovery")){
+  start();
+  /* Stage 1 RX loss of ~0.8 s: inside the 2000 ms hold window. */
+  for(unsigned i=0;i<800;i++){
+   step();
+   REQUIRE(arming_state()==ARM_ARMED);
+  }
+  REQUIRE(failsafe_stage()==FAILSAFE_STAGE_HOLD);
+  controls(.5f,1);step();
+  REQUIRE(failsafe_stage()==FAILSAFE_STAGE_IDLE&&arming_state()==ARM_ARMED);
+  uint32_t recovered_at=hal_millis();
+  healthy_for(6000,"healthy after Stage 1 recovery");
+  printf("%s recovered at t=%u ms: still armed at t=%u ms\n",action==FAILSAFE_ACTION_HOLD?"HOLD":"LAND",recovered_at,hal_millis());
+ }else{REQUIRE(0);}
+}
+
 int main(int argc,char **argv){
  REQUIRE(argc==2);const char *name=argv[1];setup();
  if(!strcmp(name,"f3-race-phase")){
@@ -270,6 +319,10 @@ int main(int argc,char **argv){
   printf("HOLD window 1000: PROCEDURE at loss step %u, disarmed at step %u\n",proc_step,disarm_step);
   REQUIRE(disarm_step>=proc_step+HOLD_CAP_MS&&disarm_step<=proc_step+HOLD_CAP_MS+2);
   REQUIRE(proc_step>=1248&&proc_step<=1252);
+ }else if(!strncmp(name,"f6-healthy-hold-",16)){
+  healthy_case(FAILSAFE_ACTION_HOLD,name+16);
+ }else if(!strncmp(name,"f6-healthy-land-",16)){
+  healthy_case(FAILSAFE_ACTION_LAND,name+16);
  }else{fprintf(stderr,"Unknown case: %s\n",name);return 2;}
  printf("PASS f3/f6 case: %s\n",name);return 0;
 }

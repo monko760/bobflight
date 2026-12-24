@@ -246,7 +246,9 @@ if(BOBFLIGHT_HOST_SMOKE AND NOT CMAKE_CROSSCOMPILING)
   foreach(f36_case f3-race-phase f3-land-window f3-default-drop f3-pilot-disarm f3-pilot-disarm-hold-window
       f3-pilot-disarm-hold-procedure
       f3-arm-mode-missing f3-stale-no-witness f6-hold-cap f6-hold-recovery
-      f6-hold-window-then-cap)
+      f6-hold-window-then-cap
+      f6-healthy-hold-boot f6-healthy-hold-arm-late f6-healthy-hold-recovery
+      f6-healthy-land-boot f6-healthy-land-arm-late f6-healthy-land-recovery)
     add_test(NAME f3_f6_${f36_case} COMMAND bobflight_f3_f6_failsafe_test ${f36_case})
   endforeach()
   add_executable(bobflight_pid_diag_task_test tests/host_pid_diag_task.c

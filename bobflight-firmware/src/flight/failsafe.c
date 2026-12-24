@@ -146,6 +146,14 @@ void failsafe_tick(uint32_t now_ms)
         return;
     }
 
+    /* Only PROCEDURE runs an action. A healthy link (IDLE) must never reach
+     * the LAND timer or the HOLD cap: g_stage_ms is 0 at boot and holds the
+     * recovery time after failsafe ends, so either would disarm a craft whose
+     * link is fine. */
+    if (g_stage != FAILSAFE_STAGE_PROCEDURE) {
+        return;
+    }
+
     /* FAILSAFE_STAGE_PROCEDURE */
     if (g_action == FAILSAFE_ACTION_LAND &&
         (now_ms - g_stage_ms) >= g_land_ms) {
