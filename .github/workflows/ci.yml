@@ -276,6 +276,10 @@ jobs:
         run: npm --prefix protocol run test:settings-diff
       - name: Settings diff UI (read-only view, backup compare, mismatch, invalid file, locking, cleanup)
         run: npm --prefix ui run test:settings-diff
+      - name: Older firmware notice (protocol helper vs STORAGE_SCHEMA / STORAGE_SCOPE)
+        run: npm --prefix protocol run test:older-firmware
+      - name: Older firmware notice UI (banner, dismiss, Firmware Flasher navigation, stale reads)
+        run: npm --prefix ui run test:older-firmware
       - name: CommandGate bounded priority FIFO (P1) on the real gate + adapter + client; Motors M1 race repro
         run: npm --prefix ui run test:gate-fifo
       - name: StoragePanel gated load/save on the real gate (20 mount+save cycles next to 200 ms and 50 ms pollers, busy-only bounded retry, verbatim FW errors, F5 unreadable reply, G3 poll errors on Receiver/Power/Sensors, Modes/Ports/Motors)
