@@ -5,7 +5,6 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 import path from "node:path";
 const here = path.dirname(fileURLToPath(import.meta.url));
 const outfile = path.join(here, "test-backup-restore.bundle.mjs");
-const owners = [path.join("src", "components", "StoragePanel.tsx"), path.join("src", "components", "BackupRestoreSection.tsx")];
 let swapped = 0;
 await build({
   entryPoints: [path.join(here, "test-backup-restore.tsx")],
@@ -14,13 +13,13 @@ await build({
   plugins: [{
     name: "use-host-stub",
     setup(b) {
-      b.onResolve({ filter: /(^|\/)hooks\/useHost$/ }, (args) => {
-        if (!owners.some((o) => args.importer.endsWith(o))) return undefined;
+      b.onResolve({ filter: /(^|\/)useHost$/ }, (args) => {
+        if (!args.importer.includes(`${path.sep}src${path.sep}`)) return undefined;
         swapped++;
         return { path: path.join(here, "fixtures", "useHostStub.ts") };
       });
     },
   }],
 });
-if (swapped !== 2) throw new Error(`expected StoragePanel and BackupRestoreSection useHost imports to be swapped (2), got ${swapped}`);
+if (swapped < 2) throw new Error(`expected StoragePanel and page useHost imports to be swapped, got ${swapped}`);
 await import(pathToFileURL(outfile).href);

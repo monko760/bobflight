@@ -60,6 +60,10 @@ async function withMock(fn) {
     assert.equal(diff.board, "mock-board");
     assert.ok(diff.commands.includes("set rate_max_roll 900"));
     assert.ok(dump.commands.length > 0);
+    assert.ok(dump.commands.includes("set gyro_notch1_hz 0"), "restore turns notch1 off before its cutoff");
+    assert.ok(dump.commands.indexOf("set gyro_notch1_hz 0") < dump.commands.findIndex((c) => c.startsWith("set gyro_notch1_cutoff_hz ")));
+    const offThenCut = dump.commands.filter((c, i, all) => c === "set gyro_notch1_hz 0" && all[i + 1]?.startsWith("set gyro_notch1_cutoff_hz "));
+    assert.equal(offThenCut.length, 1, "do not duplicate an immediately preceding notch-off");
     assert.equal(diff.schema, "13");
     assert.equal(diff.accelCalibrated, "no");
 
@@ -91,7 +95,15 @@ async function withMock(fn) {
     assert.ok(!dumpSent.includes("save"), "dump restore never sends save");
     const storage = p.parseStorage(await client.sendCommand("storage"));
     assert.equal(storage.dirty, true);
-    console.log("PASS mock round-trip for diff and dump; save never sent; storage dirty");
+    await client.sendRaw("set gyro_notch1_cutoff_hz 150");
+    await client.sendRaw("set gyro_notch1_hz 200");
+    const notchRestore = await p.runRestoreSequence({
+      send: async (cmd) => client.sendRaw(cmd),
+      commands: dump.commands,
+      guards: guards({ backupBoard: dump.board, connectedBoard: "mock-board", commandCount: dump.commands.length }),
+    });
+    assert.equal(notchRestore.status, "ok", notchRestore.reason);
+    console.log("PASS mock round-trip for diff and dump; save never sent; storage dirty; notch-on board accepts dump");
   });
 
   const good = fixture("diff", "set rate_max_roll 900");
@@ -212,6 +224,131 @@ async function withMock(fn) {
     assert.match(r.reason, /1 of 3/);
     assert.match(r.reason, /RAM/);
     console.log("PASS cancel between commands leaves a partial RAM result");
+  }
+
+  {
+    const allowed = ["set rate_max_roll 900", "power_config 11 0 0 6 3.5 3.3 1300", "dshot 300", "set gyro_notch1_hz 0", "mode_range ARM 1 3 1800 2100"];
+    for (const cmd of allowed) p.assertSafeBackupCommand(cmd);
+    const rejected = [" save", "save ", " bl", " reboot", "save", "reboot", "bl", "motor_test 1", "motor_pulse 1 10", "motor_seq", "bench_switch", "defaults", "set rate_max_roll 900;save", "set rate_max_roll 900\n", "\tset rate_max_roll 900"];
+    for (const cmd of rejected) {
+      assert.throws(() => p.assertSafeBackupCommand(cmd), /refused backup command/, JSON.stringify(cmd));
+      assert.equal(p.isUnsafeBackupCommand(cmd), true, JSON.stringify(cmd));
+    }
+    console.log("PASS assertSafeBackupCommand allowlist rejects whitespace, control chars, and unsafe CLI lines");
+  }
+
+  {
+    const r = await p.runRestoreSequence({
+      send: async () => {
+        throw new Error("CLI command timed out with empty response");
+      },
+      commands: ["set rate_max_roll 900"],
+      guards: guards({ commandCount: 1 }),
+    });
+    assert.equal(r.status, "error");
+    assert.match(r.reason, /No reply was received from the controller/);
+    assert.match(r.reason, /may or may not have been applied to RAM/);
+    assert.doesNotMatch(r.reason, /Controller reply:/);
+    console.log("PASS timeout wording does not label a missing reply as a controller reply");
+  }
+
+  await withMock(async (client) => {
+    async function setNotch(center, cutoff) {
+      const off = await client.sendRaw("set gyro_notch1_hz 0");
+      assert.doesNotMatch(off, /set failed/, off);
+      const cut = await client.sendRaw("set gyro_notch1_cutoff_hz " + cutoff);
+      assert.doesNotMatch(cut, /set failed/, cut);
+      if (Number(center) !== 0) {
+        const hz = await client.sendRaw("set gyro_notch1_hz " + center);
+        assert.doesNotMatch(hz, /set failed/, hz);
+      }
+    }
+    async function readNotch() {
+      const hz = await client.sendRaw("get gyro_notch1_hz");
+      const cut = await client.sendRaw("get gyro_notch1_cutoff_hz");
+      return { hz: hz.trim(), cut: cut.trim() };
+    }
+    async function exportBoth() {
+      return { diff: p.parseBackupFile(await client.sendCommand("diff all")), dump: p.parseBackupFile(await client.sendCommand("dump all")) };
+    }
+    async function restoreOnto(backup, boardCenter, boardCutoff) {
+      await setNotch(boardCenter, boardCutoff);
+      const result = await p.runRestoreSequence({
+        send: async (cmd) => client.sendRaw(cmd),
+        commands: backup.commands,
+        guards: guards({ backupBoard: backup.board, connectedBoard: "mock-board", commandCount: backup.commands.length }),
+      });
+      assert.equal(result.status, "ok", result.reason);
+    }
+
+    await setNotch(0, 0);
+    const offDump = p.parseBackupFile(await client.sendCommand("dump all"));
+    const offDiff = p.parseBackupFile(fixture("diff", "set gyro_notch1_cutoff_hz 0\nset gyro_notch1_hz 0", "mock-board"));
+    const off = { diff: offDiff, dump: offDump };
+    await setNotch(300, 220);
+    const high = await exportBoth();
+    await setNotch(150, 100);
+    const low = await exportBoth();
+
+    for (const kind of ["diff", "dump"]) {
+      await restoreOnto(off[kind], 200, 150);
+      assert.match((await readNotch()).hz, /gyro_notch1_hz=0/);
+      assert.match((await readNotch()).cut, /gyro_notch1_cutoff_hz=0/);
+
+      await restoreOnto(high[kind], 200, 150);
+      assert.match((await readNotch()).hz, /gyro_notch1_hz=300/);
+      assert.match((await readNotch()).cut, /gyro_notch1_cutoff_hz=220/);
+
+      await restoreOnto(low[kind], 300, 220);
+      assert.match((await readNotch()).hz, /gyro_notch1_hz=150/);
+      assert.match((await readNotch()).cut, /gyro_notch1_cutoff_hz=100/);
+    }
+    console.log("PASS mock notch restore: off, 300/220 and 150/100 for both diff and dump onto an active pair");
+  });
+
+  {
+    const fs = require("node:fs");
+    const path = require("node:path");
+    const { spawnSync } = require("node:child_process");
+    const binary = process.env.BOBFLIGHT_HOST_BIN
+      ? path.resolve(process.env.BOBFLIGHT_HOST_BIN)
+      : path.join(__dirname, "../../../bobflight-firmware/build-contract/bobflight_host");
+    if (!fs.existsSync(binary)) {
+      console.log(`skip real host firmware notch restore (no ${binary})`);
+    } else {
+      const host = (cmds) => {
+        const r = spawnSync(binary, [], { input: cmds.join("\n") + "\n", encoding: "utf8", maxBuffer: 1 << 20 });
+        assert.equal(r.status, 0, r.stderr);
+        return r.stdout;
+      };
+      const board = /# board: (\S+)/.exec(host(["dump all"]))[1];
+      const cases = [
+        { name: "off onto 200/150", exportCmds: ["defaults filters"], board: ["set gyro_notch1_cutoff_hz 150", "set gyro_notch1_hz 200"], expectHz: "0", expectCut: "0", craftOffDiff: true },
+        { name: "300/220 onto 200/150", exportCmds: ["set gyro_notch1_cutoff_hz 220", "set gyro_notch1_hz 300"], board: ["set gyro_notch1_cutoff_hz 150", "set gyro_notch1_hz 200"], expectHz: "300", expectCut: "220" },
+        { name: "150/100 onto 300/220", exportCmds: ["set gyro_notch1_cutoff_hz 100", "set gyro_notch1_hz 150"], board: ["set gyro_notch1_cutoff_hz 220", "set gyro_notch1_hz 300"], expectHz: "150", expectCut: "100" },
+      ];
+      for (const kind of ["diff", "dump"]) {
+        for (const c of cases) {
+          let backup;
+          if (kind === "diff" && c.craftOffDiff) {
+            backup = p.parseBackupFile(fixture("diff", "set gyro_notch1_cutoff_hz 0\nset gyro_notch1_hz 0", board));
+          } else {
+            const exported = host(["defaults filters", ...c.exportCmds, `${kind} all`]);
+            const start = exported.indexOf("# bobflight_config: 1");
+            const end = exported.indexOf("# config_end: 1");
+            assert.ok(start >= 0 && end > start, exported);
+            backup = p.parseBackupFile(exported.slice(start, end + "# config_end: 1".length).replace(/\r\n/g, "\n") + "\n");
+          }
+          assert.equal(backup.board, board);
+          const lines = [...c.board, ...backup.commands, "get gyro_notch1_hz", "get gyro_notch1_cutoff_hz"];
+          const out = host(lines);
+          assert.doesNotMatch(out, /set failed: gyro_notch1_cutoff_hz/, `${kind} ${c.name}: ${out}`);
+          assert.match(out, new RegExp(`gyro_notch1_hz=${c.expectHz}`), `${kind} ${c.name}: ${out}`);
+          assert.match(out, new RegExp(`gyro_notch1_cutoff_hz=${c.expectCut}`), `${kind} ${c.name}: ${out}`);
+        }
+      }
+      console.log("PASS real host firmware notch restore for diff and dump");
+    }
   }
 
   console.log("PASS backup-restore protocol tests");

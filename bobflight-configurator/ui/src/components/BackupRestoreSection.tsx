@@ -15,7 +15,9 @@ import { parseBoardIdentity, boardIdentityComplete } from "@bobflight/protocol";
 const CALIBRATION_NOTE =
   "Sensor and accelerometer calibration is not replayed by backup restore. Recalibrate if flash was lost.";
 const DIFF_NOTE =
-  "A diff backup only overwrites settings that differed from defaults when it was exported. A dump writes every exported setting.";
+  "A diff backup overwrites settings that differed from defaults when exported, plus always-exported entries such as power_config and dshot shown in the preview. A dump writes every exported setting.";
+const REBOOT_NOTE =
+  "Some restored settings (such as board alignment or loop rate) require Save to controller and a reboot to take effect.";
 const RAM_NOTE =
   "Restoring applies settings to RAM only. Review them, then click Save to controller to persist to flash.";
 
@@ -23,10 +25,14 @@ export function BackupRestoreSection({
   blocked = false,
   storage: panelStorage = null,
   onStorageChanged,
+  onRunningChange,
+  onRestored,
 }: {
   blocked?: boolean;
   storage?: StorageSnapshot | null;
   onStorageChanged?: () => void;
+  onRunningChange?: (running: boolean) => void;
+  onRestored?: () => void | Promise<void>;
 }) {
   const { host, connectionStatus, postFlashGate, status } = useHost();
   const connected = connectionStatus === "connected" && !postFlashGate;
@@ -41,6 +47,9 @@ export function BackupRestoreSection({
   const [error, setError] = useState("");
   const cancel = useRef(false);
   const abort = useRef<AbortController | null>(null);
+  const mounted = useRef(true);
+  const onRunningChangeRef = useRef(onRunningChange);
+  onRunningChangeRef.current = onRunningChange;
 
   async function refreshLive() {
     if (host.getConnectionStatus() !== "connected") {
@@ -81,9 +90,12 @@ export function BackupRestoreSection({
   }, [panelStorage]);
 
   useEffect(() => {
+    mounted.current = true;
     return () => {
+      mounted.current = false;
       cancel.current = true;
       abort.current?.abort();
+      onRunningChangeRef.current?.(false);
     };
   }, [host, connected]);
 
@@ -156,6 +168,7 @@ export function BackupRestoreSection({
     cancel.current = false;
     abort.current = new AbortController();
     setRunning(true);
+    onRunningChangeRef.current?.(true);
     setProgress("");
     setResult("");
     setError("");
@@ -164,20 +177,25 @@ export function BackupRestoreSection({
       let liveBoard = connectedBoard;
       try {
         liveStorage = parseStorage(await host.sendCommand("storage"));
-        setStorage(liveStorage);
+        if (mounted.current) setStorage(liveStorage);
       } catch {
         liveStorage = null;
-        setStorage(null);
+        if (mounted.current) setStorage(null);
       }
       try {
         const live = await host.getStatus();
         liveBoard = live.board ?? liveBoard;
-        setConnectedBoard(liveBoard);
+        if (mounted.current) setConnectedBoard(liveBoard);
       } catch {
         /* keep the last verified board */
       }
+      let rebootNeeded = false;
       const outcome = await runRestoreSequence({
-        send: (cmd) => host.sendBackupCommand!(cmd, { signal: abort.current?.signal }),
+        send: async (cmd) => {
+          const reply = await host.sendBackupCommand!(cmd, { signal: abort.current?.signal });
+          if (/reboot/i.test(reply) || /^set align_board_/.test(cmd) || /^set loop_rate_hz /.test(cmd)) rebootNeeded = true;
+          return reply;
+        },
         commands: parsed.commands,
         guards: {
           connected: host.getConnectionStatus() === "connected" && !postFlashGate,
@@ -195,22 +213,28 @@ export function BackupRestoreSection({
         signal: abort.current.signal,
         onProgress: (p) => setProgress(`Applying command ${p.index} of ${p.total}…`),
       });
+      if (!mounted.current) return;
       if (outcome.status === "ok") {
         setResult(
-          `Applied ${outcome.appliedCount} of ${outcome.total} commands to RAM only. Nothing was saved to flash. Click Save to controller to persist these settings.`,
+          `Applied ${outcome.appliedCount} of ${outcome.total} commands to RAM only. Nothing was saved to flash. Click Save to controller to persist these settings.${rebootNeeded ? ` ${REBOOT_NOTE}` : ""}`,
         );
       } else if (outcome.status === "cancelled") {
-        setResult(outcome.reason);
+        setResult(rebootNeeded && outcome.appliedCount > 0 ? `${outcome.reason} ${REBOOT_NOTE}` : outcome.reason);
       } else {
-        setError(outcome.reason);
+        setError(rebootNeeded && outcome.status === "error" && outcome.appliedCount > 0 ? `${outcome.reason} ${REBOOT_NOTE}` : outcome.reason);
       }
     } catch (e) {
-      setError(e instanceof Error ? e.message : String(e));
+      if (mounted.current) setError(e instanceof Error ? e.message : String(e));
     } finally {
-      setRunning(false);
-      setProgress("");
+      if (mounted.current) {
+        setRunning(false);
+        setProgress("");
+      }
+      onRunningChangeRef.current?.(false);
+      if (!mounted.current) return;
       await refreshLive();
       onStorageChanged?.();
+      await onRestored?.();
     }
   }
 

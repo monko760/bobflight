@@ -25,6 +25,7 @@ import {
   type SettingsKey,
   type TransportFactory,
   type WebSerialRequestPortOptions,
+  assertSafeBackupCommand,
 } from "@bobflight/protocol";
 import type { BobFlightHost, HostCallOptions } from "./types";
 import { CommandGate, commandGateOptions, GATE_DISCONNECTED_MESSAGE, GATE_SESSION_CHANGED_MESSAGE } from "./commandGate";
@@ -391,9 +392,7 @@ class ProtocolHostAdapter implements BobFlightHost {
   }
 
   async sendBackupCommand(cmd: string, opts?: HostCallOptions): Promise<string> {
-    if (/[\r\n]/.test(cmd) || cmd === "save" || /^(?:save|reboot|arm|motor(?:_|$)|bench|bl)(?:\s|$)/.test(cmd)) {
-      throw new Error(`refused backup command: ${String(cmd)}`);
-    }
+    assertSafeBackupCommand(cmd);
     try {
       return await this.commands.run(() => this.client.sendRaw(cmd), { ...commandGateOptions(cmd), signal: opts?.signal });
     } catch (err) {

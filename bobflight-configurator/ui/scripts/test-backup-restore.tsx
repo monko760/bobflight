@@ -8,8 +8,10 @@ import { flushSync } from "react-dom";
 import { createRoot, type Root } from "react-dom/client";
 import { installFakeDom, type FakeElement } from "./fixtures/fakeDom";
 import { StoragePanel } from "../src/components/StoragePanel";
+import { PowerBatteryPage } from "../src/pages/PowerBatteryPage";
+import { ModesPage } from "../src/pages/ModesPage";
 import { createHostWithTransport } from "../src/protocol/createHost";
-import { parseStatus } from "@bobflight/protocol";
+import { parseStatus, assertSafeBackupCommand } from "@bobflight/protocol";
 import { MockStorageFirmware, StorageSimTransportFactory, type StorageSimOptions } from "../../protocol/src/storage-sim";
 import { parseBackupFile } from "../../protocol/src/backup-restore";
 
@@ -121,7 +123,8 @@ async function main() {
     assert.match(pageText(), new RegExp(`${parsed.commands.length} commands will be sent`));
     for (const line of parsed.commands) assert.ok(visibleText(byTestId("backup-restore-commands")!).includes(line), line);
     assert.match(pageText(), /calibration is not replayed/);
-    assert.match(pageText(), /diff backup only overwrites settings that differed from defaults/);
+    assert.match(pageText(), /diff backup overwrites settings that differed from defaults when exported/);
+    assert.match(pageText(), /power_config and dshot shown in the preview/);
     assert.match(pageText(), /RAM only/);
     assert.match(pageText(), /Save to controller/);
     await pick(emptyDiff, "empty-diff.txt");
@@ -331,6 +334,97 @@ async function main() {
     r.render();
     assert.ok(await waitFor(() => /does not match connected board kakute_f7_hdv|backup mock-board does not match/.test(pageText()) || /kakute_f7_hdv/.test(pageText()), 4000), pageText());
     assert.ok(isDisabled(button("Apply backup to RAM")), pageText());
+    await r.done();
+  });
+
+  await test("Save and Export stay disabled during restore and no save is sent", async () => {
+    const r = await rig();
+    r.render();
+    assert.ok(await waitFor(() => /Controller flash/.test(pageText()) && !isDisabled(button("Save to controller"))), pageText());
+    const dump = await r.host.sendCommand("dump all");
+    const orig = r.host.sendBackupCommand!.bind(r.host);
+    let release: (() => void) | null = null;
+    const hold = new Promise<void>((resolve) => { release = resolve; });
+    let started = false;
+    r.host.sendBackupCommand = async (cmd, opts) => {
+      if (!started) {
+        started = true;
+        await hold;
+      }
+      return orig(cmd, opts);
+    };
+    r.fw.markDirty();
+    r.render();
+    await pick(dump, "save-during.txt");
+    assert.ok(!isDisabled(button("Apply backup to RAM")), pageText());
+    click("Apply backup to RAM");
+    assert.ok(await waitFor(() => /Applying command/.test(pageText()), 4000), pageText());
+    assert.ok(isDisabled(button("Save to controller")), pageText());
+    assert.ok(isDisabled(button("Refresh storage")), pageText());
+    assert.ok(isDisabled(button("Export changes")), pageText());
+    assert.ok(isDisabled(button("Export full configuration")), pageText());
+    flushSync(() => reactProps(button("Save to controller")).onClick({}));
+    const saves = r.fw.count("save");
+    release!();
+    assert.ok(await waitFor(() => /Applied .* RAM only/.test(pageText()), 8000), pageText());
+    assert.equal(r.fw.count("save"), saves);
+    await r.done();
+  });
+
+  await test("sendBackupCommand rejects whitespace, motor, bench, defaults, save, bl, and reboot", async () => {
+    const r = await rig();
+    const rejected = [" save", " bl", " reboot", "save", "reboot", "bl", "motor_test 1", "motor_pulse 1 10", "motor_seq", "bench_switch", "defaults"];
+    for (const cmd of rejected) {
+      assert.throws(() => assertSafeBackupCommand(cmd), /refused backup command/, cmd);
+      await assert.rejects(() => r.host.sendBackupCommand!(cmd), /refused backup command/, cmd);
+    }
+    await r.host.sendBackupCommand!("set rate_max_roll 905");
+    await r.done();
+  });
+
+  await test("Power page re-reads restored 6-cell settings and does not lock Save on a stale draft", async () => {
+    const r = await rig();
+    r.unmount();
+    let root: Root | null = createRoot(container as never);
+    const render = () => flushSync(() => root!.render(<PowerBatteryPage />));
+    render();
+    assert.ok(await waitFor(() => /Cell count/.test(pageText()) && /Controller flash/.test(pageText()), 6000), pageText());
+    const cells = () => container.findAll((e) => e.tagName === "INPUT" && (e as FakeElement & { value?: string }).value !== undefined)
+      .map((e) => (e as FakeElement & { value: string }).value);
+    assert.ok(await waitFor(() => cells().includes("4"), 4000), pageText());
+    await r.host.sendBackupCommand!("power_config 11 0 0 6 3.5 3.3 1300");
+    const dump = await r.host.sendCommand("dump all");
+    await r.host.sendBackupCommand!("power_config 11 0 0 4 3.5 3.3 1300");
+    render();
+    assert.ok(await waitFor(() => cells().includes("4") && /Controller flash/.test(pageText()), 4000), pageText());
+    await pick(dump, "power-6s.txt");
+    click("Apply backup to RAM");
+    assert.ok(await waitFor(() => /Applied .* RAM only/.test(pageText()), 8000), pageText());
+    assert.ok(await waitFor(() => cells().includes("6"), 4000), pageText());
+    assert.doesNotMatch(pageText(), /Apply all edits on this page before saving/);
+    root!.unmount();
+    root = null;
+    await r.done();
+  });
+
+  await test("Modes page re-reads a restored ARM range", async () => {
+    const r = await rig();
+    r.unmount();
+    let root: Root | null = createRoot(container as never);
+    const render = () => flushSync(() => root!.render(<ModesPage />));
+    render();
+    assert.ok(await waitFor(() => /AUX1/.test(pageText()) && /Controller flash/.test(pageText()), 6000), pageText());
+    await r.host.sendBackupCommand!("mode_range ARM 1 3 1800 2100");
+    const dump = await r.host.sendCommand("dump all");
+    await r.host.sendBackupCommand!("mode_range ARM 1 1 1751 2100");
+    render();
+    assert.ok(await waitFor(() => /AUX1/.test(pageText()) && /1751/.test(pageText()), 4000), pageText());
+    await pick(dump, "modes-arm.txt");
+    click("Apply backup to RAM");
+    assert.ok(await waitFor(() => /Applied .* RAM only/.test(pageText()), 8000), pageText());
+    assert.ok(await waitFor(() => /AUX3/.test(pageText()) && /1800/.test(pageText()), 4000), pageText());
+    root!.unmount();
+    root = null;
     await r.done();
   });
 

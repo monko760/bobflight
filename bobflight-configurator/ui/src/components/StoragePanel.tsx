@@ -15,18 +15,19 @@ import {BackupRestoreSection} from './BackupRestoreSection';
  * not refused by the panel holding the gate.
  *
  * onPending: told whenever a save / refresh / export starts or settles (and false on unmount), so a page can lock its own setters; it never feeds `blocked`. */
-export function StoragePanel({revision=0,blocked=false,requiredScope,onPending}:{revision?:number|string;blocked?:boolean;requiredScope?:string;onPending?:(pending:boolean)=>void}){
+export function StoragePanel({revision=0,blocked=false,requiredScope,onPending,onRestored}:{revision?:number|string;blocked?:boolean;requiredScope?:string;onPending?:(pending:boolean)=>void;onRestored?:()=>void|Promise<void>}){
  const {host,connectionStatus,postFlashGate}=useHost();
  const connected=connectionStatus==='connected'&&!postFlashGate;
- const [state,setState]=useState<StorageSnapshot|null>(null),[pending,setPending]=useState(false),[error,setError]=useState<StorageProblem|null>(null),[message,setMessage]=useState('');
+ const [state,setState]=useState<StorageSnapshot|null>(null),[pending,setPending]=useState(false),[restoreRunning,setRestoreRunning]=useState(false),[error,setError]=useState<StorageProblem|null>(null),[message,setMessage]=useState('');
+ const panelBusy=pending||restoreRunning;
  const [storageRaw,setStorageRaw]=useState('');/* D1 accel_cal_saved line: the raw reply behind `state` */
- const epoch=useRef(0),busy=useRef(false);
+ const epoch=useRef(0),busy=useRef(false),restoreRunningRef=useRef(false);
  /** Aborted on unmount / revision change: drops this panel's commands still waiting in the shared CommandGate queue. */
  const abort=useRef<AbortController|null>(null);
  const live=(id:number)=>id===epoch.current&&host.getConnectionStatus()==='connected';
  /** mode: 'user' (a button), 'auto' (first load), 'quiet' (re-read after the page unblocks: keeps the shown status and message until it answers). */
  async function run(action:StorageAction,mode:'user'|'auto'|'quiet'='user'){
-  if(!connected||busy.current||(blocked&&mode==='user'))return;
+  if(!connected||busy.current||restoreRunningRef.current||(blocked&&mode==='user'))return;
   const id=epoch.current;busy.current=true;setPending(true);if(mode!=='quiet'){setError(null);setMessage('');}
   try{
    const result:StorageResult=await runStorageGated(host,action,send=>
@@ -51,7 +52,7 @@ export function StoragePanel({revision=0,blocked=false,requiredScope,onPending}:
   }
   finally{if(id===epoch.current){busy.current=false;setPending(false);}}
  }
- useEffect(()=>{onPending?.(pending);},[pending,onPending]);
+ useEffect(()=>{onPending?.(pending||restoreRunning);},[pending,restoreRunning,onPending]);
  useEffect(()=>()=>{onPending?.(false);},[onPending]);
  // Auto-load once per connect/host/revision. It waits while `blocked` (the page's own first read
  // goes first) and is deferred one task so a page's mount-time command gets the gate first.
@@ -71,15 +72,15 @@ export function StoragePanel({revision=0,blocked=false,requiredScope,onPending}:
   return()=>clearTimeout(t);
  });
  const supported=!requiredScope||!!state?.scope.split(",").includes(requiredScope);
- const canSave=supported&&canSaveStorage(state,connected,pending||blocked);
+ const canSave=supported&&canSaveStorage(state,connected,panelBusy||blocked);
  return <section aria-label="Controller storage" className="panel">
   <h3>Controller storage & backups</h3>
   <p>Apply edits first, then Save to controller. This Configurator reads storage schema 13 only. Saved scope below is the list this connected firmware reports. Gyro bias is measured again at startup. Calibration numbers in exports are diagnostic metadata, not replayable calibration commands.</p>
   <p data-testid="storage-status">{!connected?'Disconnected — no current storage status.':state?`${state.backend==='flash'?'Controller flash':state.backend==='host_sim'?'Host simulation — not physical storage':'Unsupported'} · ${state.state} · ${state.dirty?'unsaved changes':'no unsaved changes'} · generation ${state.generation}`:pending?'Reading storage status…':'Storage capability not yet verified.'}</p>
   <button disabled={!canSave} onClick={()=>void run('save')}>Save to controller</button>{' '}
-  <button className="ghost" disabled={!connected||pending||blocked} onClick={()=>{requestRefresh({dirty:storageDirty(state),confirm:browserConfirm,refresh:()=>void run('refresh')});}}>Refresh storage</button>{' '}
-  <button disabled={!connected||!state||pending||blocked} onClick={()=>void run('diff')}>Export changes</button>{' '}
-  <button disabled={!connected||!state||pending||blocked} onClick={()=>void run('dump')}>Export full configuration</button>
+  <button className="ghost" disabled={!connected||panelBusy||blocked} onClick={()=>{requestRefresh({dirty:storageDirty(state),confirm:browserConfirm,refresh:()=>void run('refresh')});}}>Refresh storage</button>{' '}
+  <button disabled={!connected||!state||panelBusy||blocked} onClick={()=>void run('diff')}>Export changes</button>{' '}
+  <button disabled={!connected||!state||panelBusy||blocked} onClick={()=>void run('dump')}>Export full configuration</button>
   <p className="muted" data-testid="diff-same-output">Export changes sends <code>diff all</code>. On current firmware, <code>diff</code> and <code>diff all</code> print the same changed-settings report. There is no profile split.</p>
   {state&&<AccelCalSavedNote raw={storageRaw}/>}
   {state&&state.lastError!=='none'&&<p role="alert">{`Controller storage notice: ${state.lastError}. Review the restored configuration before saving or testing.`}</p>}
@@ -89,6 +90,6 @@ export function StoragePanel({revision=0,blocked=false,requiredScope,onPending}:
   {error&&<p role="alert" data-testid="storage-error">{error.text}</p>}
   {error?.detail&&<p className="muted" data-testid="storage-error-detail">{error.detail}</p>}
   {message&&<p role="status" data-testid="storage-message">{message}</p>}
-  <BackupRestoreSection blocked={blocked||pending} storage={state} onStorageChanged={()=>void run('refresh','quiet')}/>
+  <BackupRestoreSection blocked={blocked||pending} storage={state} onRunningChange={running=>{restoreRunningRef.current=running;setRestoreRunning(running);}} onStorageChanged={()=>void run('refresh','quiet')} onRestored={onRestored}/>
  </section>;
 }

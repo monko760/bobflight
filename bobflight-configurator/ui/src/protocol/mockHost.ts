@@ -39,6 +39,7 @@ import {
   parseDefaultsGroupReply,
   type DefaultsGroup,
   type DefaultsGroupResult,
+  assertSafeBackupCommand,
 } from "@bobflight/protocol";
 import type {
   BobFlightHost,
@@ -244,9 +245,7 @@ export class MockBobFlightHost implements BobFlightHost {
   }
 
   async sendBackupCommand(cmd: string): Promise<string> {
-    if (/[\r\n]/.test(cmd) || cmd === "save" || /^(?:save|reboot|arm|motor(?:_|$)|bench|bl)(?:\s|$)/.test(cmd)) {
-      throw new Error(`refused backup command: ${String(cmd)}`);
-    }
+    assertSafeBackupCommand(cmd);
     if (this.status !== "connected") throw new Error("not connected");
     this.commandLog.push(cmd);
     this.emitLine(`> ${cmd}`);

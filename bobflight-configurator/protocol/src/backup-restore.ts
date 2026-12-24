@@ -8,6 +8,7 @@
  */
 import {
   CONFIG_EXPORT_MAX_BYTES,
+  STORAGE_SCOPE_V13,
   parseConfigurationExport,
   type ConfigurationExport,
 } from "./storage";
@@ -83,7 +84,53 @@ export type RestoreSequenceResult =
     };
 
 const KIND_LINE = /^# kind: (diff|dump)$/;
-const UNSAFE_RESTORE = /^(?:save|reboot|arm|motor(?:_|$)|bench|bl)(?:\s|$)/;
+
+function commandExport(cmd: string): string {
+  return [
+    "# bobflight_config: 1",
+    "# schema: 13",
+    "# board: restore-check",
+    "# firmware: restore-check",
+    "# kind: dump",
+    "# mode_count: 4",
+    `# scope: ${STORAGE_SCOPE_V13}`,
+    "# excludes: gyro_calibration",
+    "# accel_calibrated: no",
+    "# accel_bias: 0 0 0",
+    "# accel_scale: 1 1 1",
+    "# accel_storage: not-calibrated",
+    "# calibration_restore: metadata-only-recalibrate-if-flash-lost",
+    cmd,
+    "# config_end: 1",
+    "",
+  ].join("\n");
+}
+
+/**
+ * Fail-closed check for one restore CLI line. The raw line must already be
+ * trimmed, must not contain control characters or semicolons, and must be a
+ * command `parseConfigurationExport` accepts. `storage.ts` stays the allowlist.
+ */
+export function assertSafeBackupCommand(cmd: string): void {
+  if (typeof cmd !== "string" || cmd.length === 0) throw new Error(`refused backup command: ${JSON.stringify(cmd)}`);
+  if (cmd !== cmd.trim()) throw new Error(`refused backup command: ${JSON.stringify(cmd)}`);
+  if (/[\x00-\x1f\x7f;]/.test(cmd)) throw new Error(`refused backup command: ${JSON.stringify(cmd)}`);
+  try {
+    parseConfigurationExport(commandExport(cmd), "dump");
+  } catch (e) {
+    throw new Error(`refused backup command: ${JSON.stringify(cmd)}${e instanceof Error ? ` (${e.message})` : ""}`);
+  }
+}
+
+/** True when a restore line is not an exact, parser-accepted backup command. */
+export function isUnsafeBackupCommand(cmd: string): boolean {
+  try {
+    assertSafeBackupCommand(cmd);
+    return false;
+  } catch {
+    return true;
+  }
+}
 
 function utf8Bytes(raw: string): number {
   return new TextEncoder().encode(raw).length;
@@ -102,8 +149,21 @@ function headerMap(raw: string): Map<string, string> {
 function commandLines(raw: string): string[] {
   const lines = raw.trim().split(/\r?\n/);
   const commands: string[] = [];
+  const notchOff = new Set<string>();
   for (const line of lines.slice(1, -1)) {
-    if (!line.startsWith("# ")) commands.push(line);
+    if (line.startsWith("# ")) continue;
+    // Firmware checks each notch line against the current other half. Export order
+    // (cutoff, then centre) is only safe onto defaults. Turn the centre off first
+    // so a restore onto a board that already has the notch on can apply the pair.
+    const cutoff = /^set gyro_notch([12])_cutoff_hz /.exec(line);
+    const off = cutoff ? `set gyro_notch${cutoff[1]}_hz 0` : "";
+    if (cutoff && !notchOff.has(cutoff[1]) && commands.at(-1) !== off) {
+      commands.push(off);
+      notchOff.add(cutoff[1]);
+    } else if (cutoff) {
+      notchOff.add(cutoff[1]);
+    }
+    commands.push(line);
   }
   return commands;
 }
@@ -230,8 +290,10 @@ export async function runRestoreSequence(o: RestoreSequenceOptions): Promise<Res
   const refusal = restoreRefusalReason({ ...o.guards, commandCount: total });
   if (refusal) return { status: "refused", reason: refusal, appliedCount: 0, total };
   for (const command of o.commands) {
-    if (command === "save" || UNSAFE_RESTORE.test(command)) {
-      return { status: "refused", reason: `Restore refused: unsafe command ${JSON.stringify(command)} is not applied.`, appliedCount: 0, total };
+    try {
+      assertSafeBackupCommand(command);
+    } catch (e) {
+      return { status: "refused", reason: e instanceof Error ? e.message : `Restore refused: unsafe command ${JSON.stringify(command)} is not applied.`, appliedCount: 0, total };
     }
   }
 
@@ -253,6 +315,7 @@ export async function runRestoreSequence(o: RestoreSequenceOptions): Promise<Res
       reply = await o.send(command);
     } catch (e) {
       const message = e instanceof Error ? e.message : String(e);
+      const noReply = /timed out|empty response|not connected/i.test(message);
       return {
         status: "error",
         appliedCount,
@@ -260,7 +323,9 @@ export async function runRestoreSequence(o: RestoreSequenceOptions): Promise<Res
         index,
         command,
         reply: message,
-        reason: `Restore stopped at command ${index} of ${total}: ${command}. Controller reply: ${message}. ${appliedCount} command${appliedCount === 1 ? "" : "s"} already applied to RAM; nothing was saved to flash.`,
+        reason: noReply
+          ? `Restore stopped at command ${index} of ${total}: ${command}. No reply was received from the controller; the command may or may not have been applied to RAM. ${appliedCount} command${appliedCount === 1 ? "" : "s"} already applied to RAM; nothing was saved to flash.`
+          : `Restore stopped at command ${index} of ${total}: ${command}. Controller reply: ${message}. ${appliedCount} command${appliedCount === 1 ? "" : "s"} already applied to RAM; nothing was saved to flash.`,
       };
     }
     if (restoreReplyFailed(reply)) {
