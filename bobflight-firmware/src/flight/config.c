@@ -371,3 +371,39 @@ static uint8_t g_crsf_telemetry=1u;
 bool config_crsf_telemetry(void){return g_crsf_telemetry!=0u;}
 bool config_crsf_telemetry_set(unsigned v){if(v>1u)return false;g_crsf_telemetry=(uint8_t)v;return true;}
 void config_crsf_telemetry_defaults(void){g_crsf_telemetry=1u;}
+
+/* N12 PID extras (schema 14, append-only; LAYOUT_BYTES 340 -> 356). */
+static const char *const g_pid_extras_keys[CONFIG_PID_EXTRAS_COUNT]={
+ "pid_roll_f","pid_pitch_f","pid_yaw_f","tpa_rate","tpa_breakpoint","iterm_relax","iterm_relax_cutoff_hz"};
+static const float g_pid_extras_defaults[CONFIG_PID_EXTRAS_COUNT]={0.f,0.f,0.f,0.f,65.f,0.f,15.f};
+static float g_pid_extras[CONFIG_PID_EXTRAS_COUNT]={0.f,0.f,0.f,0.f,65.f,0.f,15.f};
+static int pid_extras_index(const char *key){
+ if(!key)return -1;
+ for(int i=0;i<(int)CONFIG_PID_EXTRAS_COUNT;i++)if(!strcmp(key,g_pid_extras_keys[i]))return i;
+ return -1;
+}
+bool config_is_pid_extras_key(const char *key){return pid_extras_index(key)>=0;}
+bool config_pid_extras_key_is_float(const char *key){int i=pid_extras_index(key);return i>=0&&i<3;}
+bool config_pid_extras_key_is_bool(const char *key){return pid_extras_index(key)==5;}
+const char *config_pid_extras_key_name(unsigned index){return index<CONFIG_PID_EXTRAS_COUNT?g_pid_extras_keys[index]:NULL;}
+bool config_pid_extras_get(const char *key,float *out){int i=pid_extras_index(key);if(i<0||!out)return false;*out=g_pid_extras[i];return true;}
+bool config_pid_extras_default(const char *key,float *out){int i=pid_extras_index(key);if(i<0||!out)return false;*out=g_pid_extras_defaults[i];return true;}
+bool config_pid_extras_value_valid(const char *key,float v){
+ int i=pid_extras_index(key);
+ if(i<0||!isfinite(v))return false;
+ if(i<3)return v>=0.f&&v<=0.02f;
+ if(v!=floorf(v))return false;
+ switch(i){
+ case 3:return v>=0.f&&v<=75.f;
+ case 4:return v>=20.f&&v<=95.f;
+ case 5:return v==0.f||v==1.f;
+ default:return v>=5.f&&v<=50.f;
+ }
+}
+bool config_pid_extras_set(const char *key,float v){int i=pid_extras_index(key);if(i<0||!config_pid_extras_value_valid(key,v))return false;g_pid_extras[i]=i<3?v:(float)(int)v;return true;}
+void config_pid_extras_defaults(void){for(int i=0;i<(int)CONFIG_PID_EXTRAS_COUNT;i++)g_pid_extras[i]=g_pid_extras_defaults[i];}
+float config_pid_feedforward(unsigned axis){return axis<3u?g_pid_extras[axis]:0.f;}
+unsigned config_tpa_rate(void){return (unsigned)g_pid_extras[3];}
+unsigned config_tpa_breakpoint(void){return (unsigned)g_pid_extras[4];}
+bool config_iterm_relax(void){return g_pid_extras[5]!=0.f;}
+unsigned config_iterm_relax_cutoff_hz(void){return (unsigned)g_pid_extras[6];}

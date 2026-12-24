@@ -35,16 +35,16 @@ static void put_record(uint32_t off,uint32_t schema,uint32_t board_id,uint32_t g
 int main(void){
  const uint32_t tag=rd(settings_v13_record+8);
  CHECK(CONFIG_STORE_SCHEMA==14,"schema stays 14");
- CHECK(LAYOUT_BYTES==340u,"LAYOUT_BYTES %u",(unsigned)LAYOUT_BYTES);
+ CHECK(LAYOUT_BYTES==356u,"LAYOUT_BYTES %u",(unsigned)LAYOUT_BYTES);
  CHECK(BEACON_TONE_OFFSET==276u&&BEACON_RX_LOST_OFFSET==280u&&BEACON_RX_SET_OFFSET==284u,"beacon offsets");
 
  /* Fresh save writes layout 288 with beacon defaults. */
  memset(flash,255,sizeof flash);reboot();
  CHECK(persist_save(),"fresh save: %s",persist_last_error());
  uint8_t rec[PAYLOAD_BYTES];memcpy(rec,saved,sizeof rec);
- CHECK(get32(rec+256)==340u,"saved layout %u",(unsigned)get32(rec+256));
+ CHECK(get32(rec+256)==356u,"saved layout %u",(unsigned)get32(rec+256));
  CHECK(get32(rec+276)==0u&&get32(rec+280)==0u&&get32(rec+284)==0u,"saved beacon defaults");
- for(unsigned i=340;i<PAYLOAD_BYTES;i++)if(rec[i]){CHECK(0,"reserved %u",i);break;}
+ for(unsigned i=356;i<PAYLOAD_BYTES;i++)if(rec[i]){CHECK(0,"reserved %u",i);break;}
 
  /* Round trip. */
  CHECK(configure_reference_aircraft(),"reference aircraft");
@@ -70,8 +70,8 @@ int main(void){
   CHECK(beacon_is(0,0,0),"pre-N8 layout %u beacon defaults",(unsigned)layouts[li]);
   CHECK(!memcmp(config_get(),&want_cfg,sizeof want_cfg),"pre-N8 keeps existing settings");
   CHECK(config_failsafe_procedure()==(layouts[li]==276u?FAILSAFE_PROCEDURE_LAND:FAILSAFE_PROCEDURE_DROP),"pre-N8 failsafe kept/defaulted");
-  CHECK(get32(saved+256)==340u&&!persist_load_failed(),"pre-N8 upgraded layout");
-  CHECK(persist_save()&&get32(saved+256)==340u,"save after pre-N8 load writes 288");
+  CHECK(get32(saved+256)==356u&&!persist_load_failed(),"pre-N8 upgraded layout");
+  CHECK(persist_save()&&get32(saved+256)==356u,"save after pre-N8 load writes 288");
  }
  /* Partial append: layout 284 carries tone + rx_lost only. */
  {uint8_t part[PAYLOAD_BYTES];memcpy(part,n8,sizeof part);wr(part+256,284u);memset(part+284,0,PAYLOAD_BYTES-284);
@@ -83,7 +83,7 @@ int main(void){
  beacon_set(3,1,0);
  CHECK(persist_load(),"v13 load: %s",persist_last_error());
  CHECK(beacon_is(0,0,0)&&!strcmp(persist_stored_schema(),"13"),"v13 beacon defaults");
- CHECK(get32(saved+256)==340u,"v13 upgraded layout");
+ CHECK(get32(saved+256)==356u,"v13 upgraded layout");
 
  /* Out-of-domain stored beacon values are refused. */
  struct{unsigned off;uint32_t v;}bad[]={{276,6},{276,0xffffffffu},{280,2},{284,2},{284,0x100u}};
@@ -97,7 +97,7 @@ int main(void){
   memset(flash,255,sizeof flash);put_record(0,14,tag,7,pre,1024,true);reboot();
   CHECK(!persist_load()&&!strcmp(persist_last_error(),"invalid_settings"),"nonzero reserved");}
  /* Newer layout 324 refused. */
- {uint8_t pre[PAYLOAD_BYTES];memcpy(pre,n8,sizeof pre);wr(pre+256,344u);
+ {uint8_t pre[PAYLOAD_BYTES];memcpy(pre,n8,sizeof pre);wr(pre+256,360u);
   memset(flash,255,sizeof flash);put_record(0,14,tag,7,pre,1024,true);reboot();
   CHECK(!persist_load()&&!strcmp(persist_last_error(),"newer_settings"),"newer layout 344: %s",persist_last_error());}
 

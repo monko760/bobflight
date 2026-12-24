@@ -186,6 +186,32 @@ bool config_crsf_telemetry(void);
 bool config_crsf_telemetry_set(unsigned v);
 void config_crsf_telemetry_defaults(void);
 
+/* N12 PID extras (schema 14, append-only; LAYOUT_BYTES 340 -> 356).
+ * Defaults reproduce the pre-N12 PID output bit for bit.
+ *   pid_roll_f, pid_pitch_f, pid_yaw_f  0.0..0.02  default 0.0  float; setpoint feedforward gain
+ *   tpa_rate                            0..75     default 0    integer; % P/D attenuation at full throttle (0 = off)
+ *   tpa_breakpoint                      20..95    default 65   integer; % throttle where TPA starts
+ *   iterm_relax                         0|1       default 0    roll/pitch I-term relax on fast setpoint moves
+ *   iterm_relax_cutoff_hz               5..50     default 15   integer; setpoint low-pass for the relax detector
+ * Outside any defaults pid|rates|filters group. */
+#define CONFIG_PID_EXTRAS_COUNT 7u
+bool config_is_pid_extras_key(const char *key);
+/** True for the float keys pid_*_f (the other four are whole numbers / 0|1). */
+bool config_pid_extras_key_is_float(const char *key);
+/** True for iterm_relax (exactly 0 or 1). */
+bool config_pid_extras_key_is_bool(const char *key);
+const char *config_pid_extras_key_name(unsigned index);
+bool config_pid_extras_get(const char *key, float *out);
+bool config_pid_extras_default(const char *key, float *out);
+bool config_pid_extras_value_valid(const char *key, float value);
+bool config_pid_extras_set(const char *key, float value);
+void config_pid_extras_defaults(void);
+float config_pid_feedforward(unsigned axis);
+unsigned config_tpa_rate(void);
+unsigned config_tpa_breakpoint(void);
+bool config_iterm_relax(void);
+unsigned config_iterm_relax_cutoff_hz(void);
+
 #ifdef __cplusplus
 }
 #endif

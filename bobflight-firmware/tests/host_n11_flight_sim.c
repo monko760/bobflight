@@ -146,6 +146,7 @@ static void boot(control_mode_t mode)
     for (unsigned i = 0; i < 4; i++) board.motors[i] = (board_motor_ch_t){HAL_PIN_PACK(1, i), 3, i + 1};
     config_init();
     config_level_defaults(); /* no angle/horizon settings leak between scenarios */
+    config_pid_extras_defaults(); /* N12: no PID extras leak between scenarios or runs */
     config_failsafe_defaults();
     mode_range_init();
     rx_init();
@@ -186,7 +187,7 @@ typedef struct {
     char metrics[400];
     bool pass;
 } result_t;
-static result_t results[8];
+static result_t results[9];
 static int nresults;
 
 static void record(const char *name, bool pass, const char *fmt, ...)
@@ -304,6 +305,39 @@ static void sc_acro(void)
     if (g_fail != before) results[nresults - 1].pass = false;
 }
 
+/* Pitch: same step / limit / return check on the pitch stick (rc_cmd[1]).
+ * Pitch Euler sign follows the plant sensor frame, so magnitudes are compared. */
+static void angle_case_pitch(float limit, float max_rate, float *plateau, float *overshoot, float *peak_rate, float *ret, float *cross_roll)
+{
+    boot(CONTROL_MODE_ANGLE);
+    CHECK(config_level_set("angle_limit_deg", limit));
+    CHECK(config_level_set("angle_max_rate_dps", max_rate));
+    takeoff_hover();
+    run_s(1.5f);
+    rc_cmd[1] = 1.0f;
+    float pk = 0.f, pr = 0.f, cr = 0.f;
+    for (int i = 0; i < (int)(2.0f * 4000); i++) {
+        sim_tick();
+        float e[3], g[3];
+        sim_plant_euler_deg(&plant, e);
+        sim_plant_gyro_dps(&plant, g);
+        if (fabsf(e[1]) > pk) pk = fabsf(e[1]);
+        if (fabsf(g[1]) > pr) pr = fabsf(g[1]);
+        if (fabsf(e[0]) > cr) cr = fabsf(e[0]);
+    }
+    float e[3];
+    sim_plant_euler_deg(&plant, e);
+    *plateau = fabsf(e[1]);
+    *overshoot = pk - limit;
+    *peak_rate = pr;
+    *cross_roll = cr;
+    rc_cmd[1] = 0.f;
+    run_s(2.0f);
+    sim_plant_euler_deg(&plant, e);
+    *ret = e[1];
+    CHECK(arming_state() == ARM_ARMED);
+}
+
 static void angle_case(float limit, float max_rate, float *plateau, float *overshoot, float *peak_rate, float *ret)
 {
     boot(CONTROL_MODE_ANGLE);
@@ -346,10 +380,24 @@ static void sc_angle(void)
     CHECK(o2 < 4.f);
     CHECK(r2 < 120.f * 1.15f);
     CHECK(fabsf(b2) < 2.f);
+    /* N12 CI hardening (QA N11 follow-up): pitch step / limit coverage. */
+    float q1, v1, s1, c1, x1, q2, v2, s2, c2, x2;
+    angle_case_pitch(25.f, 200.f, &q1, &v1, &s1, &c1, &x1);
+    angle_case_pitch(45.f, 120.f, &q2, &v2, &s2, &c2, &x2);
+    CHECK(fabsf(q1 - 25.f) < 2.5f);
+    CHECK(v1 < 3.f);
+    CHECK(s1 < 200.f * 1.15f);
+    CHECK(fabsf(c1) < 2.f);
+    CHECK(x1 < 2.f);
+    CHECK(fabsf(q2 - 45.f) < 4.f);
+    CHECK(v2 < 4.f);
+    CHECK(s2 < 120.f * 1.15f);
+    CHECK(fabsf(c2) < 2.f);
+    CHECK(x2 < 2.f);
     disarm_end();
     record("angle_step_and_limit", g_fail == before,
-           "limit25: plateau %.2f deg, overshoot %.2f, peak rate %.1f dps, return %.2f | limit45/max120: plateau %.2f, overshoot %.2f, peak rate %.1f, return %.2f",
-           p1, o1, r1, b1, p2, o2, r2, b2);
+           "limit25: plateau %.2f deg, overshoot %.2f, peak rate %.1f dps, return %.2f | limit45/max120: plateau %.2f, overshoot %.2f, peak rate %.1f, return %.2f | pitch limit25: plateau %.2f, overshoot %.2f, peak rate %.1f, return %.2f, cross roll %.2f | pitch limit45/max120: plateau %.2f, overshoot %.2f, peak rate %.1f, return %.2f, cross roll %.2f",
+           p1, o1, r1, b1, p2, o2, r2, b2, q1, v1, s1, c1, x1, q2, v2, s2, c2, x2);
 }
 
 static void sc_horizon(void)
@@ -388,8 +436,47 @@ static void sc_horizon(void)
     CHECK(rot > 180.f);
     CHECK(tilt_end < 5.f);
     disarm_end();
-    record("horizon_transition", g_fail == before, "20%% stick max roll %.2f deg (limit 25), full stick roll rotation %.0f deg, re-level to <5 deg in %.3f s, final tilt %.2f deg",
-           small_max, rot, relvl, tilt_end);
+    /* N12 CI hardening (QA N11 follow-up): pitch self-level and pitch flip coverage. */
+    boot(CONTROL_MODE_HORIZON);
+    takeoff_hover();
+    run_s(1.5f);
+    rc_cmd[1] = 0.20f;
+    float p_small_max = 0.f;
+    for (int i = 0; i < (int)(1.5f * 4000); i++) {
+        sim_tick();
+        float e[3];
+        sim_plant_euler_deg(&plant, e);
+        if (fabsf(e[1]) > p_small_max) p_small_max = fabsf(e[1]);
+    }
+    rc_cmd[1] = 0.f;
+    run_s(1.5f);
+    rc_cmd[1] = 1.0f;
+    float p_rot = 0.f;
+    for (int i = 0; i < (int)(1.2f * 4000); i++) {
+        sim_tick();
+        float g[3];
+        sim_plant_gyro_dps(&plant, g);
+        p_rot += g[1] * SIM_PLANT_DT;
+    }
+    rc_cmd[1] = 0.f;
+    float p_relvl = -1.f;
+    for (int i = 0; i < (int)(2.5f * 4000); i++) {
+        sim_tick();
+        float e[3];
+        sim_plant_euler_deg(&plant, e);
+        /* Level = roll and pitch near 0 (tilt_deg also counts yaw heading, which a flip may change). */
+        if (p_relvl < 0.f && fabsf(e[0]) < 5.f && fabsf(e[1]) < 5.f && i > 400) p_relvl = (float)i / 4000.f;
+    }
+    float pe[3];
+    sim_plant_euler_deg(&plant, pe);
+    const float p_tilt_end = fmaxf(fabsf(pe[0]), fabsf(pe[1]));
+    CHECK(p_small_max < 15.f && p_small_max > 1.f);
+    CHECK(fabsf(p_rot) > 180.f);
+    CHECK(p_tilt_end < 5.f);
+    CHECK(arming_state() == ARM_ARMED);
+    disarm_end();
+    record("horizon_transition", g_fail == before, "20%% stick max roll %.2f deg (limit 25), full stick roll rotation %.0f deg, re-level to <5 deg in %.3f s, final tilt %.2f deg | pitch 20%% stick max %.2f deg, full stick pitch rotation %.0f deg, re-level in %.3f s, final tilt %.2f deg",
+           small_max, rot, relvl, tilt_end, p_small_max, p_rot, p_relvl, p_tilt_end);
 }
 
 static void idle_disturb(bool airmode, float *peak_angle, float *end_angle, float *diff, float *iterm_peak)
@@ -592,8 +679,91 @@ static void sc_disturb(void)
            pk, settle, rec, st, saw_fallback ? "yes" : "no", max_motor, max_rate, max_tilt);
 }
 
+
+/* N12 PID extras: (a) defaults fly exactly like the pre-N12 PID (bit-identical
+ * outputs are proven against the pre-N12 reference in n12_pid_extras_runtime;
+ * here the closed loop must stay at the pre-N12 hover numbers), and (b) with
+ * non-default feedforward + TPA + I-term relax the closed loop stays stable and
+ * bounded through hover, roll/pitch/yaw steps and a disturbance. */
+static void extras_flight(bool on, float *max_ang, float *end_ang, float *max_rate, float *mmax, uint32_t *hash)
+{
+    boot(CONTROL_MODE_ACRO);
+    if (on) {
+        CHECK(config_pid_extras_set("pid_roll_f", 0.005f));
+        CHECK(config_pid_extras_set("pid_pitch_f", 0.005f));
+        CHECK(config_pid_extras_set("pid_yaw_f", 0.005f));
+        CHECK(config_pid_extras_set("tpa_rate", 30.f));
+        CHECK(config_pid_extras_set("tpa_breakpoint", 50.f));
+        CHECK(config_pid_extras_set("iterm_relax", 1.f));
+        CHECK(config_pid_extras_set("iterm_relax_cutoff_hz", 15.f));
+    }
+    takeoff_hover();
+    run_s(1.5f);
+    float ma = 0.f, mr = 0.f, mm = 0.f;
+    uint32_t h = 2166136261u;
+    const float steps[6][4] = {
+        {0.5f, 0.f, 0.f, -1.f}, {-0.5f, 0.f, 0.f, -1.f},
+        {0.f, 0.5f, 0.f, -1.f}, {0.f, -0.5f, 0.f, -1.f},
+        {0.f, 0.f, 0.5f, -1.f}, {0.f, 0.f, 0.f, -1.f}};
+    for (int k = 0; k < 6; k++) {
+        rc_cmd[0] = steps[k][0]; rc_cmd[1] = steps[k][1]; rc_cmd[2] = steps[k][2];
+        if (k == 5) rc_cmd[3] = 0.9f; /* high throttle: TPA active */
+        for (int i = 0; i < (int)(0.5f * 4000); i++) {
+            sim_tick();
+            float g[3];
+            sim_plant_gyro_dps(&plant, g);
+            for (int a = 0; a < 3; a++) if (fabsf(g[a]) > mr) mr = fabsf(g[a]);
+            for (int m = 0; m < 4; m++) { if (motors_cmd[m] > mm) mm = motors_cmd[m]; if (motors_cmd[m] < 0.f) mm = 2.f; }
+            if (k == 5 && i > (int)(0.25f * 4000)) {
+                const unsigned char *b = (const unsigned char *)motors_cmd;
+                for (size_t j = 0; j < sizeof(motors_cmd); j++) { h ^= b[j]; h *= 16777619u; }
+            }
+        }
+    }
+    rc_cmd[3] = hover_throttle();
+    plant.ext_torque_nm[0] = 0.30f;
+    plant.ext_torque_nm[1] = -0.30f;
+    run_s(0.02f);
+    plant.ext_torque_nm[0] = 0.f;
+    plant.ext_torque_nm[1] = 0.f;
+    run_s(2.0f);
+    float e[3], g[3];
+    sim_plant_euler_deg(&plant, e);
+    sim_plant_gyro_dps(&plant, g);
+    for (int i = 0; i < 3 * 4000; i++) {
+        sim_tick();
+        sim_plant_euler_deg(&plant, e);
+        if (fabsf(e[0]) > ma) ma = fabsf(e[0]);
+        if (fabsf(e[1]) > ma) ma = fabsf(e[1]);
+    }
+    sim_plant_euler_deg(&plant, e);
+    sim_plant_gyro_dps(&plant, g);
+    CHECK(arming_state() == ARM_ARMED);
+    CHECK(isfinite(mr) && mr < 1500.f);
+    CHECK(mm <= 1.f);
+    for (int a = 0; a < 3; a++) CHECK(fabsf(g[a]) < 10.f);
+    *max_ang = ma;
+    *end_ang = sim_plant_tilt_deg(&plant);
+    *max_rate = mr;
+    *mmax = mm;
+    *hash = h;
+    disarm_end();
+}
+
+static void sc_pid_extras(void)
+{
+    int before = g_fail;
+    float a0, e0, r0, m0, a1, e1, r1, m1;
+    uint32_t h0, h1;
+    extras_flight(false, &a0, &e0, &r0, &m0, &h0);
+    extras_flight(true, &a1, &e1, &r1, &m1, &h1);
+    record("n12_pid_extras", g_fail == before,
+           "defaults: max|rate| %.1f dps, max motor %.3f, final tilt %.2f deg, steady hash %08x | FF 0.005 + TPA 30@50 + relax: max|rate| %.1f dps, max motor %.3f, final tilt %.2f deg",
+           r0, m0, e0, h0, r1, m1, e1);
+}
+
 typedef void (*scenario_fn)(void);
-static const scenario_fn fns[8] = {sc_hover, sc_acro, sc_angle, sc_horizon, sc_airmode, sc_drop, sc_land, sc_disturb};
+static const scenario_fn fns[9] = {sc_hover, sc_acro, sc_angle, sc_horizon, sc_airmode, sc_drop, sc_land, sc_disturb, sc_pid_extras};
 
 static uint32_t snapshot_hash(void)
 {
@@ -608,7 +778,7 @@ static uint32_t snapshot_hash(void)
 static uint32_t run_all(void)
 {
     nresults = 0;
-    for (int i = 0; i < 8; i++) fns[i]();
+    for (int i = 0; i < 9; i++) fns[i]();
     return snapshot_hash();
 }
 
@@ -616,7 +786,7 @@ int main(int argc, char **argv)
 {
     for (int i = 1; i < argc; i++) if (!strcmp(argv[i], "--verbose")) g_verbose = true;
     const uint32_t h1 = run_all();
-    result_t first[8];
+    result_t first[9];
     int first_fail = g_fail;
     memcpy(first, results, sizeof(first));
     const int n1 = nresults;

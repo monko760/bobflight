@@ -230,6 +230,7 @@ export type {BeaconSettingKey} from "./storage";
 export {MockBeaconSettings} from "./beacon-mock";
 export {MockLevelTuning,formatFw9g} from "./level-tuning-mock";
 export {MockCrsfTelemetry} from "./crsf-telemetry-mock";
+export {MockPidExtras} from "./pid-extras-mock";
 
 export { BOARD_ID_KEYS, BOARD_ID_TOKEN, BOARD_ID_MOCK_SCENARIOS, parseBoardIdentity, boardIdentityComplete, BOARD_ID_MAX, boardIdFieldText, boardIdMockVersion } from "./board-id";
 export type { BoardIdKey, BoardIdField, BoardIdentity, BoardIdMockScenario } from "./board-id";

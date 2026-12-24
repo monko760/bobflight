@@ -33,6 +33,8 @@ import { MockFailsafeSettings } from "./failsafe-mock";
 import { MockBeaconSettings } from "./beacon-mock";
 import { MockLevelTuning } from "./level-tuning-mock";
 import { MockCrsfTelemetry } from "./crsf-telemetry-mock";
+import { MockPidExtras } from "./pid-extras-mock";
+import { PID_EXTRAS_KEYS } from "./storage";
 import { LEVEL_TUNING_KEYS } from "./storage";
 import { DEFAULT_SETTING_VALUES } from "./settings";
 import { restoreReplyFailed } from "./backup-restore";
@@ -143,6 +145,8 @@ export class MockSerial extends EventEmitter {
   private readonly levelTuning = new MockLevelTuning();
   /** N9 CRSF telemetry (schema 14, scope ...,level_tuning,crsf_telemetry). */
   private readonly crsfTelemetry = new MockCrsfTelemetry();
+  /** N12 PID extras (schema 14, scope ...,crsf_telemetry,pid_extras). */
+  private readonly pidExtras = new MockPidExtras();
   /** dshot_bidir after power-up (RAM-only): the RPM scenario's when one is given, else the loop-rate scenario's. */
   private bootBidir(): boolean {
     return this.rpmFilterScenario !== undefined ? MockRpmFilter.scenarioBidir(this.rpmFilterScenario) : mockLoopRateBidir(this.loopRateScenario);
@@ -286,6 +290,10 @@ export class MockSerial extends EventEmitter {
     }
     /* N9 CRSF telemetry: dump lists it; diff only when disabled (default 1). */
     if (full || !this.crsfTelemetry.isDefault()) lines.push(`set crsf_telemetry ${this.crsfTelemetry.value()}`);
+    /* N12 PID extras: dump lists all seven; diff only non-default ones. */
+    for (const k of PID_EXTRAS_KEYS) {
+      if (full || !this.pidExtras.isDefault(k)) lines.push(`set ${k} ${this.pidExtras.exportValue(k)}`);
+    }
     if (this.motorDirection.supported) {
       const dir = this.motorDirection.value() ?? "props-out";
       if (full || dir !== "props-out") lines.push(`set motor_direction ${dir}`);
@@ -492,6 +500,7 @@ export class MockSerial extends EventEmitter {
     {const bc=this.beaconSettings.handle(line,this.armed,this.bench.active);if(bc!==null){if(line.startsWith("set ")&&!restoreReplyFailed(bc))this.markDirty();this.emitData(bc);return;}}
     {const lt=this.levelTuning.handle(line,this.armed,this.bench.active);if(lt!==null){if(line.startsWith("set ")&&!restoreReplyFailed(lt))this.markDirty();this.emitData(lt);return;}}
     {const ct=this.crsfTelemetry.handle(line,this.armed,this.bench.active);if(ct!==null){if(line.startsWith("set ")&&!restoreReplyFailed(ct))this.markDirty();this.emitData(ct);return;}}
+    {const pe=this.pidExtras.handle(line,this.armed,this.bench.active);if(pe!==null){if(line.startsWith("set ")&&!restoreReplyFailed(pe))this.markDirty();this.emitData(pe);return;}}
     {const md=this.motorDirection.handle(line,this.armed,this.bench.active);if(md!==null){if(line.startsWith("set ")&&!restoreReplyFailed(md))this.markDirty();this.emitData(md);return;}}
     const pm = this.modesPorts.handle(line,this.armed,this.bench.active);
     if(pm!==null){if(/^(mode_range |control_)/.test(line)&&!restoreReplyFailed(pm))this.markDirty();this.emitData(pm);return;}

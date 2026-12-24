@@ -4,8 +4,8 @@ import {snapshot,bit,uint,isModeRangeCommand} from './parse-modes';
 export const STORAGE_SCOPE='pid_rates,receiver_uart,receiver_map,mode_ranges,control_selection,accel_calibration,power,dshot,min_throttle,airmode,gyro_lpf_hz,dterm_lpf_hz,pid_yaw_d,loop_rate_hz,gyro_notch1_hz,gyro_notch1_cutoff_hz,gyro_notch2_hz,gyro_notch2_cutoff_hz,rpm_filter_harmonics,rpm_filter_min_hz,rpm_filter_q_x100,motor_poles,motor_direction,align_board_roll,align_board_pitch,align_board_yaw,actual_rates';
 export const STORAGE_SCOPE_V13=STORAGE_SCOPE;
 /** Schema 14 (N3) reports the same scope as schema 13: no new saved settings yet. */
-/** Current schema 14 firmware (N9) reports the scope with `,failsafe,beacon,modes_aux,level_tuning,crsf_telemetry`. */
-export const STORAGE_SCOPE_V14=`${STORAGE_SCOPE},failsafe,beacon,modes_aux,level_tuning,crsf_telemetry`;
+/** Current schema 14 firmware (N12) reports the scope with `,failsafe,beacon,modes_aux,level_tuning,crsf_telemetry,pid_extras`. */
+export const STORAGE_SCOPE_V14=`${STORAGE_SCOPE},failsafe,beacon,modes_aux,level_tuning,crsf_telemetry,pid_extras`;
 /** N4 failsafe settings (schema 14, append-only): N4 firmware appends `,failsafe` to the schema 14 scope. */
 export const STORAGE_SCOPE_V14_PRE_N4=STORAGE_SCOPE;
 export const STORAGE_SCOPE_V14_N4=`${STORAGE_SCOPE},failsafe`;
@@ -20,6 +20,36 @@ export function scopeHasLevelTuning(scope:string|undefined):boolean{return (scop
 /** N9 CRSF telemetry (schema 14, append-only): N9 firmware appends `,crsf_telemetry` after `,level_tuning`. */
 export const STORAGE_SCOPE_V14_N9=`${STORAGE_SCOPE},failsafe,beacon,modes_aux,level_tuning,crsf_telemetry`;
 export function scopeHasCrsfTelemetry(scope:string|undefined):boolean{return (scope??'').split(',').includes('crsf_telemetry');}
+/** N12 PID extras (schema 14, append-only, layout 340 -> 356): N12 firmware appends `,pid_extras` after `,crsf_telemetry`. */
+export const STORAGE_SCOPE_V14_N12=`${STORAGE_SCOPE},failsafe,beacon,modes_aux,level_tuning,crsf_telemetry,pid_extras`;
+export function scopeHasPidExtras(scope:string|undefined):boolean{return (scope??'').split(',').includes('pid_extras');}
+export const PID_EXTRAS_KEYS=['pid_roll_f','pid_pitch_f','pid_yaw_f','tpa_rate','tpa_breakpoint','iterm_relax','iterm_relax_cutoff_hz'] as const;
+export type PidExtrasKey=typeof PID_EXTRAS_KEYS[number];
+export const PID_EXTRAS_DEFAULTS={pid_roll_f:0,pid_pitch_f:0,pid_yaw_f:0,tpa_rate:0,tpa_breakpoint:65,iterm_relax:0,iterm_relax_cutoff_hz:15} as const;
+export const PID_EXTRAS_BOUNDS={pid_roll_f:{min:0,max:0.02},pid_pitch_f:{min:0,max:0.02},pid_yaw_f:{min:0,max:0.02},tpa_rate:{min:0,max:75},tpa_breakpoint:{min:20,max:95},iterm_relax:{min:0,max:1},iterm_relax_cutoff_hz:{min:5,max:50}} as const;
+export function isPidExtrasKey(key:string):key is PidExtrasKey{return (PID_EXTRAS_KEYS as readonly string[]).includes(key);}
+export function pidExtrasKeyIsFloat(key:string):boolean{return key==='pid_roll_f'||key==='pid_pitch_f'||key==='pid_yaw_f';}
+/** Domain check for one N12 value: finite; pid_*_f within [0, 0.02] at binary32 precision; the others whole numbers in range. */
+export function validatePidExtrasValue(key:string,value:number):boolean{
+ if(!isPidExtrasKey(key)||!Number.isFinite(value))return false;
+ const b=PID_EXTRAS_BOUNDS[key];
+ if(pidExtrasKeyIsFloat(key))return Math.fround(value)>=Math.fround(b.min)&&Math.fround(value)<=Math.fround(b.max);
+ return Number.isInteger(value)&&value>=b.min&&value<=b.max;
+}
+/** Fail-closed check for one exported `set <n12 key> <token>` value token (exact FW spelling:
+ * plain decimal without sign/exponent/leading zeros; whole-number keys have no fraction; iterm_relax exactly 0 or 1). */
+export function pidExtrasExportValueValid(key:string,value:string):boolean{
+ if(!isPidExtrasKey(key))return false;
+ if(key==='iterm_relax')return value==='0'||value==='1';
+ if(pidExtrasKeyIsFloat(key)){if(!/^(?:(?:0|[1-9]\d*)(?:\.\d+)?|\.\d+)(?:[eE][+-]?\d+)?$/.test(value))return false;}
+ else if(!/^(?:0|[1-9]\d*)$/.test(value))return false;
+ return validatePidExtrasValue(key,Number(value));
+}
+/** N12 CLI lines the Configurator may send: `get <n12 key>` and `set <n12 key> <valid>`. */
+export function isPidExtrasCliCommand(cmd:string):boolean{
+ const g=/^get ([a-z_]+)$/.exec(cmd);if(g)return isPidExtrasKey(g[1]);
+ const s=/^set ([a-z_]+) (\S+)$/.exec(cmd);return !!s&&pidExtrasExportValueValid(s[1],s[2]);
+}
 /** Fail-closed check for one exported `set crsf_telemetry <token>` value: exactly 0 or 1. */
 export function crsfTelemetryExportValueValid(value:string):boolean{return value==='0'||value==='1';}
 /** N9 CLI lines the Configurator may send: `get crsf_telemetry` and `set crsf_telemetry 0|1` (strict). */
@@ -64,8 +94,8 @@ export function beaconExportValueValid(key:string,value:string):boolean{
  const n=Number(value);
  return key==='dshot_beacon_tone'?n<=5:n<=1;
 }
-/** Schema 14 scopes accepted from firmware: pre-N4 (no ,failsafe), N4 (,failsafe), N8 (,failsafe,beacon), N6 (,failsafe,beacon,modes_aux), N7 (...,modes_aux,level_tuning), N9 (...,level_tuning,crsf_telemetry). */
-export const STORAGE_SCOPE_V14_ACCEPTED=[STORAGE_SCOPE_V14_PRE_N4,STORAGE_SCOPE_V14_N4,STORAGE_SCOPE_V14_N8,STORAGE_SCOPE_V14_N6,STORAGE_SCOPE_V14_N7,STORAGE_SCOPE_V14_N9] as const;
+/** Schema 14 scopes accepted from firmware: pre-N4 (no ,failsafe), N4 (,failsafe), N8 (,failsafe,beacon), N6 (,failsafe,beacon,modes_aux), N7 (...,modes_aux,level_tuning), N9 (...,level_tuning,crsf_telemetry), N12 (...,crsf_telemetry,pid_extras). */
+export const STORAGE_SCOPE_V14_ACCEPTED=[STORAGE_SCOPE_V14_PRE_N4,STORAGE_SCOPE_V14_N4,STORAGE_SCOPE_V14_N8,STORAGE_SCOPE_V14_N6,STORAGE_SCOPE_V14_N7,STORAGE_SCOPE_V14_N9,STORAGE_SCOPE_V14_N12] as const;
 export function isAcceptedV14Scope(scope:string|undefined):boolean{return (STORAGE_SCOPE_V14_ACCEPTED as readonly string[]).includes(scope??'');}
 export const FAILSAFE_SETTING_KEYS=['failsafe_procedure','failsafe_delay_ms','failsafe_off_delay_ms','failsafe_throttle'] as const;
 export type FailsafeSettingKey=typeof FAILSAFE_SETTING_KEYS[number];
@@ -172,7 +202,7 @@ export function parseConfigurationExport(raw:string,kind:'diff'|'dump'):Configur
   else {commands=true;if(line.startsWith('power_config ')||line.startsWith('dshot ')){
     if(!importable(headers.get('schema')))throw Error('Unexpected power/motor setting');
     if(line.startsWith('dshot ')){if(!/^dshot (300|600)$/.test(line))throw Error('Invalid DShot rate');}
-    else {const v=line.split(' ').slice(1).map(Number);if(v.length!==7||line.split(' ').slice(1).some(x=>!/^\d+(?:\.\d+)?(?:e[+-]?\d+)?$/.test(x))||v.some(x=>!Number.isFinite(x))||v[0]<1||v[0]>30||v[1]<0||v[1]>1000||(v[1]>0&&v[1]<1)||v[2]<0||v[2]>3300||!Number.isInteger(v[3])||v[3]<0||v[3]>6||v[5]<2.5||v[4]>4.3||v[5]>=v[4]||!Number.isInteger(v[6])||v[6]<0||v[6]>50000)throw Error('Invalid power setting');}
+    else {const v=line.split(' ').slice(1).map(Number);if(v.length!==7||line.split(' ').slice(1).some(x=>!/^\d+(?:\.\d+)?(?:[eE][+-]?\d+)?$/.test(x))||v.some(x=>!Number.isFinite(x))||v[0]<1||v[0]>30||v[1]<0||v[1]>1000||(v[1]>0&&v[1]<1)||v[2]<0||v[2]>3300||!Number.isInteger(v[3])||v[3]<0||v[3]>6||v[5]<2.5||v[4]>4.3||v[5]>=v[4]||!Number.isInteger(v[6])||v[6]<0||v[6]>50000)throw Error('Invalid power setting');}
     continue;
 }
    if(line.startsWith('set failsafe_')){const parts=line.split(' ');
@@ -190,9 +220,13 @@ export function parseConfigurationExport(raw:string,kind:'diff'|'dump'):Configur
     /* N9: crsf_telemetry only from N9 schema 14 firmware (scope ...,level_tuning,crsf_telemetry), strict 0|1. */
     if(headers.get('schema')!=='14'||!scopeHasCrsfTelemetry(headers.get('scope'))||!isAcceptedV14Scope(headers.get('scope'))||parts.length!==3||parts[1]!=='crsf_telemetry'||!crsfTelemetryExportValueValid(parts[2]))throw Error('Invalid or unsupported exported CRSF telemetry setting');
     continue;}
+   if(/^set (?:pid_(?:roll|pitch|yaw)_f|tpa_(?:rate|breakpoint)|iterm_relax(?:_cutoff_hz)?)(?:\s|$)/.test(line)){const parts=line.split(' ');
+    /* N12: PID extras lines only from N12 schema 14 firmware (scope ...,crsf_telemetry,pid_extras). */
+    if(headers.get('schema')!=='14'||!scopeHasPidExtras(headers.get('scope'))||!isAcceptedV14Scope(headers.get('scope'))||parts.length!==3||!pidExtrasExportValueValid(parts[1],parts[2]))throw Error('Invalid or unsupported exported PID extras setting');
+    continue;}
    if(/^beacon(\s|$)/.test(line))throw Error('Unsupported export command');
    if(line.startsWith('set motor_direction ')){if(!importable(headers.get('schema'))||!/^set motor_direction (props-out|props-in)$/.test(line))throw Error('Invalid exported motor direction');continue;}
-   if(!/^(set [a-z][a-z0-9_]* -?\d+(?:\.\d+)?(?:e[+-]?\d+)?|receiver_uart [123467]|receiver_map (AETR|TAER)|mode_range (ARM|ANGLE|ACRO|HORIZON|BEEPER|PREARM|AIRMODE|FAILSAFE) [01] (?:[1-9]|1[0-2]) \d+ \d+|control_mode (angle|acro|horizon)|control_source (manual|aux))$/.test(line))throw Error('Unsupported export command');
+   if(!/^(set [a-z][a-z0-9_]* -?\d+(?:\.\d+)?(?:[eE][+-]?\d+)?|receiver_uart [123467]|receiver_map (AETR|TAER)|mode_range (ARM|ANGLE|ACRO|HORIZON|BEEPER|PREARM|AIRMODE|FAILSAFE) [01] (?:[1-9]|1[0-2]) \d+ \d+|control_mode (angle|acro|horizon)|control_source (manual|aux))$/.test(line))throw Error('Unsupported export command');
     if(line.startsWith('mode_range ')&&!isModeRangeCommand(line))throw Error('Invalid export range');
     /* N6: BEEPER/PREARM/AIRMODE/FAILSAFE rows only from firmware whose scope has modes_aux. */
     if(/^mode_range (BEEPER|PREARM|AIRMODE|FAILSAFE) /.test(line)&&!scopeHasModesAux(headers.get('scope')))throw Error('Unsupported export mode range without modes_aux');

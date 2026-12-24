@@ -48,7 +48,8 @@
     "test:f4-min-throttle": "tsc && node tests/f4-min-throttle.cjs",
     "test:n7-level-tuning": "tsc && node tests/n7-level-tuning.cjs",
     "test:n9-crsf-telemetry": "tsc && node tests/n9-crsf-telemetry.cjs",
-    "test:n10-presets": "tsc && node tests/n10-presets.cjs"
+    "test:n10-presets": "tsc && node tests/n10-presets.cjs",
+    "test:n12-pid-extras": "tsc && node tests/n12-pid-extras.cjs"
   },
   "engines": {
     "node": ">=18"

@@ -52,6 +52,7 @@ static unsigned updates,sets,resets,floors;static float measured_dt,d_dt_floor;
 void pid_init(void){resets++;}
 static unsigned i_resets;static bool i_hold;
 void pid_reset_i(void){i_resets++;}
+void pid_set_throttle(float throttle_01){(void)throttle_01;}
 void pid_set_i_hold(bool hold){i_hold=hold;if(hold)i_resets++;}
 void pid_set_dt(float dt){sets++;measured_dt=dt;}
 void pid_set_d_dt_floor(float dt){floors++;d_dt_floor=dt;}

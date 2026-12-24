@@ -60,6 +60,7 @@ static void cli_write_str(const char *s)
 #include "drivers/beacon_cli.h"
 #include "drivers/level_cli.h"
 #include "drivers/telemetry_cli.h"
+#include "drivers/pid_extras_cli.h"
 #include "drivers/crsf_telemetry.h"
 #include "drivers/defaults_cli.h"
 
@@ -340,6 +341,10 @@ static void cmd_get(const char *key)
     if (cmd_get_crsf_telemetry(key)) {
         return;
     }
+    /* N12 PID extras keys. */
+    if (cmd_get_pid_extras(key)) {
+        return;
+    }
     if (strcmp(key, "loop_rate_hz") == 0) {
         snprintf(buf, sizeof(buf), "loop_rate_hz=%lu\r\n", (unsigned long)loop_rate_setting_get());
         cli_write_str(buf);
@@ -387,6 +392,10 @@ static void cmd_set(const char *key, const char *valstr)
     }
     /* N9 CRSF telemetry: strict 0|1, disarmed, no bench test, no gyro calibration. */
     if (cmd_set_crsf_telemetry(key, valstr)) {
+        return;
+    }
+    /* N12 PID extras: strict float/integer/0|1 checks, disarmed, no bench test, no gyro calibration. */
+    if (cmd_set_pid_extras(key, valstr)) {
         return;
     }
     /* motor_direction (schema 10): motor-test refusal and token check. */

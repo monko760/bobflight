@@ -96,8 +96,8 @@ assert d == ['set angle_strength 1.23456788', 'set horizon_transition_pct 0',
              'set angle_limit_deg 25', 'set angle_strength 1.23456788', 'set angle_max_rate_dps 200', 'set horizon_transition_pct 0'], d
 lines, raw = run(['storage', 'diff all', 'dump all'])
 scopes = values(lines, 'scope') + values(lines, '# scope')
-assert len(scopes) == 3 and all(s.endswith(',actual_rates,failsafe,beacon,modes_aux,level_tuning,crsf_telemetry') for s in scopes), scopes
-assert all(len(s.split(",")) == 32 for s in scopes), scopes
+assert len(scopes) == 3 and all(s.endswith(',actual_rates,failsafe,beacon,modes_aux,level_tuning,crsf_telemetry,pid_extras') for s in scopes), scopes
+assert all(len(s.split(",")) == 33 for s in scopes), scopes
 
 # Worst-case export size: every exported value non-default and long.
 worst = ['set rate_max_roll 1234.567', 'set rate_max_pitch 1234.567', 'set rate_max_yaw 1234.567',

@@ -52,6 +52,9 @@ void pid_reset_i(void);
 /* N5: while held, pid_update keeps every I accumulator and I contribution at 0.
  * Cleared by pid_init(). */
 void pid_set_i_hold(bool hold);
+/* N12 TPA: normalized active throttle [0, 1] (clamped; non-finite -> 0), used by
+ * pid_update to attenuate P and D above tpa_breakpoint. Cleared to 0 by pid_init(). */
+void pid_set_throttle(float throttle_01);
 void pid_update(const float gyro_dps[3], const float setpoint_dps[3],
                 pid_axis_out_t *out);
 
