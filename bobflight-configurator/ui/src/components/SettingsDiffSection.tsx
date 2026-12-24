@@ -32,8 +32,30 @@ export function SettingsDiffSection({
   const abort = useRef<AbortController | null>(null);
   const mounted = useRef(true);
   const epoch = useRef(0);
+  const runningRef = useRef(false);
   const onRunningChangeRef = useRef(onRunningChange);
   onRunningChangeRef.current = onRunningChange;
+
+  function stale(id: number): boolean {
+    return !mounted.current || id !== epoch.current;
+  }
+
+  function beginRequest(): number {
+    const id = ++epoch.current;
+    abort.current?.abort();
+    abort.current = new AbortController();
+    runningRef.current = true;
+    setRunning(true);
+    onRunningChangeRef.current?.(true);
+    return id;
+  }
+
+  function endRequest(id: number) {
+    if (!mounted.current || id !== epoch.current) return;
+    runningRef.current = false;
+    setRunning(false);
+    onRunningChangeRef.current?.(false);
+  }
 
   function resetResults() {
     setChanged(null);
@@ -48,13 +70,17 @@ export function SettingsDiffSection({
     const id = ++epoch.current;
     abort.current?.abort();
     abort.current = new AbortController();
+    runningRef.current = false;
     setRunning(false);
     onRunningChangeRef.current?.(false);
     resetResults();
     return () => {
       mounted.current = false;
       abort.current?.abort();
-      if (epoch.current === id) onRunningChangeRef.current?.(false);
+      if (epoch.current === id) {
+        runningRef.current = false;
+        onRunningChangeRef.current?.(false);
+      }
     };
   }, [host, connected]);
 
@@ -65,71 +91,69 @@ export function SettingsDiffSection({
   }
 
   async function viewChanged() {
-    if (disabled) return;
-    const id = epoch.current;
-    abort.current?.abort();
-    abort.current = new AbortController();
-    setRunning(true);
-    onRunningChangeRef.current?.(true);
+    if (!connected || blocked || runningRef.current) return;
+    const id = beginRequest();
     setError("");
     setCopyNote("");
     setCompared(null);
+    setChanged(null);
+    setFilename("");
     try {
+      if (stale(id)) return;
       const raw = await sendRead("diff all");
-      if (!mounted.current || id !== epoch.current) return;
+      if (stale(id)) return;
       setChanged(parseChangedSettings(raw));
+      setCompared(null);
     } catch (e) {
-      if (!mounted.current || id !== epoch.current) return;
+      if (stale(id)) return;
       setChanged(null);
+      setCompared(null);
       setError(e instanceof Error ? e.message : String(e));
     } finally {
-      if (mounted.current && id === epoch.current) {
-        setRunning(false);
-        onRunningChangeRef.current?.(false);
-      }
+      endRequest(id);
     }
   }
 
   async function onFile(file: File | undefined) {
-    const id = epoch.current;
+    if (!connected || blocked) return;
+    // A newer pick supersedes an in-flight read even if the disabled input is bypassed.
+    const id = beginRequest();
     setError("");
     setCopyNote("");
     setCompared(null);
     setChanged(null);
     setFilename(file?.name ?? "");
-    if (!file) return;
+    if (!file) {
+      endRequest(id);
+      return;
+    }
     let backupRaw = "";
     try {
-      backupRaw = await file.text();
-      if (!mounted.current || id !== epoch.current) return;
-      parseBackupFile(backupRaw);
-    } catch (e) {
-      if (!mounted.current || id !== epoch.current) return;
-      setError(e instanceof Error ? e.message : String(e));
-      return;
-    }
-    if (!mounted.current || id !== epoch.current) return;
-    if (!connected || blocked || running) {
-      setError(connected ? "Comparison refused: storage is busy." : "Comparison refused: not connected.");
-      return;
-    }
-    abort.current?.abort();
-    abort.current = new AbortController();
-    setRunning(true);
-    onRunningChangeRef.current?.(true);
-    try {
+      try {
+        backupRaw = await file.text();
+        if (stale(id)) return;
+        parseBackupFile(backupRaw);
+      } catch (e) {
+        if (stale(id)) return;
+        setError(e instanceof Error ? e.message : String(e));
+        return;
+      }
+      if (stale(id)) return;
+      if (!connected || blocked) {
+        setError(connected ? "Comparison refused: storage is busy." : "Comparison refused: not connected.");
+        return;
+      }
       const dumpRaw = await sendRead("dump all");
-      if (!mounted.current || id !== epoch.current) return;
+      if (stale(id)) return;
       setCompared(diffConfigurationExports(dumpRaw, backupRaw));
+      setChanged(null);
     } catch (e) {
-      if (!mounted.current || id !== epoch.current) return;
+      if (stale(id)) return;
       setCompared(null);
+      setChanged(null);
       setError(e instanceof Error ? e.message : String(e));
     } finally {
-      if (mounted.current && id === epoch.current) {
-        setRunning(false);
-        onRunningChangeRef.current?.(false);
-      }
+      endRequest(id);
     }
   }
 

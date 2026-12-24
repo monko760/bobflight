@@ -382,6 +382,65 @@ async function main() {
     await r.done();
   });
 
+  await test("slow first file cannot overwrite a newer pick, and View stays disabled while reading", async () => {
+    const r = await rig();
+    r.render();
+    assert.ok(await waitFor(() => /Controller flash/.test(pageText())), pageText());
+    assert.ok(await waitFor(() => {
+      const file = byTestId("settings-diff-file");
+      return !!file && !isDisabled(file);
+    }, 4000), pageText());
+    const dumpA = await r.host.sendCommand("dump all");
+    const dumpB = dumpA.replace(/set rate_max_roll \S+/, "set rate_max_roll 910");
+    assert.notEqual(dumpA, dumpB);
+    assert.match(dumpB, /set rate_max_roll 910/);
+    r.sent.length = 0;
+
+    let releaseA: (() => void) | null = null;
+    const holdA = new Promise<void>((resolve) => { releaseA = resolve; });
+    const input = byTestId("settings-diff-file");
+    assert.ok(input);
+    const slowA = { name: "A-same.txt", text: async () => { await holdA; return dumpA; } };
+    flushSync(() => reactProps(input).onChange({ target: { files: [slowA], value: "A-same.txt" }, currentTarget: { files: [slowA] } }));
+    assert.ok(await waitFor(() => isDisabled(byTestId("settings-diff-file")!) && isDisabled(button("View changed settings")), 2000), pageText());
+
+    const fastB = { name: "B-changed.txt", text: async () => dumpB };
+    flushSync(() => reactProps(byTestId("settings-diff-file")!).onChange({ target: { files: [fastB], value: "B-changed.txt" }, currentTarget: { files: [fastB] } }));
+    releaseA!();
+    assert.ok(await waitFor(() => !!byTestId("settings-diff-compared") && /File: B-changed.txt/.test(pageText()), 4000), pageText());
+    assert.match(pageText(), /File: B-changed.txt/);
+    assert.match(pageText(), /Changed: 1/);
+    assert.doesNotMatch(pageText(), /Backup and controller exports match/);
+    assert.ok(!byTestId("settings-diff-changed"), "changed-vs-defaults card must not appear with a backup comparison");
+    await r.done();
+  });
+
+  await test("View changed settings during a pending file read cannot leave both result cards", async () => {
+    const r = await rig();
+    r.render();
+    assert.ok(await waitFor(() => /Controller flash/.test(pageText())), pageText());
+    assert.ok(await waitFor(() => {
+      const file = byTestId("settings-diff-file");
+      return !!file && !isDisabled(file);
+    }, 4000), pageText());
+    const dump = await r.host.sendCommand("dump all");
+    r.sent.length = 0;
+    let release: (() => void) | null = null;
+    const hold = new Promise<void>((resolve) => { release = resolve; });
+    const input = byTestId("settings-diff-file");
+    assert.ok(input);
+    const slow = { name: "pending.txt", text: async () => { await hold; return dump; } };
+    flushSync(() => reactProps(input).onChange({ target: { files: [slow], value: "pending.txt" }, currentTarget: { files: [slow] } }));
+    assert.ok(await waitFor(() => isDisabled(button("View changed settings")) && isDisabled(byTestId("settings-diff-file")!), 2000), pageText());
+    flushSync(() => reactProps(button("View changed settings")).onClick({}));
+    release!();
+    assert.ok(await waitFor(() => !!byTestId("settings-diff-compared") || !!byTestId("settings-diff-changed"), 4000), pageText());
+    const both = !!byTestId("settings-diff-compared") && !!byTestId("settings-diff-changed");
+    assert.equal(both, false, pageText());
+    assert.equal(r.sent.filter((c) => c === "diff all").length, 0, r.sent.join(","));
+    await r.done();
+  });
+
   await test("zero mutating commands from the settings diff UI", async () => {
     const r = await rig();
     r.render();
