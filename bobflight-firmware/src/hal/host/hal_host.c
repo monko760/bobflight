@@ -494,3 +494,6 @@ bool hal_flash_write(uint32_t offset,const void *src,size_t len){if(!src||offset
 /* Host is not an STM32 and must never claim to enter ROM DFU. */
 bool hal_bootloader_supported(void){return false;}
 bool hal_bootloader_request(void){return false;}
+
+/* F1: this backend never drops a frame for a busy burst. */
+bool hal_tim_dma_last_failure_busy(void) { return false; }

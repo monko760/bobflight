@@ -24,6 +24,26 @@
 #include "flight/arming.h"
 #include "sched/tasks.h"
 static bool g_output_ok;
+/* F1 motor-output resilience. hal_tim_dma_start_burst() fails for one motor
+ * submission when the previous burst is still running (transient: bursts
+ * closer than one DShot frame, ~70 us at DShot300, e.g. a 65 us gap after a
+ * late slot or a loop-rate fallback), on a DMA error flag, or when the stream
+ * cannot be disabled (hardware fault). A failed submission drops that whole
+ * frame; the previous frame stays on the wire. One dshot_write() is one frame
+ * however many of its motor submissions fail.
+ * A failed frame whose failure was only "previous burst still busy"
+ * (hal_tim_dma_last_failure_busy()) is transient: it is counted, and
+ * g_output_ok=false (plus disarm) is latched only after
+ * DSHOT_FAIL_LATCH_FRAMES consecutive busy-dropped frames (2 ms at 8 kHz,
+ * 4 ms at 4 kHz, 16 ms at 1 kHz motor updates), i.e. a stuck/hung DMA.
+ * Any fully accepted frame resets the count. A failure that is not a busy
+ * drop (DMA error flag, stream would not disable, backend without DMA) is a
+ * hardware fault and latches immediately, as before. Latched until
+ * dshot_init (reboot). */
+__attribute__((weak)) bool hal_tim_dma_last_failure_busy(void) { return false; }
+__attribute__((weak)) void hal_tim_dma_stop(void) { }
+#define DSHOT_FAIL_LATCH_FRAMES 16u
+static unsigned g_fail_frames;
 static unsigned g_kbps = DSHOT_KBPS_300;
 
 static hal_tim_dma_t *g_tim[DSHOT_MOTOR_COUNT];
@@ -80,6 +100,7 @@ void dshot_init(void)
     unsigned i;
     g_bound = 0;
     g_output_ok=true;
+    g_fail_frames=0;
     for (i = 0; i < DSHOT_MOTOR_COUNT; i++) {
         g_tim[i] = NULL;
         g_last_pkt[i] = 0;
@@ -155,10 +176,38 @@ void dshot_write(const float motor[DSHOT_MOTOR_COUNT])
     if (bidir) {
         dshot_telem_arm_listen_all();
     }
+    bool submitted = false;
+    bool failed = false;
+    bool hard = false;
     for (i = 0; i < DSHOT_MOTOR_COUNT; i++) {
         if (g_tim[i]) {
-            if(!hal_tim_dma_start_burst(g_tim[i], g_burst[i], DSHOT_BURST_LEN)) {g_output_ok=false; arming_disarm();}
+            submitted = true;
+            if(!hal_tim_dma_start_burst(g_tim[i], g_burst[i], DSHOT_BURST_LEN)) {
+                failed = true;
+                if (!hal_tim_dma_last_failure_busy()) hard = true;
+            }
         }
+    }
+    if (!submitted || !g_output_ok) {
+        return; /* nothing bound, or already latched until reboot */
+    }
+    if (!failed) {
+        g_fail_frames = 0; /* a successful frame ends any transient run */
+        return;
+    }
+    if (g_fail_frames < DSHOT_FAIL_LATCH_FRAMES) {
+        g_fail_frames++;
+    }
+    if (hard || g_fail_frames >= DSHOT_FAIL_LATCH_FRAMES) {
+        g_output_ok = false; /* sustained: dshot_is_healthy() false, motors cut */
+        if (!hard) {
+            /* A busy-dropped frame leaves the previous burst running. Once the
+             * run is sustained (hung DMA) nothing else stops it: later zero /
+             * disarmed frames are dropped as busy too. Drive the outputs idle
+             * (streams off, timers off, CCR=0). Hard faults already stopped. */
+            hal_tim_dma_stop();
+        }
+        arming_disarm();
     }
 }
 

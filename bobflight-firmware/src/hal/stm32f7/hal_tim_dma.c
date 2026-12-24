@@ -14,6 +14,14 @@
 struct hal_tim_dma {unsigned index; bool open;};
 static hal_tim_dma_t slots[4];
 static unsigned pending;
+/* F1: a frame dropped because the previous burst (or its bidir capture) was
+ * still using the stream. The rest of that frame's motor submissions are
+ * rejected too, so a burst that ends mid-frame can never start a partial
+ * frame. dshot_write() submits motors in increasing slot order, so a slot
+ * index <= the previous one marks the next frame boundary and ends the drop. */
+static bool dropping;
+static unsigned drop_last;
+static bool last_busy; /* F1: last failed submission was a busy drop */
 static bool initialized;
 static uint16_t frames[2][20][4] __attribute__((section(".dma"),aligned(32)));
 static uintptr_t timers[2]={0x40000400u,0x40010000u};
@@ -67,6 +75,7 @@ static void apply_pins(const board_t *b) {
 }
 static uintptr_t stream(unsigned group){return dmas[group]+0x10u+0x18u*streams[group];}
 static void stop(void) {
+    dropping=false;
     pending=0;
     for(unsigned g=0;g<2;g++) {
         uintptr_t t=timers[g]; R(t,0x0C)=0; R(t,0)=0;
@@ -136,16 +145,29 @@ bool hal_tim_dma_set_bit_rate(uint32_t hz) {
     return true;
 }
 bool hal_tim_dma_start_burst(hal_tim_dma_t *slot,const uint16_t *words,size_t n) {
-    if(!slot || !slot->open || !words || n!=20)return false;
+    if(!slot || !slot->open || !words || n!=20){last_busy=false;return false;}
+    if(dropping) {
+        if(slot->index>drop_last) {drop_last=slot->index;last_busy=true;return false;} /* same dropped frame */
+        dropping=false; /* next frame */
+    }
     if(!pending) {
         for(unsigned g=0;g<2;g++) {
             uintptr_t s=stream(g); unsigned st=streams[g];
             unsigned shift=(st%4==0?0:st%4==1?6:st%4==2?16:22);
             quiesce(g); /* B2: DMA1 S2 doubles as M2 capture */
-            if((R(dmas[g],st<4?0:4)&(0x0Du<<shift)) || (R(s,0)&1u)) {stop();return false;}
+            const bool error=(R(dmas[g],st<4?0:4)&(0x0Du<<shift))!=0u; /* FEIF/DMEIF/TEIF */
+            const bool busy=(R(s,0)&1u)!=0u;
+            /* F1: a DMA error flag is a hardware fault: stop as before. */
+            if(error) {last_busy=false;stop();return false;}
+            /* F1: still busy = the previous burst has not finished (bursts
+             * closer than one frame, ~70 us at DShot300). Drop THIS frame and
+             * let the previous burst finish on the wire; never abort it.
+             * dshot.c counts consecutive dropped frames and faults only on a
+             * sustained run. */
+            if(busy) {dropping=true;drop_last=slot->index;last_busy=true;return false;}
         }
     }
-    unsigned i=slot->index;if(i>=4)return false;unsigned g=motor_group[i],c=motor_cc[i];
+    unsigned i=slot->index;if(i>=4){last_busy=false;return false;}unsigned g=motor_group[i],c=motor_cc[i];
     for(unsigned j=0;j<20;j++)frames[g][j][c]=(uint16_t)((uint32_t)words[j]*periods[g]/8u);
     pending|=1u<<i;
     if(pending!=15)return true;
@@ -167,7 +189,7 @@ bool hal_tim_dma_start_burst(hal_tim_dma_t *slot,const uint16_t *words,size_t n)
         /* First timed update latches bit 0, then DMA preloads bit 1.
          * Subsequent updates latch bits 1..15 and the four idle slots. */
         for(unsigned k=0;k<4;k++)R(t,0x34+k*4)=frames[g][0][k];
-        if(!disable_stream(g)){stop();return false;}
+        if(!disable_stream(g)){last_busy=false;stop();return false;}
         R(s,0)=0;R(s,4)=19u*4u;R(s,8)=(uint32_t)(t+0x4C);
         R(s,12)=(uint32_t)(uintptr_t)&frames[g][1][0];R(s,20)=0;
 #if defined(BOBFLIGHT_HAVE_CMSIS)
@@ -183,3 +205,13 @@ bool hal_tim_dma_start_burst(hal_tim_dma_t *slot,const uint16_t *words,size_t n)
     }
     return true;
 }
+
+/* F1: true when the most recent failed hal_tim_dma_start_burst() only found
+ * the previous burst still running (frame dropped, previous burst left
+ * running). False for DMA error flags or a stream that would not disable. */
+bool hal_tim_dma_last_failure_busy(void) { return last_busy; }
+
+/* F1: exported stop() for the dshot.c busy-run latch. Disables DIER/CEN on both
+ * motor timers, zeroes CCR1..4 and issues UG so the active compares go to 0,
+ * disables both TX DMA streams, and clears pending/dropping. */
+void hal_tim_dma_stop(void) { stop(); }

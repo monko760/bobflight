@@ -163,9 +163,31 @@ int main(void){
     }
 #else
     CHECK(g_quiesce_calls==0);
-    /* Busy DMA must fail closed, cancel a partial frame, and latch zero duty. */
-    R(stream(0),0)|=1u;flush_io();uint16_t zero[20]={0};CHECK(!hal_tim_dma_start_burst(handles[0],zero,20));flush_io();CHECK(pending==0);
-    for(unsigned g=0;g<2;g++){CHECK(!(tr[g][0]&1));for(unsigned c=0;c<4;c++)CHECK(active[g][c]==0);}
+    /* F1: busy DMA (previous burst still running) rejects the new frame but
+     * must NOT abort the burst in flight: the stream stays enabled and the
+     * partial frame is cancelled (pending==0). The old expectation here was
+     * that busy stopped the timers (fail closed, zero duty). */
+    uint16_t zero[20]={0};
+    for(unsigned i=0;i<4;i++)CHECK(hal_tim_dma_start_burst(handles[i],zero,20));
+    flush_io();
+    for(unsigned g=0;g<2;g++)CHECK(R(stream(g),0)&1u);
+    for(unsigned i=0;i<4;i++){CHECK(!hal_tim_dma_start_burst(handles[i],zero,20));flush_io();CHECK(pending==0);}
+    for(unsigned g=0;g<2;g++)CHECK(R(stream(g),0)&1u); /* previous burst still running */
+    /* Previous burst completes: the next frame is accepted normally. */
+    for(unsigned g=0;g<2;g++)for(unsigned j=0;j<20;j++)timed_update(g);
+    flush_io();
+    for(unsigned g=0;g<2;g++)CHECK(!(R(stream(g),0)&1u));
+    for(unsigned i=0;i<4;i++)CHECK(hal_tim_dma_start_burst(handles[i],zero,20));
+    flush_io();
+    for(unsigned g=0;g<2;g++){CHECK(R(stream(g),0)&1u);for(unsigned j=0;j<20;j++)timed_update(g);}
+    /* A DMA error flag (TEIF) is a hardware fault: still stops, fail closed. */
+    {
+        unsigned st=streams[0]; unsigned shift=(st%4==0?0:st%4==1?6:st%4==2?16:22);
+        R(dmas[0],st<4?0:4)|=(0x08u<<shift);flush_io();
+        CHECK(!hal_tim_dma_start_burst(handles[0],zero,20));flush_io();CHECK(pending==0);
+        for(unsigned g=0;g<2;g++)CHECK(!(tr[g][0]&1));
+        R(dmas[0],st<4?0:4)&=~(0x08u<<shift);
+    }
 #endif
     stop();flush_io();CHECK(!early_high);
     puts("PASS: selected board real HAL setup stays low; all 16 bits + four idle slots follow timed updates at 168/216 MHz and DShot300/600, repeated frames and stop; TX DMA TC at slot 18 after the 16 data bits; TCIE only when bidir capture armed; bidir CCxP polarity");
