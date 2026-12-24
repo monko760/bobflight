@@ -35,4 +35,4 @@ export {
   type FlasherKind,
 } from "./createFlasher";
 export { tryBindProtocolFlasher } from "./protocolBridge";
-export { validateFirmwareForBoard } from "./firmwareValidation";
+export { validateFirmwareForBoard, HEX_CHECKS_PERFORMED } from "./firmwareValidation";

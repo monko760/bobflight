@@ -4,10 +4,11 @@
  */
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { ST_DFU_PID, ST_DFU_VID } from "@bobflight/protocol";
+import { MCU_FLASH_SIZE, ST_DFU_PID, ST_DFU_VID } from "@bobflight/protocol";
 import {
   BOARD_OPTIONS,
   FLASH_CAPABILITIES,
+  HEX_CHECKS_PERFORMED,
   createFlasher,
   isWebUsbAvailable,
   mcuDisplayName,
@@ -31,6 +32,19 @@ import { HexBuilder } from "../flasher/HexBuilder";
 import { DiagnosticConsole } from "../flasher/DiagnosticConsole";
 import { DiagnosticProfileControls, customProfileProblem } from "../flasher/DiagnosticProfileControls";
 import { customProfile } from "../targets/catalog";
+import { ConfirmDialog } from "../components/ConfirmDialog";
+import { parseCliInput, isBootloaderCommand, type CliCommand } from "../protocol";
+import {
+  BOOTLOADER_RESET_NOTE,
+  BOOTLOADER_UNVERIFIED_NOTE,
+  SELECT_STM32_BOOTLOADER_PROMPT,
+  bootloaderConfirmLabel,
+  bootloaderConfirmMessage,
+  bootloaderConfirmTitle,
+  bootloaderRefusalLine,
+  isBootloaderResetAck,
+  parseBootloaderCommand,
+} from "../protocol/bootloaderConfirm";
 
 function formatBytes(n: number): string {
   if (n < 1024) return `${n} B`;
@@ -114,6 +128,18 @@ const IN_PROGRESS: ReadonlySet<FlashPhase> = new Set([
 const MOCK_ONLY_DONE =
   "MOCK ONLY: no firmware written to the board";
 
+const FLASH_FAIL_RECOVERY =
+  "The board stays in, or can re-enter, the ST ROM bootloader. Re-select STM32 BOOTLOADER (0483:DF11) if the device was lost, then use Flash again. This page never retries automatically. If software bootloader entry is unavailable, use the board BOOT button or BOOT bridge while plugging USB.";
+
+function dfuFlashSizeMismatch(flashBytes: number, mcu: string | undefined): string | null {
+  if (!mcu || !(mcu in MCU_FLASH_SIZE)) return null;
+  const expected = MCU_FLASH_SIZE[mcu as keyof typeof MCU_FLASH_SIZE];
+  if (flashBytes !== expected) {
+    return `Opened DFU device flash size ${flashBytes} bytes does not match selected ${mcu} flash (${expected} bytes).`;
+  }
+  return null;
+}
+
 export function FlasherPage({ onBusyChange }: { onBusyChange?: (busy: boolean) => void } = {}) {
   const {
     host,
@@ -170,6 +196,16 @@ export function FlasherPage({ onBusyChange }: { onBusyChange?: (busy: boolean) =
   const [showReconnectHint, setShowReconnectHint] = useState(false);
   const [mockFlashComplete, setMockFlashComplete] = useState(false);
   const [flasher, setFlasher] = useState<Flasher | null>(null);
+  const [pendingBl, setPendingBl] = useState<CliCommand | null>(null);
+  const [blBusy, setBlBusy] = useState(false);
+  const [blReply, setBlReply] = useState<string | null>(null);
+  const [blNote, setBlNote] = useState<string | null>(null);
+  const [awaitingDfuSelect, setAwaitingDfuSelect] = useState(false);
+  const [dfuOpened, setDfuOpened] = useState(false);
+  const [dfuFlashBytes, setDfuFlashBytes] = useState<number | null>(null);
+  const [flashFailure, setFlashFailure] = useState<{ stage: FlashPhase; message: string } | null>(null);
+  const lastActivePhaseRef = useRef<FlashPhase>("idle");
+  const blAckedRef = useRef(false);
 
   const board = useMemo(
     () => BOARD_OPTIONS.find((b) => b.boardId === boardId),
@@ -255,14 +291,20 @@ export function FlasherPage({ onBusyChange }: { onBusyChange?: (busy: boolean) =
     setDeviceLabel(null);
     setClaimedVid(null);
     setClaimedPid(null);
+    setDfuOpened(false);
+    setDfuFlashBytes(null);
     setShowReconnectHint(false);
     setMockFlashComplete(false);
+    setFlashFailure(null);
     setProgress({ phase: "idle", bytesWritten: 0, bytesTotal: 0 });
   }, [useMock]);
 
   useEffect(() => {
     if (!flasher) return;
-    return flasher.onProgress((p) => setProgress(p));
+    return flasher.onProgress((p) => {
+      setProgress(p);
+      if (IN_PROGRESS.has(p.phase)) lastActivePhaseRef.current = p.phase;
+    });
   }, [flasher]);
 
   useEffect(() => {
@@ -279,6 +321,7 @@ export function FlasherPage({ onBusyChange }: { onBusyChange?: (busy: boolean) =
   useEffect(() => { setBoardMatchConfirmed(false); setFullEraseConfirmed(false); }, [boardId, parsed, fileName, deviceLabel, useMock, customMcu, customFlash, customHse, diagnosticAssumptions]);
   useEffect(() => {
     setClaimedVid(null); setClaimedPid(null); setDeviceLabel(null);
+    setDfuOpened(false); setDfuFlashBytes(null);
     setDiagnosticAssumptions(false);
     if (previousBoardRef.current && previousBoardRef.current !== boardId) {
       setPropsOff(false); setBackupTaken(false);
@@ -288,7 +331,7 @@ export function FlasherPage({ onBusyChange }: { onBusyChange?: (busy: boolean) =
   useEffect(() => {
     const usb = typeof navigator === 'undefined' ? undefined : (navigator as Navigator & {usb?: EventTarget}).usb;
     if (!usb?.addEventListener) return;
-    const disconnected = () => { setIdentityRead((cur) => cur.kind === "idle" ? cur : { kind: "stale", message: "DFU device was disconnected; a re-plugged device may be a different board" }); setClaimedVid(null); setClaimedPid(null); setDeviceLabel(null); setBoardMatchConfirmed(false); setFullEraseConfirmed(false); };
+    const disconnected = () => { setIdentityRead((cur) => cur.kind === "idle" ? cur : { kind: "stale", message: "DFU device was disconnected; a re-plugged device may be a different board" }); setClaimedVid(null); setClaimedPid(null); setDeviceLabel(null); setDfuOpened(false); setDfuFlashBytes(null); setBoardMatchConfirmed(false); setFullEraseConfirmed(false); };
     usb.addEventListener('disconnect', disconnected);
     return () => usb.removeEventListener('disconnect', disconnected);
   }, []);
@@ -300,7 +343,21 @@ export function FlasherPage({ onBusyChange }: { onBusyChange?: (busy: boolean) =
     window.addEventListener('beforeunload', warn);
     return () => window.removeEventListener('beforeunload', warn);
   }, [flashing, buildBusy]);
-  const cdcConnectedLive = isLive && connectionStatus === "connected";
+  const cdcConnected = connectionStatus === "connected";
+  const cdcConnectedLive = isLive && cdcConnected;
+
+  useEffect(() => {
+    if (cdcConnected) return;
+    if (blAckedRef.current) {
+      setAwaitingDfuSelect(true);
+      setBlNote("USB serial disconnected. That is not proof of DFU. Select STM32 BOOTLOADER (0483:DF11).");
+    }
+  }, [cdcConnected]);
+
+  const deviceMcuMismatch = useMemo(() => {
+    if (!isLive || dfuFlashBytes == null || !board) return null;
+    return dfuFlashSizeMismatch(dfuFlashBytes, board.mcu);
+  }, [isLive, dfuFlashBytes, board]);
 
   const onPickFile = useCallback(
     async (file: File | null, fromBuilder = false) => {
@@ -366,6 +423,8 @@ export function FlasherPage({ onBusyChange }: { onBusyChange?: (busy: boolean) =
     setDeviceLabel(null);
     setClaimedVid(null);
     setClaimedPid(null);
+    setDfuOpened(false);
+    setDfuFlashBytes(null);
     try {
       const info = await flasher.requestDevice();
       if (!isStDfuVidPid(info.vendorId, info.productId)) {
@@ -374,15 +433,36 @@ export function FlasherPage({ onBusyChange }: { onBusyChange?: (busy: boolean) =
         );
         return;
       }
+      if (!flasher.inspectDevice) {
+        setError("Cannot open STM32 BOOTLOADER (0483:DF11). DFU is ready only after that device is opened.");
+        return;
+      }
+      const opened = await flasher.inspectDevice({
+        expectedMcu: board?.mcu,
+        ...(diagnostic ? { imageProfile: "f405-usb-diagnostic" as const } : {}),
+      });
+      if (!opened.opened || !isStDfuVidPid(opened.vendorId, opened.productId)) {
+        setError("STM32 BOOTLOADER (0483:DF11) was not opened. A USB disconnect is not proof of DFU.");
+        return;
+      }
+      const sizeMismatch = dfuFlashSizeMismatch(opened.flashBytes, board?.mcu);
+      if (sizeMismatch) {
+        setError(sizeMismatch);
+        return;
+      }
       const name =
-        info.productName ??
-        `VID ${info.vendorId.toString(16)} PID ${info.productId.toString(16)}`;
-      setClaimedVid(info.vendorId);
-      setClaimedPid(info.productId);
+        opened.productName ??
+        `VID ${opened.vendorId.toString(16)} PID ${opened.productId.toString(16)}`;
+      setClaimedVid(opened.vendorId);
+      setClaimedPid(opened.productId);
+      setDfuOpened(true);
+      setDfuFlashBytes(opened.flashBytes);
+      setAwaitingDfuSelect(false);
       setDeviceLabel(
-        `${name}${info.serialNumber ? ` · ${info.serialNumber}` : ""} · 0483:DF11`,
+        `${name}${opened.serialNumber ? ` · ${opened.serialNumber}` : ""} · 0483:DF11 opened · ${opened.flashBytes / 1024} KiB flash`,
       );
     } catch (err) {
+      setDfuOpened(false);
       setError(formatDfuUsbError(err));
     } finally {
       pickerRef.current = false;
@@ -414,8 +494,12 @@ export function FlasherPage({ onBusyChange }: { onBusyChange?: (busy: boolean) =
         setError("Configurator is still connected over CDC. Disconnect CDC before flashing in DFU mode.");
         return;
       }
-      if (!stDfuClaimed) {
-        setError("No claimed ST DFU device (0483:DF11). Request DFU device before live flash.");
+      if (!stDfuClaimed || !dfuOpened) {
+        setError("No opened ST DFU device (0483:DF11). Select and open STM32 BOOTLOADER before live flash.");
+        return;
+      }
+      if (deviceMcuMismatch) {
+        setError(deviceMcuMismatch);
         return;
       }
       if (!boardMatchConfirmed) {
@@ -435,6 +519,8 @@ export function FlasherPage({ onBusyChange }: { onBusyChange?: (busy: boolean) =
     setError(null);
     setShowReconnectHint(false);
     setMockFlashComplete(false);
+    setFlashFailure(null);
+    lastActivePhaseRef.current = "opening";
 
     if (isLive) {
       setPostFlashGate(true, board.boardId);
@@ -461,17 +547,72 @@ export function FlasherPage({ onBusyChange }: { onBusyChange?: (busy: boolean) =
     } catch (err) {
       // Conservative recovery gate: DO NOT clear postFlashGate on live flash error!
       setShowReconnectHint(false);
-      if (err instanceof DOMException && err.name === "AbortError") {
-        setError("Flash cancelled");
-      } else {
-        setError(formatDfuUsbError(err));
-      }
+      const stage = lastActivePhaseRef.current;
+      const raw = err instanceof DOMException && err.name === "AbortError"
+        ? "Flash cancelled"
+        : formatDfuUsbError(err);
+      const lost = /disconnect/i.test(raw);
+      setFlashFailure({
+        stage,
+        message: lost
+          ? `Flash failed at ${stage}: device disconnected. ${raw}`
+          : `Flash failed at ${stage}. ${raw}`,
+      });
+      setError(raw);
+      setProgress((prev) => ({ ...prev, phase: err instanceof DOMException && err.name === "AbortError" ? "cancelled" : "error", message: raw }));
     } finally {
       operationRef.current = false;
       onBusyChange?.(false);
-      if (isLive) { setClaimedVid(null); setClaimedPid(null); setDeviceLabel(null); }
+      if (isLive) { setClaimedVid(null); setClaimedPid(null); setDeviceLabel(null); setDfuOpened(false); setDfuFlashBytes(null); }
       setFullEraseConfirmed(false);
       setBusy(false);
+    }
+  }
+
+  function onRequestBootloader(discard: boolean) {
+    if (!cdcConnected || !host || typeof host.sendCommand !== "function" || blBusy || flashing) return;
+    const raw = discard ? "bl discard" : "bl";
+    const cmd = parseBootloaderCommand(raw) ?? parseCliInput(raw);
+    if (!cmd || !isBootloaderCommand(cmd)) return;
+    if (discard && cmd !== "bl discard") return;
+    if (!discard && cmd !== "bl") return;
+    setPendingBl(cmd);
+  }
+
+  async function onConfirmBootloader() {
+    const cmd = pendingBl;
+    setPendingBl(null);
+    if (!cmd || !host || typeof host.sendCommand !== "function") return;
+    setBlBusy(true);
+    setBlReply(null);
+    setBlNote(null);
+    setAwaitingDfuSelect(false);
+    blAckedRef.current = false;
+    try {
+      const reply = await host.sendCommand(cmd);
+      const refusal = bootloaderRefusalLine(reply);
+      if (refusal) {
+        setBlReply(refusal);
+        setBlNote(null);
+        return;
+      }
+      if (isBootloaderResetAck(reply)) {
+        blAckedRef.current = true;
+        setBlReply(reply.trim());
+        setBlNote(BOOTLOADER_RESET_NOTE);
+        if (host.getConnectionStatus() !== "connected") {
+          setAwaitingDfuSelect(true);
+        }
+        return;
+      }
+      setBlReply(reply.trim() || "Bootloader request returned no acknowledgement.");
+      setBlNote(BOOTLOADER_UNVERIFIED_NOTE);
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : String(err);
+      setBlReply(msg);
+      setBlNote(BOOTLOADER_UNVERIFIED_NOTE);
+    } finally {
+      setBlBusy(false);
     }
   }
 
@@ -510,7 +651,9 @@ export function FlasherPage({ onBusyChange }: { onBusyChange?: (busy: boolean) =
     !pickerBusy &&
     !cdcConnectedLive &&
     !liveDisabledReason &&
-    stDfuClaimed;
+    stDfuClaimed &&
+    dfuOpened &&
+    !deviceMcuMismatch;
 
   const canFlashMock =
     !!board &&
@@ -556,8 +699,10 @@ export function FlasherPage({ onBusyChange }: { onBusyChange?: (busy: boolean) =
                     ? liveDisabledReason
                     : isLive && cdcConnectedLive
                       ? "Disconnect CDC connection before flashing in DFU"
-                      : isLive && !stDfuClaimed
-                        ? "Claim ST DFU device 0483:DF11 first"
+                      : isLive && deviceMcuMismatch
+                        ? deviceMcuMismatch
+                      : isLive && (!stDfuClaimed || !dfuOpened)
+                        ? "Open STM32 BOOTLOADER 0483:DF11 first"
                         : isLive && !boardMatchConfirmed
                           ? "Confirm exact board target match"
                           : demoMode && !mockUnderstood
@@ -738,6 +883,9 @@ export function FlasherPage({ onBusyChange }: { onBusyChange?: (busy: boolean) =
             {" · "}board_mcu <code id="fc-board-mcu">{idView.mcu}</code>
             {" · "}firmware file board marker <code id="hex-board-marker">{idGate.hexMarker}</code>
           </p>
+          <p className="muted" id="hex-checks-performed">
+            {HEX_CHECKS_PERFORMED}
+          </p>
           {idView.note && <p className="muted" id="board-identity-note">{idView.note}</p>}
           {idView.canRetry && connectionStatus === "connected" && (
             <button type="button" id="board-identity-reread" onClick={() => setIdentityReadSeq((n) => n + 1)}>Read again</button>
@@ -804,6 +952,9 @@ export function FlasherPage({ onBusyChange }: { onBusyChange?: (busy: boolean) =
                 {validationError}
               </div>
             )}
+            {parsed && !parseError && !validationError && (
+              <p className="muted" style={{ marginTop: "0.35rem" }}>{HEX_CHECKS_PERFORMED}</p>
+            )}
           </div>
         </div>
       </section>
@@ -813,15 +964,48 @@ export function FlasherPage({ onBusyChange }: { onBusyChange?: (busy: boolean) =
         <h3>Stage 4: Enter DFU Mode & Disconnect CDC</h3>
         <ul className="preflight-list">
           <li>
-            <strong>Software method:</strong> In the Configurator CLI tab, type <code>bl</code> to request ST ROM DFU mode. If dirty settings are refused, review and save them first; no automatic discard is performed. A serial disconnect alone does not prove DFU.
+            <strong>Software method:</strong> Use <em>Reboot to bootloader…</em> below, or type <code>bl</code> in the CLI tab. If dirty settings are refused, review and save them first; <code>bl discard</code> is never sent automatically. A serial disconnect alone does not prove DFU.
           </li>
           <li>
-            <strong>Physical method:</strong> If the FC is unresponsive or software bootloader command is unavailable, use the board manufacturer's documented BOOT procedure or an established SWD recovery route. If BOOT is broken or inaccessible, do not rely on software bl to recover failed firmware startup.
+            <strong>Physical method:</strong> If the FC is unresponsive or software bootloader command is unavailable, use the board manufacturer's documented BOOT button or BOOT bridge while plugging USB, or an established SWD recovery route. If BOOT is broken or inaccessible, do not rely on software bl to recover failed firmware startup.
           </li>
           <li>
             <strong>Disconnect CDC:</strong> Ensure the CDC serial connection in Configurator is disconnected before proceeding to claim the DFU device.
           </li>
         </ul>
+        {cdcConnected && (
+          <div className="row" style={{ marginTop: "0.5rem", alignItems: "center", gap: "0.5rem" }}>
+            <button
+              type="button"
+              id="reboot-to-bootloader"
+              disabled={blBusy || flashing || buildBusy || diagnosticConsoleActive}
+              onClick={() => onRequestBootloader(false)}
+            >
+              {blBusy ? "Requesting bootloader…" : "Reboot to bootloader…"}
+            </button>
+            <button
+              type="button"
+              id="reboot-to-bootloader-discard"
+              className="ghost"
+              disabled={blBusy || flashing || buildBusy || diagnosticConsoleActive}
+              onClick={() => onRequestBootloader(true)}
+            >
+              Reboot to bootloader (discard unsaved)…
+            </button>
+          </div>
+        )}
+        {blReply && (
+          <div className={bootloaderRefusalLine(blReply) || blNote === BOOTLOADER_UNVERIFIED_NOTE ? "fail" : "banner-info"} role="status" style={{ marginTop: "0.5rem" }}>
+            {blReply}
+          </div>
+        )}
+        {blNote && <p className="muted" style={{ marginTop: "0.35rem" }}>{blNote}</p>}
+        {awaitingDfuSelect && !dfuOpened && (
+          <div className="banner-warn" role="status" style={{ marginTop: "0.5rem" }}>
+            <strong>{SELECT_STM32_BOOTLOADER_PROMPT}</strong>
+            {" "}USB disconnect is not proof of DFU. DFU is ready only after 0483:DF11 is opened.
+          </div>
+        )}
       </section>
 
       {/* Stage 5 */}
@@ -872,15 +1056,26 @@ export function FlasherPage({ onBusyChange }: { onBusyChange?: (busy: boolean) =
               </button>
               <span className="muted">
                 {deviceLabel ??
-                  (stDfuClaimed
-                    ? "ST DFU selected"
-                    : "No DFU device selected (need ST 0483:DF11)")}
+                  (dfuOpened && stDfuClaimed
+                    ? "ST DFU opened"
+                    : awaitingDfuSelect
+                      ? SELECT_STM32_BOOTLOADER_PROMPT
+                      : "No DFU device opened (need ST 0483:DF11)")}
               </span>
             </div>
 
             <p className="muted" style={{ marginTop: "0.4rem", maxWidth: "42rem" }}>
-              Note: <strong>0483:DF11</strong> is the generic ST ROM DFU USB bootloader ID shared by all STM32 microcontrollers. It does <em>not</em> identify your specific flight controller model or target board.
+              Note: <strong>0483:DF11</strong> is the generic ST ROM DFU USB bootloader ID shared by all STM32 microcontrollers. It does <em>not</em> identify your specific flight controller model or target board. After the device is opened, its reported flash size is checked against the selected MCU family.
             </p>
+            {dfuOpened && (
+              <p className="muted" id="dfu-ready" role="status">
+                DFU ready: STM32 BOOTLOADER (0483:DF11) opened
+                {dfuFlashBytes != null ? ` · ${dfuFlashBytes / 1024} KiB flash` : ""}.
+              </p>
+            )}
+            {deviceMcuMismatch && (
+              <div className="fail" role="alert">{deviceMcuMismatch}</div>
+            )}
 
             <div className="row" style={{ marginTop: "0.5rem", alignItems: "center" }}>
               <label
@@ -918,6 +1113,17 @@ export function FlasherPage({ onBusyChange }: { onBusyChange?: (busy: boolean) =
           {flashing && (
             <button type="button" className="danger" onClick={onCancel}>
               Cancel
+            </button>
+          )}
+          {flashFailure && !flashing && (
+            <button
+              type="button"
+              id="flash-again"
+              className="primary"
+              disabled={!parsed || !!parseError || !!validationError || (isLive && (!stDfuClaimed || !dfuOpened || !!deviceMcuMismatch || cdcConnectedLive))}
+              onClick={() => void onFlash()}
+            >
+              Flash again
             </button>
           )}
         </div>
@@ -959,6 +1165,12 @@ export function FlasherPage({ onBusyChange }: { onBusyChange?: (busy: boolean) =
         )}
 
         {error && <div className="fail" style={{ marginTop: "0.65rem" }}>{error}</div>}
+        {flashFailure && (
+          <div className="banner-warn" id="flash-failure" role="alert" style={{ marginTop: "0.65rem" }}>
+            <strong>Flash failed at {flashFailure.stage}.</strong> {flashFailure.message}
+            <p style={{ marginTop: "0.4rem" }}>{FLASH_FAIL_RECOVERY}</p>
+          </div>
+        )}
       </section>
 
       {/* Stage 7 */}
@@ -991,6 +1203,18 @@ export function FlasherPage({ onBusyChange }: { onBusyChange?: (busy: boolean) =
         )}
         </>}
       </section>
+
+      {pendingBl && (
+        <ConfirmDialog
+          open
+          title={bootloaderConfirmTitle(pendingBl)}
+          message={bootloaderConfirmMessage(pendingBl)}
+          confirmLabel={bootloaderConfirmLabel(pendingBl)}
+          danger
+          onCancel={() => setPendingBl(null)}
+          onConfirm={() => void onConfirmBootloader()}
+        />
+      )}
     </div>
   );
 }

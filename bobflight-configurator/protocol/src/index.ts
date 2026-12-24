@@ -123,6 +123,8 @@ export type {
   FlashOptions,
   Flasher,
   FlashDeviceInfo,
+  DfuInspectResult,
+  DfuInspectOptions,
   BobFlightMcu,
 } from "./flasher/types";
 export {
@@ -152,6 +154,7 @@ export {
   BobFlightFlasher,
 } from "./flasher/session";
 export { assertMcuGate, normalizeFirmware } from "./flasher/mcu-gate";
+export { parseDfuFlashLayout, assertMainFlashLayout, planSectorErases } from "./flasher/flash-sectors";
 
 /** Offline motor command simulator; not a hardware controller. */
 export { MockMotorBench } from "./bench-mock";

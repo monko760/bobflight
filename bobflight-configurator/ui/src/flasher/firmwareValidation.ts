@@ -1,15 +1,33 @@
 // Copyright 2026 Robert Leclercq. SPDX-License-Identifier: Apache-2.0
-import { validateF405DiagnosticImage, hasF405DiagnosticMarkers } from '@bobflight/protocol';
+import { validateF405DiagnosticImage, hasF405DiagnosticMarkers, MCU_FLASH_SIZE } from '@bobflight/protocol';
 import { BOARD_OPTIONS, type ParsedHex } from './types';
 const BASE = 0x08000000;
 // Matches the current supported BobFlight F7 linker/publication policies.
 // The physical MCU capacity is NOT permission to overwrite reserved settings.
 const PROGRAM_END = 0x08080000;
+
+/** Plain-language HEX checks. Does not claim the file was built for this exact board. */
+export const HEX_CHECKS_PERFORMED =
+  'Checked file integrity, address range and MCU family. The HEX has no board-identity marker; this is not proof the file was built for this exact board.';
+
 export function validateFirmwareForBoard(image: ParsedHex | null, boardId: string, filename: string | null): string | null {
   const board = BOARD_OPTIONS.find(b => b.boardId === boardId);
   if (!board) return 'Select a supported, buildable board target first.';
   if (!image || !filename) return 'Load the application HEX for the selected board.';
   if (!/\.hex$/i.test(filename)) return 'Load an Intel HEX (.hex) firmware file, not a BIN or manifest.';
+  if (image.regions.length === 0 || image.bytes.length === 0) return 'Firmware image is empty.';
+  const flashBytes = MCU_FLASH_SIZE[board.mcu];
+  const flashEnd = BASE + flashBytes;
+  for (const region of image.regions) {
+    const end = region.address + region.data.length;
+    if (!Number.isSafeInteger(region.address) || !Number.isSafeInteger(end) || region.data.length === 0) {
+      return 'Firmware image has an invalid address range.';
+    }
+    if (region.address < BASE) return `Firmware data is below 0x08000000 (starts at 0x${region.address.toString(16)}).`;
+    if (end > flashEnd) return `Firmware image is too big for the selected board (${board.mcu} flash ends at 0x${flashEnd.toString(16)}).`;
+  }
+  if (image.baseAddress < BASE) return `Firmware data is below 0x08000000 (starts at 0x${image.baseAddress.toString(16)}).`;
+  if (image.bytes.length > flashBytes) return `Firmware image is too big for the selected board (${image.bytes.length} bytes, ${board.mcu} flash is ${flashBytes} bytes).`;
   if (board.imageProfile === 'f405-usb-diagnostic') {
     const hint = /(?:stm32)?([fh]\d{3})(?!\d)/i.exec(filename)?.[1].toUpperCase();
     if (hint && hint !== 'F405') return 'Firmware filename MCU does not match F405.';

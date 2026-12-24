@@ -91,6 +91,20 @@ export function createMockFlasher(): Flasher {
       };
     },
 
+    async inspectDevice(opts?: { expectedMcu?: string }): Promise<FlashDeviceInfo & { opened: boolean; flashBytes: number; layoutName: string }> {
+      const mcu = opts?.expectedMcu;
+      const flashBytes = mcu === "F722" ? MCU_FLASH_SIZE.F722 : MCU_FLASH_SIZE.F745;
+      return {
+        productName: "Mock ST ROM DFU",
+        vendorId: 0x0483,
+        productId: 0xdf11,
+        serialNumber: "MOCK-DFU",
+        opened: true,
+        flashBytes,
+        layoutName: "MOCK — no USB; simulated layout, not a real bootloader",
+      };
+    },
+
     onProgress(cb: ProgressCb): () => void {
       listeners.add(cb);
       return () => {

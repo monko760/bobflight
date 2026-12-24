@@ -237,15 +237,19 @@ function parsed(regions) { return {baseAddress:regions[0].address,regions,bytes:
     // F7: the device's DFU flash-layout descriptor decides size and erase sectors (Config Lead blocker).
     const big=parsed([region(BASE,600*1024)]);
     const small=await run(big,'',{layout:'@Internal Flash /0x08000000/04*032Kg,01*128Kg,01*256Kg'});
-    assert.match(small.error?.message??'',/does not fit this device: image ends at 0x80960000? but DFU reports 512 KiB/);
+    assert.match(small.error?.message??'',/flash size 524288 bytes does not match selected F745 flash \(1048576 bytes\)|does not match selected F745|does not fit this device/);
     assert.equal(small.device.erases.length,0);assert.equal(small.device.writes,0);assert.equal(small.device.outRequests||0,0);
     assert.equal(small.phases.at(-1).phase,'error');assert.equal(small.phases.at(-1).message,small.error.message);
     const full=await run(big,'',{layout:'@Internal Flash /0x08000000/04*032Kg,01*128Kg,03*256Kg'});
     assert.ifError(full.error);
     assert.deepEqual(full.device.erases,[BASE,BASE+32768,BASE+65536,BASE+98304,BASE+131072,BASE+262144,BASE+524288]);
-    // A descriptor with different sector boundaries is followed, not the static table.
+    // Opened DFU geometry must match the selected MCU family before erase.
     const odd=await run(parsed([region(BASE+65536,16)]),'',{layout:'@Internal Flash /0x08000000/02*064Kg,01*128Kg,03*256Kg'});
-    assert.ifError(odd.error);assert.deepEqual(odd.device.erases,[BASE+65536]);
+    assert.match(odd.error?.message??'',/geometry does not match selected F745/);
+    assert.equal(odd.device.erases.length,0);assert.equal(odd.device.writes,0);assert.equal(odd.device.outRequests||0,0);
+    const f722OnF745=await run(image,'',{expectedMcu:'F745',layout:'@Internal Flash /0x08000000/04*016Kg,01*064Kg,03*128Kg'});
+    assert.match(f722OnF745.error?.message??'',/flash size|geometry does not match/);
+    assert.equal(f722OnF745.device.erases.length,0);assert.equal(f722OnF745.device.writes,0);
     for(const layout of ['@Internal Flash /0x08000000/04*032Kg,banana','@Internal Flash /0x08004000/04*032Kg,01*128Kg,03*256Kg',
                          '@Option Bytes /0x1FFF0000/01*032 e','@Internal Flash /0x08000000/00*032Kg']) {
       const bad=await run(image,'',{layout});
