@@ -59,6 +59,17 @@ scopes=values(lines,'scope')+values(lines,'# scope')
 assert len(scopes)==3 and all(s.endswith(',actual_rates,failsafe') for s in scopes),scopes
 assert values(lines,'schema')==['14'] and values(lines,'# schema')==['14']*2,lines
 
+# QA PR #120: dump/diff print binary32 0.8f as 0.800000012 (%.9g); re-applying that dumped
+# line (backup restore) must succeed and keep the stored value.
+lines=run(['set failsafe_throttle 0.8','dump all','diff all'])
+dumped=[l for l in lines if l.startswith('set failsafe_throttle ')]
+assert dumped==['set failsafe_throttle 0.800000012']*2,dumped
+lines=run(['set failsafe_throttle 0.8','set failsafe_throttle 0.35',dumped[0],'get failsafe_throttle','dump all',
+           'set failsafe_throttle 0.80000003','get failsafe_throttle','set failsafe_throttle 0.8000001','get failsafe_throttle'])
+assert 'ok failsafe_throttle=0.8' in lines,lines
+assert rb(lines)==['failsafe_throttle=0.8','failsafe_throttle=0.8','failsafe_throttle=0.8'],rb(lines)
+assert 'set failed' in lines and [l for l in lines if l.startswith('set failsafe_throttle ')][-1]=='set failsafe_throttle 0.800000012',lines
+
 # defaults pid|rates|filters never touch failsafe; `defaults failsafe` is an unknown group.
 lines=run(['set failsafe_procedure land','set failsafe_delay_ms 700','set failsafe_off_delay_ms 4200','set failsafe_throttle 0.5',
            'defaults pid','defaults rates','defaults filters','defaults failsafe']+GETALL)
@@ -74,4 +85,4 @@ lines=run(['set failsafe_procedure land','set failsafe_delay_ms 1250','set fails
 assert rb(lines)==['failsafe_procedure=land','failsafe_delay_ms=1250','failsafe_off_delay_ms=8000','failsafe_throttle=0.6'],rb(lines)
 assert values(lines,'state')[-1]=='saved',lines
 assert [l for l in lines if l.startswith('set failsafe_')]==['set failsafe_procedure land','set failsafe_delay_ms 1250','set failsafe_off_delay_ms 8000','set failsafe_throttle 0.600000024'],lines
-print(f'PASS N4 failsafe settings CLI ({board}): defaults, set/get, bounds + hold/nan/inf rejection, diff/dump, scope ,failsafe, defaults groups untouched, save+reboot')
+print(f'PASS N4 failsafe settings CLI ({board}): defaults, set/get, bounds + hold/nan/inf rejection, diff/dump, binary32 0.8f dump re-apply, scope ,failsafe, defaults groups untouched, save+reboot')

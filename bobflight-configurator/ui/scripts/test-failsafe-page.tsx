@@ -141,6 +141,32 @@ await test("validation: out-of-range and hold disable Apply and show the problem
   flushSync(() => r.root.unmount());
 });
 
+await test("binary32 0.8f printed as 0.800000012 loads and edits without a validation error", async () => {
+  // QA PR #120: the controller may report the stored max 0.8f with extra binary32 digits.
+  const r = await mount({ scope: STORAGE_SCOPE_V14_N4, values: { ...defaults(), failsafe_throttle: "0.800000012" } });
+  assert.ok(await waitFor(() => !!button("Apply failsafe settings")), text());
+  assert.equal(field("failsafe_throttle").value ?? field("failsafe_throttle").getAttribute("value"), "0.800000012");
+  assert.ok(!text().includes("failsafe_throttle must be"), text());
+  setValue("failsafe_procedure", "land");
+  assert.ok(!text().includes("failsafe_throttle must be"), text());
+  assert.ok(!isDisabled(button("Apply failsafe settings")!), "Apply not blocked by loaded 0.800000012");
+  setValue("failsafe_throttle", "0.8");
+  setValue("failsafe_throttle", "0.800000012");
+  assert.ok(!text().includes("failsafe_throttle must be"), text());
+  assert.ok(!isDisabled(button("Apply failsafe settings")!));
+  setValue("failsafe_throttle", "0.8000001");
+  assert.ok(text().includes("failsafe_throttle must be normalized 0.0..0.8."));
+  assert.ok(isDisabled(button("Apply failsafe settings")!));
+  setValue("failsafe_throttle", "0.81");
+  assert.ok(text().includes("failsafe_throttle must be normalized 0.0..0.8."));
+  assert.ok(isDisabled(button("Apply failsafe settings")!));
+  setValue("failsafe_throttle", "0.800000012");
+  flushSync(() => reactProps(button("Apply failsafe settings")!).onClick({}));
+  assert.ok(await waitFor(() => r.sent.includes("set failsafe_procedure land") && text().includes("Applied to controller RAM")), r.sent.join(",") + "\n" + text());
+  assert.deepEqual(r.sent.filter((c) => c.startsWith("set ")), ["set failsafe_procedure land"], "unchanged loaded throttle is not re-sent");
+  flushSync(() => r.root.unmount());
+});
+
 await test("firmware refusal is shown verbatim", async () => {
   const r = await mount({ scope: STORAGE_SCOPE_V14_N4, values: defaults(), refuse: { "set failsafe_delay_ms 700": "set failed\r\n" } });
   assert.ok(await waitFor(() => !!button("Apply failsafe settings")), text());
@@ -159,4 +185,4 @@ await test("armed controller locks editing", async () => {
   flushSync(() => r.root.unmount());
 });
 
-console.log(`PASS N4 Failsafe page: ${passed}/5`);
+console.log(`PASS N4 Failsafe page: ${passed}/6`);

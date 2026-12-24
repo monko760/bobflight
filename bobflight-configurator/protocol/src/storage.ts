@@ -18,7 +18,8 @@ export function failsafeExportValueValid(key:string,value:string):boolean{
  if(key==='failsafe_procedure')return value==='drop'||value==='land';
  if(key==='failsafe_delay_ms')return /^(?:0|[1-9]\d{0,3})$/.test(value)&&Number(value)<=5000;
  if(key==='failsafe_off_delay_ms')return /^(?:0|[1-9]\d{0,4})$/.test(value)&&Number(value)<=10000;
- if(key==='failsafe_throttle')return /^(?:0(?:\.\d+)?|\.\d+)$/.test(value)&&Number(value)<=0.8;
+ /* Compare at binary32 precision: FW stores float and prints %.9g, so 0.8f is exported as 0.800000012. */
+ if(key==='failsafe_throttle'){const n=Number(value);return /^(?:0(?:\.\d+)?|\.\d+)$/.test(value)&&Number.isFinite(n)&&n>=0&&Math.fround(n)<=Math.fround(0.8);}
  return false;
 }
 export const STORAGE_PAYLOAD_BYTES_V13=256;

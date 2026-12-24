@@ -36,6 +36,29 @@ assert.throws(() => p.parseConfigurationExport(exp(PRE, ["set failsafe_procedure
 /* schema 13 export with an N4 scope is not accepted. */
 assert.throws(() => p.parseConfigurationExport(exp(N4, [], "13"), "dump"), /Unsupported export identity/);
 
+/* QA PR #120: FW stores binary32 0.8f and prints it as 0.800000012 (%.9g). That spelling
+ * is the stored max and must be accepted everywhere; values above binary32 0.8f stay rejected. */
+for (const ok of ["set failsafe_throttle 0.800000012", "set failsafe_throttle 0.80000003"]) {
+  assert.ok(p.failsafeExportValueValid("failsafe_throttle", ok.split(" ")[2]), ok);
+  assert.doesNotThrow(() => p.parseConfigurationExport(exp(N4, [ok]), "dump"), ok);
+  assert.doesNotThrow(() => p.parseBackupFile(exp(N4, [ok])), ok);
+  assert.doesNotThrow(() => p.assertSafeBackupCommand(ok), ok);
+  assert.ok(!p.isUnsafeBackupCommand(ok), ok);
+}
+for (const bad of ["set failsafe_throttle 0.80000005", "set failsafe_throttle 0.8000001", "set failsafe_throttle 0.81",
+  "set failsafe_throttle +0.800000012", "set failsafe_throttle 8.00000012e-1", "set failsafe_throttle 0.800000012f"]) {
+  assert.throws(() => p.parseConfigurationExport(exp(N4, [bad]), "dump"), /failsafe|Unsupported/, bad);
+  assert.throws(() => p.parseBackupFile(exp(N4, [bad])), bad);
+  assert.ok(p.isUnsafeBackupCommand(bad), bad);
+}
+{
+  const m = new p.MockFailsafeSettings();
+  assert.equal(m.handle("set failsafe_throttle 0.8", false), "ok failsafe_throttle=0.8\r\n");
+  assert.equal(m.exportValue("failsafe_throttle"), "0.800000012", "mock dump spelling of 0.8f");
+  assert.equal(m.handle("set failsafe_throttle " + m.exportValue("failsafe_throttle"), false), "ok failsafe_throttle=0.8\r\n", "mock restore of dumped 0.8f");
+  assert.equal(m.handle("set failsafe_throttle 0.8000001", false), "set failed\r\n");
+}
+
 /* Backup restore: same allowlist. */
 assert.doesNotThrow(() => p.parseBackupFile(exp(N4, ["set failsafe_procedure land", "set failsafe_throttle 0.5"])));
 assert.throws(() => p.parseBackupFile(exp(PRE, ["set failsafe_procedure land"])));
@@ -60,5 +83,5 @@ for (const c of ["set failsafe_procedure hold", "set failsafe_throttle 0.9", "ge
   assert.equal(m.handle("get failsafe_procedure", false), "failsafe_procedure=land\r\n");
   assert.equal(m.handle("get min_throttle", false), null);
   void lines;
-  console.log("PASS N4 failsafe protocol: pre-N4 + N4 scopes accepted, fail-closed set failsafe_* parsing, backup restore, mock");
+  console.log("PASS N4 failsafe protocol: pre-N4 + N4 scopes accepted, fail-closed set failsafe_* parsing, binary32 0.800000012 throttle round trip, backup restore, mock");
 })().catch((e) => { console.error(e); process.exit(1); });
