@@ -209,6 +209,46 @@ static void case_failsafe(void){
  steps(3100);
  REQUIRE(arming_state()==ARM_DISARMED);
  puts("PASS N6 FAILSAFE switch (LAND): Stage 2 landing runs, then disarms");
+
+ /* QA PR #124: switch-started LAND on a healthy link. ARM off must disarm at
+  * once (next step) and drive DShot 0; it must not wait for the LAND timer. */
+ controls(0,-1);steps(3);
+ setup();
+ REQUIRE(config_set_failsafe_procedure(FAILSAFE_PROCEDURE_LAND));
+ REQUIRE(mode_range_set(MODE_FAILSAFE,true,3,1700,2100));
+ set_aux(3,-1);
+ arm_edge();REQUIRE(arming_state()==ARM_ARMED);
+ controls(0.3f,1);steps(5);
+ set_aux(3,1);step();
+ REQUIRE(arming_state()==ARM_ARMED&&failsafe_stage()==FAILSAFE_STAGE_PROCEDURE);
+ bool landing=false;for(unsigned i=0;i<4;i++)if(accepted[i]>48u)landing=true;
+ REQUIRE(landing);
+ steps(100);REQUIRE(arming_state()==ARM_ARMED);
+ /* Release the FAILSAFE switch too: still LAND, ARM still on. */
+ set_aux(3,-1);steps(5);REQUIRE(arming_state()==ARM_ARMED);
+ controls(0.3f,-1);step(); /* fresh frame, ARM outside its range */
+ REQUIRE(arming_state()==ARM_DISARMED);
+ for(unsigned i=0;i<4;i++)REQUIRE(accepted[i]==0u);
+ /* No auto re-arm while ARM stays off. */
+ steps(50);REQUIRE(arming_state()==ARM_DISARMED);
+ puts("PASS N6 FAILSAFE switch (LAND, healthy RX): ARM off disarms on the next step with DShot 0");
+
+ /* RX-loss LAND stays owned by the failsafe timers: a stale link makes the ARM
+  * input invalid, so the PID loop must not disarm early; LAND still runs. */
+ controls(0,-1);steps(3);
+ setup();
+ REQUIRE(config_set_failsafe_procedure(FAILSAFE_PROCEDURE_LAND));
+ set_aux(3,-1);
+ arm_edge();REQUIRE(arming_state()==ARM_ARMED);
+ controls(0.3f,1);steps(5);
+ for(unsigned k=0;k<600;k++){now+=1000;scheduler_run();bg_failsafe_tick();} /* no fresh frames */
+ REQUIRE(arming_state()==ARM_ARMED&&failsafe_stage()!=FAILSAFE_STAGE_IDLE);
+ bool rxloss_landing=false;for(unsigned i=0;i<4;i++)if(accepted[i]>48u)rxloss_landing=true;
+ REQUIRE(rxloss_landing);
+ for(unsigned k=0;k<6000&&arming_state()==ARM_ARMED;k++){now+=1000;scheduler_run();bg_failsafe_tick();}
+ REQUIRE(arming_state()==ARM_DISARMED);
+ for(unsigned i=0;i<4;i++)REQUIRE(accepted[i]==0u);
+ puts("PASS RX-loss LAND: stale ARM input does not disarm early; LAND timer disarms with DShot 0");
 }
 
 static bool beacon_frame(unsigned tone){for(unsigned i=0;i<4;i++)if(dshot_last_packet(i)!=dshot_encode_beacon(tone,false))return false;return true;}

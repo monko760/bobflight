@@ -71,6 +71,41 @@ async function main() {
     const p = page(s8, false);
     assert.doesNotMatch(text(p.tree), /Radio-switch modes/);
   });
+  // QA PR #124 blocker 2: render ModeReceiver itself (ModesPage only creates the element).
+  const receiverFile = path.resolve(__dirname, '../../ui/src/components/ModeReceiver.tsx');
+  const liveState = { connected: true, reading: { link: 'live', channels: Array(16).fill(0), armed: 0, bench_active: 0 }, changed: [2], error: '' };
+  const { ModeReceiver } = loadUiTs(receiverFile, { '../hooks/useModeReceiver': { auxMicroseconds: (v) => 1500 + Math.round(v * 500), useModeReceiver: () => liveState } });
+  const renderReceiver = (props) => text(ModeReceiver({ drafts: [], editable: true, onAssign: () => {}, ...props }));
+  const NOT_ASSIGNED = /this report does not assign an arm switch from a range/;
+  await test('ModeReceiver copy: 8-mode configured ARM says ARM and radio-switch modes assign a switch', async () => {
+    const assignable = [...receiver(page(s8).tree).props.assignable];
+    assert.deepEqual(assignable, ['ARM', ...NEW]);
+    assert.equal(s8.armSemantics, 'configured');
+    const t = renderReceiver({ assignable });
+    assert.doesNotMatch(t, NOT_ASSIGNED);
+    assert.match(t, /Only the configured ARM range and the radio-switch modes assign a switch\./);
+    assert.match(t, /Angle, Acro and Level ranges do not select a mode\./);
+  });
+  await test('ModeReceiver copy: pre-N6 4-mode configured ARM keeps "Only the configured ARM range assigns a switch."', async () => {
+    const assignable = [...receiver(page(s4).tree).props.assignable];
+    assert.deepEqual(assignable, ['ARM']);
+    const t = renderReceiver({ assignable });
+    assert.doesNotMatch(t, NOT_ASSIGNED);
+    assert.match(t, /Only the configured ARM range assigns a switch\./);
+    assert.doesNotMatch(t, /radio-switch modes/);
+  });
+  await test('ModeReceiver copy: ARM not assignable (preview) still says the report does not assign an arm switch', async () => {
+    for (const assignable of [[], [...NEW]]) {
+      const t = renderReceiver({ assignable });
+      assert.match(t, NOT_ASSIGNED);
+      assert.doesNotMatch(t, /assigns a switch\./);
+    }
+    const preview8 = P.parseModes(mock.handle('modes', false, false));
+    assert.notEqual(preview8.armSemantics, 'configured');
+    assert.ok(![...receiver(page(preview8).tree).props.assignable].includes('ARM'));
+    assert.match(renderReceiver({ assignable: [...receiver(page(preview8).tree).props.assignable] }), NOT_ASSIGNED);
+    assert.match(renderReceiver({}), /Assignment changes a draft that this page can apply\./);
+  });
   console.log('PASS N6 Modes tab: ' + passed + ' tests');
 }
 main().catch((e) => { console.error(e); process.exitCode = 1; });

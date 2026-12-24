@@ -78,7 +78,7 @@ export const ARM_REFUSAL_TEXT: Record<ArmRefusalToken, string> = {
   "gravity-not-ready": "The accelerometer is not qualified for a leveled mode (Angle/Horizon).",
   "gyro-not-ready": "The gyro is not ready.",
   "gyro-unhealthy": "The gyro is unhealthy (status gyro_ok: no).",
-  failsafe: "Failsafe is active (receiver lost or not seen since boot).",
+  failsafe: "Failsafe is active (receiver lost or not seen since boot, or FAILSAFE switch active).",
   prearm: "Prearm switch not active",
   "throttle-not-low": "Throttle is not low.",
   "dshot-unhealthy": "Motor output (DShot) is unhealthy.",

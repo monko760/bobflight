@@ -300,8 +300,11 @@ void loop_pid(void)
     if(!sample_ok || !dshot_is_healthy() || !pid_time_ok) {arming_disarm();arm_low_seen=false;}
     /* On the ground, leveled arming is still refused without attitude. */
     else if(fallback==LEVEL_FALLBACK_ATTITUDE && arming_state()!=ARM_ARMED) {arming_disarm();arm_low_seen=false;}
-    /* Failsafe's own stage timers (DROP / land timer) are what stop motors. */
-    else if(fs_flying) {arm_low_seen=false;}
+    /* Failsafe's own stage timers (DROP / land timer) are what stop motors on a
+     * lost link. N6: the FAILSAFE switch also starts LAND on a healthy link, so a
+     * fresh, valid ARM-off still disarms at once; stale input (RX loss) leaves
+     * arm_input_valid false and RX-loss HOLD/LAND timing unchanged. */
+    else if(fs_flying) {if(arm_input_valid && !arm_requested)arming_disarm();arm_low_seen=false;}
     /* HOLD/LAND above owns stale-link output. Otherwise an invalid input must
      * not create the inactive witness needed for a later arm request. */
     else if(!arm_input_valid || gyro_manual_calibration_active() ||
