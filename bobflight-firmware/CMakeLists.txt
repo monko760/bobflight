@@ -140,6 +140,7 @@ set(BF_COMMON_SOURCES
   src/drivers/blackbox_inputs.c
   src/drivers/rx.c
   src/drivers/crsf.c
+  src/drivers/crsf_telemetry.c
   src/drivers/cli.c
   src/drivers/persist.c
   src/drivers/config_store.c
@@ -367,6 +368,15 @@ if(BOBFLIGHT_HOST_SMOKE AND NOT CMAKE_CROSSCOMPILING)
   target_include_directories(bobflight_n7_level_tuning_persist_test PRIVATE tests)
   target_link_libraries(bobflight_n7_level_tuning_persist_test m)
   add_test(NAME n7_level_tuning_persist COMMAND bobflight_n7_level_tuning_persist_test)
+  # N9: CRSF telemetry runtime (0x08 Battery, 0x1E Attitude, 0x21 Flight Mode, 100 ms round robin).
+  add_executable(bobflight_n9_crsf_telemetry_runtime_test tests/host_n9_crsf_telemetry_runtime.c src/drivers/crsf_telemetry.c src/drivers/crsf.c src/drivers/rx.c src/flight/config.c)
+  target_link_libraries(bobflight_n9_crsf_telemetry_runtime_test m)
+  add_test(NAME n9_crsf_telemetry_runtime COMMAND bobflight_n9_crsf_telemetry_runtime_test)
+  # N9: CRSF telemetry persistence (schema 14 append-only, layout 336 -> 340).
+  add_executable(bobflight_n9_crsf_telemetry_persist_test tests/host_n9_crsf_telemetry_persist.c src/sched/loop_rate_setting.c src/flight/config.c src/flight/mode_range.c src/drivers/sensor_calibration.c src/drivers/power.c)
+  target_include_directories(bobflight_n9_crsf_telemetry_persist_test PRIVATE tests)
+  target_link_libraries(bobflight_n9_crsf_telemetry_persist_test m)
+  add_test(NAME n9_crsf_telemetry_persist COMMAND bobflight_n9_crsf_telemetry_persist_test)
   # N6: radio-switch modes persistence (schema 14 append-only, layout 288 -> 320).
   add_executable(bobflight_n6_modes_persist_test tests/host_n6_modes_persist.c src/sched/loop_rate_setting.c src/flight/config.c src/flight/mode_range.c src/drivers/sensor_calibration.c src/drivers/power.c)
   target_include_directories(bobflight_n6_modes_persist_test PRIVATE tests)
@@ -788,6 +798,8 @@ if(BOBFLIGHT_HOST_SMOKE AND NOT CMAKE_CROSSCOMPILING)
     ${CMAKE_SOURCE_DIR}/tests/host_n6_modes_cli.py $<TARGET_FILE:bobflight_host> ${BOBFLIGHT_BOARD})
   add_test(NAME n7_level_tuning_cli COMMAND ${Python3_EXECUTABLE}
     ${CMAKE_SOURCE_DIR}/tests/host_n7_level_tuning_cli.py $<TARGET_FILE:bobflight_host> ${BOBFLIGHT_BOARD})
+  add_test(NAME n9_crsf_telemetry_cli COMMAND ${Python3_EXECUTABLE}
+    ${CMAKE_SOURCE_DIR}/tests/host_n9_crsf_telemetry_cli.py $<TARGET_FILE:bobflight_host> ${BOBFLIGHT_BOARD})
   add_test(NAME defaults_scoped_cli COMMAND ${Python3_EXECUTABLE}
     ${CMAKE_SOURCE_DIR}/tests/host_defaults_cli.py $<TARGET_FILE:bobflight_host> ${BOBFLIGHT_BOARD})
 

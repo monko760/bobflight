@@ -158,7 +158,7 @@ int main(void){
 
  /* newer_settings: refused load, refused save, stays blocked. */
  memcpy(image,good,sizeof good);
- {uint32_t n=340u; /* newer than the N7 layout (336) */for(unsigned i=0;i<4;i++)image[256+i]=(uint8_t)(n>>(8*i));}
+ {uint32_t n=344u; /* newer than the N9 layout (340) */for(unsigned i=0;i<4;i++)image[256+i]=(uint8_t)(n>>(8*i));}
  boot();
  CHECK(!strcmp(persist_last_error(),"newer_settings"),"newer layout error %s",persist_last_error());
  expect_blocked("newer_settings");

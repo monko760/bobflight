@@ -46,7 +46,8 @@
     "test:settings-diff": "tsc && node tests/settings-diff.cjs",
     "test:older-firmware": "tsc && node tests/older-firmware.cjs",
     "test:f4-min-throttle": "tsc && node tests/f4-min-throttle.cjs",
-    "test:n7-level-tuning": "tsc && node tests/n7-level-tuning.cjs"
+    "test:n7-level-tuning": "tsc && node tests/n7-level-tuning.cjs",
+    "test:n9-crsf-telemetry": "tsc && node tests/n9-crsf-telemetry.cjs"
   },
   "engines": {
     "node": ">=18"

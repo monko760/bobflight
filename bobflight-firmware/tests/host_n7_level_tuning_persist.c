@@ -10,7 +10,7 @@
  *  - invalid stored N7 values (NaN, Inf, out of range, non-integer integer keys)
  *    are refused (invalid_settings);
  *  - nonzero bytes beyond layout 320 in a pre-N7 record are corruption;
- *  - a newer layout (340) is refused as newer_settings.
+ *  - a newer layout (344) is refused as newer_settings.
  * Host evidence only; not hardware flash.
  */
 #include <assert.h>
@@ -47,7 +47,7 @@ static void put_record(uint32_t off,uint32_t schema,uint32_t board_id,uint32_t g
 int main(void){
  const uint32_t tag=rd(settings_v13_record+8);
  CHECK(CONFIG_STORE_SCHEMA==14,"schema stays 14");
- CHECK(LAYOUT_BYTES==336u,"LAYOUT_BYTES %u",(unsigned)LAYOUT_BYTES);
+ CHECK(LAYOUT_BYTES==340u,"LAYOUT_BYTES %u",(unsigned)LAYOUT_BYTES);
  CHECK(LEVEL_LIMIT_OFFSET==320u&&LEVEL_STRENGTH_OFFSET==324u&&LEVEL_MAX_RATE_OFFSET==328u&&LEVEL_HORIZON_OFFSET==332u,"N7 offsets");
 
  /* Fresh save: layout 336, defaults 25, 4, 200, 10, rest zero. */
@@ -55,10 +55,10 @@ int main(void){
  CHECK(level_default(),"boot defaults");
  CHECK(persist_save(),"fresh save: %s",persist_last_error());
  uint8_t rec[PAYLOAD_BYTES];memcpy(rec,saved,sizeof rec);
- CHECK(get32(rec+256)==336u,"saved layout %u",(unsigned)get32(rec+256));
+ CHECK(get32(rec+256)==340u,"saved layout %u",(unsigned)get32(rec+256));
  CHECK(getfloat(rec+320)==25.f&&getfloat(rec+324)==4.f&&getfloat(rec+328)==200.f&&getfloat(rec+332)==10.f,"saved defaults");
  CHECK(rec[77]==4u,"p[77] stays 4");
- for(unsigned i=336;i<PAYLOAD_BYTES;i++)if(rec[i]){CHECK(0,"reserved %u",i);break;}
+ for(unsigned i=340;i<PAYLOAD_BYTES;i++)if(rec[i]){CHECK(0,"reserved %u",i);break;}
 
  /* Round trip. */
  CHECK(configure_reference_aircraft(),"reference aircraft");
@@ -89,8 +89,8 @@ int main(void){
   CHECK(persist_load(),"pre-N7 layout %u load: %s",(unsigned)layouts[li],persist_last_error());
   CHECK(level_default(),"pre-N7 layout %u level defaults",(unsigned)layouts[li]);
   CHECK(!memcmp(saved,n7,320),"pre-N7 layout %u keeps bytes 0..319",(unsigned)layouts[li]);
-  CHECK(get32(saved+256)==336u&&!persist_load_failed(),"pre-N7 layout %u upgraded",(unsigned)layouts[li]);
-  CHECK(persist_save()&&get32(saved+256)==336u&&getfloat(saved+320)==25.f,"save after pre-N7 load writes 336");
+  CHECK(get32(saved+256)==340u&&!persist_load_failed(),"pre-N7 layout %u upgraded",(unsigned)layouts[li]);
+  CHECK(persist_save()&&get32(saved+256)==340u&&getfloat(saved+320)==25.f,"save after pre-N7 load writes 336");
  }
 
  /* Schema 13 record: migrates, level defaults. */
@@ -98,7 +98,7 @@ int main(void){
  CHECK(set_level(60.f,9.f,400.f,80.f),"dirty level before v13 load");
  CHECK(persist_load(),"v13 load: %s",persist_last_error());
  CHECK(level_default()&&!strcmp(persist_stored_schema(),"13"),"v13 level defaults");
- CHECK(get32(saved+256)==336u,"v13 upgraded layout");
+ CHECK(get32(saved+256)==340u,"v13 upgraded layout");
 
  /* Invalid stored values in a 336-byte record are refused. */
  struct{unsigned off;float v;const char*why;}bad[]={
@@ -122,13 +122,13 @@ int main(void){
   memset(flash,255,sizeof flash);put_record(0,14,tag,7,pre,1024,true);reboot();
   CHECK(!persist_load()&&!strcmp(persist_last_error(),"invalid_settings"),"nonzero reserved");}
  /* Nonzero bytes beyond layout 336 are corruption. */
- {uint8_t b[PAYLOAD_BYTES];memcpy(b,n7,sizeof b);b[336]=1;
+ {uint8_t b[PAYLOAD_BYTES];memcpy(b,n7,sizeof b);b[337]=1; /* N9 pad byte */
   memset(flash,255,sizeof flash);put_record(0,14,tag,7,b,1024,true);reboot();
   CHECK(!persist_load()&&!strcmp(persist_last_error(),"invalid_settings"),"nonzero beyond 336");}
  /* Newer layout 340 refused. */
- {uint8_t pre[PAYLOAD_BYTES];memcpy(pre,n7,sizeof pre);wr(pre+256,340u);
+ {uint8_t pre[PAYLOAD_BYTES];memcpy(pre,n7,sizeof pre);wr(pre+256,344u);
   memset(flash,255,sizeof flash);put_record(0,14,tag,7,pre,1024,true);reboot();
-  CHECK(!persist_load()&&!strcmp(persist_last_error(),"newer_settings"),"newer layout 340: %s",persist_last_error());}
+  CHECK(!persist_load()&&!strcmp(persist_last_error(),"newer_settings"),"newer layout 344: %s",persist_last_error());}
 
  if(failures){fprintf(stderr,"%d failure(s)\n",failures);return 1;}
  puts("PASS N7 level tuning persistence: schema 14, layout 336 round trip, pre-N7 layouts 320/288/276/260 and schema 13 load defaults 25/4/200/10, invalid stored values refused");

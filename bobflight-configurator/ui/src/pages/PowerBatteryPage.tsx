@@ -3,7 +3,7 @@ import { useEffect, useRef, useState } from "react";
 import { useHost } from "../hooks/useHost";
 import { isGateBusy } from "../protocol/commandGate";
 import { parsePower, powerKeys, type PowerReading, type PowerKey } from "../protocol/power";
-import type { CliCommand } from "../protocol";
+import { parseStorage, scopeHasCrsfTelemetry, type CliCommand } from "../protocol";
 const labels: Record<PowerKey, string> = {
   voltage_scale: "Voltage divider multiplier", current_mv_per_amp: "Current scale (mV/A; 0 = unavailable)",
   current_offset_mv: "Current zero offset (mV)", cells: "Cell count (1–6; 0 = not configured)",
@@ -23,6 +23,7 @@ export function PowerBatteryPage() {
   const [message, setMessage] = useState("");
   const [busy, setBusy] = useState(false);
   const [measured, setMeasured] = useState("");
+  const [crsfTelemetry, setCrsfTelemetry] = useState(false);
   const [stale, setStale] = useState(false);
   const inFlight = useRef(false), generation = useRef(0);
   const connected = connectionStatus === "connected" && !postFlashGate;
@@ -31,6 +32,9 @@ export function PowerBatteryPage() {
     let timer: ReturnType<typeof setTimeout>;
     setReading(null); setStale(false); setDraft(null); setMessage(""); setError("");
     if (!connected) return;
+    // N9: read-only note only when the firmware advertises crsf_telemetry (never queries get crsf_telemetry here).
+    setCrsfTelemetry(false);
+    host.sendCommand("storage").then(raw => { if (epoch === generation.current) { try { setCrsfTelemetry(scopeHasCrsfTelemetry(parseStorage(raw).scope)); } catch { setCrsfTelemetry(false); } } }).catch(() => {});
     async function poll() {
       if (epoch !== generation.current) return;
       if (!inFlight.current) {
@@ -85,6 +89,7 @@ export function PowerBatteryPage() {
         setDraft(Object.fromEntries(powerKeys.map(k=>[k,String(next[k])])) as Record<PowerKey,string>);
       }catch{setDraft(null);}
     }}/>
+    {connected && crsfTelemetry && <p className="muted" data-testid="power-crsf-telemetry-note">When CRSF telemetry is enabled on the Receiver tab, a valid battery voltage (plus current, consumed mAh and remaining % when those are available) is forwarded to the radio as CRSF Battery (0x08) telemetry.</p>}
     <p className="muted">Voltage source: onboard ADC. Current source: external analog sensor, when fitted and configured.</p>
     {!connected && <p role="status">Connect your board to read battery data.</p>}
     {error && <p className="fail" role="alert">{error}</p>}

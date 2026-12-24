@@ -336,6 +336,10 @@ jobs:
         run: npm --prefix protocol run test:n7-level-tuning
       - name: N7 Angle & Horizon PID section (N7 controls + bounds, pre-N7 honestly disabled without N7 gets, verified Save refreshes status, failed Save does not)
         run: npm --prefix ui run test:n7-level-tuning
+      - name: N9 CRSF telemetry protocol (crsf_telemetry scope 32, 27..32 schema 14 scopes, strict 0|1 set lines only with crsf_telemetry, receiver telemetry keys optional, older-firmware flags pre-N9)
+        run: npm --prefix protocol run test:n9-crsf-telemetry
+      - name: N9 CRSF telemetry Receiver section (toggle + counters, pre-N9 honestly disabled without N9 gets, verified Save refreshes status, failed Save does not, Power & Battery note)
+        run: npm --prefix ui run test:n9-crsf-telemetry
       - name: Bootloader CLI parser, confirmation and transport
         run: npm --prefix protocol run test:bootloader
       - name: WebSerial smoke

@@ -57,5 +57,35 @@ int main(void){
  const hal_pin_t rx[]={HAL_PIN_PACK(0,10),HAL_PIN_PACK(0,3),HAL_PIN_PACK(2,11),HAL_PIN_PACK(0,1)};
  for(unsigned i=0;i<4;i++){hal_uart_cfg_t cfg={routes[i],420000,rx[i],tx[i]};gpio_calls=0;assert(hal_uart_open_cfg(&cfg));assert(enabled_irq==irqs[i]);assert(port.r->BRR==(i?100u:200u));assert(pins[0]==rx[i]&&pins[1]==tx[i]);assert(port.head==0&&port.tail==0);}
  assert(!hal_uart_open_cfg(NULL));hal_uart_cfg_t bad={5,420000,HAL_PIN_PACK(3,2),HAL_PIN_PACK(2,12)};assert(!hal_uart_open_cfg(&bad));
+ /* N9: hal_uart_write never waits on TXE; the TXE interrupt drains the 64-byte TX ring. */
+ {hal_uart_cfg_t cfg={2,420000,HAL_PIN_PACK(0,3),HAL_PIN_PACK(0,2)};hal_uart_t *u=hal_uart_open_cfg(&cfg);assert(u);
+  const uint8_t m[12]={0xc8,10,0x08,1,2,3,4,5,6,7,8,0x5a};
+  port.r->ISR=0; /* TXE held at 0: the old busy-wait gave up and returned a short count */
+  assert(!(port.r->CR1&(1u<<7)));
+  assert(hal_uart_write(u,m,12)==12);
+  assert(port.r->CR1&(1u<<7)); /* TXEIE armed, nothing sent while TXE is 0 */
+  receiver_irq();assert(port.txtail==0&&(port.r->CR1&(1u<<7)));
+  uint8_t out[80];unsigned n=0;
+  for(unsigned guard=0;guard<40&&(port.r->CR1&(1u<<7));guard++){uint16_t before=port.txtail;port.r->ISR=1u<<7;receiver_irq();port.r->ISR=0;if(port.txtail!=before)out[n++]=(uint8_t)port.r->TDR;}
+  assert(n==12&&!memcmp(out,m,12));
+  assert(!(port.r->CR1&(1u<<7))); /* TXEIE disabled once the ring is empty */
+  assert(port.txtail==port.txhead);
+  /* Ring wraps: queue 40 + 20 bytes (indices wrap past 63) and drain in order. */
+  uint8_t a[40],b[20];for(unsigned i=0;i<40;i++)a[i]=(uint8_t)(i+1);for(unsigned i=0;i<20;i++)b[i]=(uint8_t)(100+i);
+  /* first drain moved tail to 12; fill to force wrap */
+  assert(hal_uart_write(u,a,40)==40);assert(hal_uart_write(u,b,20)==20);
+  n=0;for(unsigned guard=0;guard<80&&(port.r->CR1&(1u<<7));guard++){uint16_t before=port.txtail;port.r->ISR=1u<<7;receiver_irq();port.r->ISR=0;if(port.txtail!=before)out[n++]=(uint8_t)port.r->TDR;}
+  assert(n==60&&!memcmp(out,a,40)&&!memcmp(out+40,b,20)&&!(port.r->CR1&(1u<<7)));
+  /* Full ring: 63 bytes fit, one more frame is refused whole (returns 0), queued bytes kept. */
+  uint8_t big[63];for(unsigned i=0;i<63;i++)big[i]=(uint8_t)(200-i);
+  assert(hal_uart_write(u,big,63)==63);assert(hal_uart_write(u,m,12)==0);
+  n=0;for(unsigned guard=0;guard<80&&(port.r->CR1&(1u<<7));guard++){uint16_t before=port.txtail;port.r->ISR=1u<<7;receiver_irq();port.r->ISR=0;if(port.txtail!=before)out[n++]=(uint8_t)port.r->TDR;}
+  assert(n==63&&!memcmp(out,big,63)&&!(port.r->CR1&(1u<<7)));
+  assert(hal_uart_write(u,NULL,3)==0&&hal_uart_write(u,m,0)==0);
+  /* Re-opening the UART drops queued TX bytes and clears TXEIE. */
+  assert(hal_uart_write(u,m,12)==12);u=hal_uart_open_cfg(&cfg);assert(u);
+  assert(port.txhead==0&&port.txtail==0&&!(port.r->CR1&(1u<<7)));
+  port.r->ISR=1u<<7;receiver_irq();assert(port.txtail==0);
+ }
  munmap(region,0x30000);puts("PASS real F7 UART ISR/ring + CRSF: routes/baud, fragmented channels, CRC/error rejection, overflow recovery, freshness and stale-buffer rejection");return 0;
 }

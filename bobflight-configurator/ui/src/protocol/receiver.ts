@@ -5,7 +5,11 @@ export interface ReceiverReading {
   armed: number; bench_active: number; failsafe: number; channels: number[];
   /** CRSF link statistics lines, verbatim from the FC; undefined when the FC omits the key (older firmware). */
   rx_link_stats?: string; rx_link_lq?: string; rx_loss_reason?: string;
+  /** N9 CRSF telemetry TX readback, verbatim; undefined when the FC omits the key (pre-N9 firmware). */
+  telemetry_enabled?: string; telemetry_tx_frames?: string; telemetry_tx_errors?: string;
 }
+/** The three additive N9 keys of the receiver report. */
+export const RECEIVER_TELEMETRY_KEYS = ["telemetry_enabled", "telemetry_tx_frames", "telemetry_tx_errors"] as const;
 /** The three link-statistics keys of the `receiver` report (FW #S2). */
 export const RECEIVER_LINK_KEYS = ["rx_link_stats", "rx_link_lq", "rx_loss_reason"] as const;
 export interface ReceiverLinkView { rx_link_stats: string; rx_link_lq: string; rx_loss_reason: string }
@@ -48,5 +52,6 @@ export function parseReceiver(raw: string): ReceiverReading {
   if (fields.link==="live" && (Number(result.age_ms)<0 || Number(result.age_ms)>250)) throw new Error("Stale receiver response.");
   result.channels=channels;
   for (const key of RECEIVER_LINK_KEYS) if (fields[key]!==undefined) result[key]=fields[key];
+  for (const key of RECEIVER_TELEMETRY_KEYS) if (fields[key]!==undefined) result[key]=fields[key];
   return result as unknown as ReceiverReading;
 }

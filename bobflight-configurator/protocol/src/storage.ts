@@ -4,8 +4,8 @@ import {snapshot,bit,uint,isModeRangeCommand} from './parse-modes';
 export const STORAGE_SCOPE='pid_rates,receiver_uart,receiver_map,mode_ranges,control_selection,accel_calibration,power,dshot,min_throttle,airmode,gyro_lpf_hz,dterm_lpf_hz,pid_yaw_d,loop_rate_hz,gyro_notch1_hz,gyro_notch1_cutoff_hz,gyro_notch2_hz,gyro_notch2_cutoff_hz,rpm_filter_harmonics,rpm_filter_min_hz,rpm_filter_q_x100,motor_poles,motor_direction,align_board_roll,align_board_pitch,align_board_yaw,actual_rates';
 export const STORAGE_SCOPE_V13=STORAGE_SCOPE;
 /** Schema 14 (N3) reports the same scope as schema 13: no new saved settings yet. */
-/** Current schema 14 firmware (N7) reports the scope with `,failsafe,beacon,modes_aux,level_tuning`. */
-export const STORAGE_SCOPE_V14=`${STORAGE_SCOPE},failsafe,beacon,modes_aux,level_tuning`;
+/** Current schema 14 firmware (N9) reports the scope with `,failsafe,beacon,modes_aux,level_tuning,crsf_telemetry`. */
+export const STORAGE_SCOPE_V14=`${STORAGE_SCOPE},failsafe,beacon,modes_aux,level_tuning,crsf_telemetry`;
 /** N4 failsafe settings (schema 14, append-only): N4 firmware appends `,failsafe` to the schema 14 scope. */
 export const STORAGE_SCOPE_V14_PRE_N4=STORAGE_SCOPE;
 export const STORAGE_SCOPE_V14_N4=`${STORAGE_SCOPE},failsafe`;
@@ -17,6 +17,16 @@ export function scopeHasModesAux(scope:string|undefined):boolean{return (scope??
 /** N7 Angle/Horizon tuning (schema 14, append-only): N7 firmware appends `,level_tuning` after `,modes_aux`. */
 export const STORAGE_SCOPE_V14_N7=`${STORAGE_SCOPE},failsafe,beacon,modes_aux,level_tuning`;
 export function scopeHasLevelTuning(scope:string|undefined):boolean{return (scope??'').split(',').includes('level_tuning');}
+/** N9 CRSF telemetry (schema 14, append-only): N9 firmware appends `,crsf_telemetry` after `,level_tuning`. */
+export const STORAGE_SCOPE_V14_N9=`${STORAGE_SCOPE},failsafe,beacon,modes_aux,level_tuning,crsf_telemetry`;
+export function scopeHasCrsfTelemetry(scope:string|undefined):boolean{return (scope??'').split(',').includes('crsf_telemetry');}
+/** Fail-closed check for one exported `set crsf_telemetry <token>` value: exactly 0 or 1. */
+export function crsfTelemetryExportValueValid(value:string):boolean{return value==='0'||value==='1';}
+/** N9 CLI lines the Configurator may send: `get crsf_telemetry` and `set crsf_telemetry 0|1` (strict). */
+export function isCrsfTelemetryCliCommand(cmd:string):boolean{
+ if(cmd==='get crsf_telemetry')return true;
+ const s=/^set crsf_telemetry (\S+)$/.exec(cmd);return !!s&&crsfTelemetryExportValueValid(s[1]);
+}
 export const LEVEL_TUNING_KEYS=['angle_limit_deg','angle_strength','angle_max_rate_dps','horizon_transition_pct'] as const;
 export type LevelTuningKey=typeof LEVEL_TUNING_KEYS[number];
 export const LEVEL_TUNING_DEFAULTS={angle_limit_deg:25,angle_strength:4,angle_max_rate_dps:200,horizon_transition_pct:10} as const;
@@ -54,8 +64,8 @@ export function beaconExportValueValid(key:string,value:string):boolean{
  const n=Number(value);
  return key==='dshot_beacon_tone'?n<=5:n<=1;
 }
-/** Schema 14 scopes accepted from firmware: pre-N4 (no ,failsafe), N4 (,failsafe), N8 (,failsafe,beacon), N6 (,failsafe,beacon,modes_aux), N7 (...,modes_aux,level_tuning). */
-export const STORAGE_SCOPE_V14_ACCEPTED=[STORAGE_SCOPE_V14_PRE_N4,STORAGE_SCOPE_V14_N4,STORAGE_SCOPE_V14_N8,STORAGE_SCOPE_V14_N6,STORAGE_SCOPE_V14_N7] as const;
+/** Schema 14 scopes accepted from firmware: pre-N4 (no ,failsafe), N4 (,failsafe), N8 (,failsafe,beacon), N6 (,failsafe,beacon,modes_aux), N7 (...,modes_aux,level_tuning), N9 (...,level_tuning,crsf_telemetry). */
+export const STORAGE_SCOPE_V14_ACCEPTED=[STORAGE_SCOPE_V14_PRE_N4,STORAGE_SCOPE_V14_N4,STORAGE_SCOPE_V14_N8,STORAGE_SCOPE_V14_N6,STORAGE_SCOPE_V14_N7,STORAGE_SCOPE_V14_N9] as const;
 export function isAcceptedV14Scope(scope:string|undefined):boolean{return (STORAGE_SCOPE_V14_ACCEPTED as readonly string[]).includes(scope??'');}
 export const FAILSAFE_SETTING_KEYS=['failsafe_procedure','failsafe_delay_ms','failsafe_off_delay_ms','failsafe_throttle'] as const;
 export type FailsafeSettingKey=typeof FAILSAFE_SETTING_KEYS[number];
@@ -175,6 +185,10 @@ export function parseConfigurationExport(raw:string,kind:'diff'|'dump'):Configur
    if(/^set (?:angle_|horizon_transition_pct(?:\s|$))/.test(line)){const parts=line.split(' ');
     /* N7: Angle/Horizon lines only from N7 schema 14 firmware (scope ...,modes_aux,level_tuning). */
     if(headers.get('schema')!=='14'||!scopeHasLevelTuning(headers.get('scope'))||!isAcceptedV14Scope(headers.get('scope'))||parts.length!==3||!levelTuningExportValueValid(parts[1],parts[2]))throw Error('Invalid or unsupported exported Angle/Horizon setting');
+    continue;}
+   if(line.startsWith('set crsf_telemetry')){const parts=line.split(' ');
+    /* N9: crsf_telemetry only from N9 schema 14 firmware (scope ...,level_tuning,crsf_telemetry), strict 0|1. */
+    if(headers.get('schema')!=='14'||!scopeHasCrsfTelemetry(headers.get('scope'))||!isAcceptedV14Scope(headers.get('scope'))||parts.length!==3||parts[1]!=='crsf_telemetry'||!crsfTelemetryExportValueValid(parts[2]))throw Error('Invalid or unsupported exported CRSF telemetry setting');
     continue;}
    if(/^beacon(\s|$)/.test(line))throw Error('Unsupported export command');
    if(line.startsWith('set motor_direction ')){if(!importable(headers.get('schema'))||!/^set motor_direction (props-out|props-in)$/.test(line))throw Error('Invalid exported motor direction');continue;}
