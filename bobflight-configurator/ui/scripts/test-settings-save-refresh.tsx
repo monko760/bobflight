@@ -18,6 +18,7 @@ import { RatesPage } from "../src/pages/RatesPage";
 import { PidPage } from "../src/pages/PidPage";
 import { FiltersPage } from "../src/pages/FiltersPage";
 import { SetupPage } from "../src/pages/SetupPage";
+import { BeeperPage } from "../src/pages/BeeperPage";
 import { CliPage } from "../src/pages/CliPage";
 import { Shell, SETTINGS_NOT_LOADED_BANNER } from "../src/App";
 import { createHostWithTransport } from "../src/protocol/createHost";
@@ -225,6 +226,45 @@ async function main() {
     await sleep(400);
     assert.equal(r.stats.refreshCalls, before, "no refresh for version");
     assert.ok(banner(), "banner stays");
+    await r.done();
+  });
+
+  async function beeperDirty() {
+    assert.ok(await waitFor(() => { const el = container.findAll((e) => e.tagName === "SELECT" && e.getAttribute("id") === "dshot_beacon_tone")[0]; return !!el && !!findButton("Save"); }), "beeper loaded: " + pageText().slice(0, 400));
+    await sleep(200);
+    const sel = container.findAll((e) => e.tagName === "SELECT" && e.getAttribute("id") === "dshot_beacon_tone")[0];
+    flushSync(() => reactProps(sel).onChange({ target: { value: "2" } }));
+    await sleep(50);
+  }
+
+  await test("beeper: settings_ok no -> verified Save -> refreshStatus() runs -> settings-not-loaded banner clears, status.settings_ok yes", async () => {
+    const r = await rig();
+    r.render(() => <div><BeeperPage /><Shell /></div>);
+    await r.refresh();
+    assert.ok(await waitFor(() => !!banner()), "banner shown before Save");
+    await beeperDirty();
+    const before = r.stats.refreshCalls;
+    click("Save");
+    assert.ok(await waitFor(() => r.fw.count("save") >= 1 && /saved: /.test(pageText())), "beeper save verified: " + pageText().slice(-500));
+    assert.ok(await waitFor(() => r.stats.refreshCalls > before), "beeper: refreshStatus() ran after the verified Save");
+    assert.ok(await waitFor(() => banner() === null), "beeper: banner cleared without manual Refresh status");
+    assert.equal((r.ctx.status as ParsedStatus).settings_ok, "yes");
+    await r.done();
+  });
+
+  await test("beeper: failed Save -> no refreshStatus(), banner stays (settings_ok no)", async () => {
+    const r = await rig(true);
+    r.render(() => <div><BeeperPage /><Shell /></div>);
+    await r.refresh();
+    assert.ok(await waitFor(() => !!banner()), "banner shown");
+    await beeperDirty();
+    const before = r.stats.refreshCalls;
+    click("Save");
+    assert.ok(await waitFor(() => r.fw.count("save") >= 1 && /save failed/.test(pageText())), "beeper save failed: " + pageText().slice(-500));
+    await sleep(800);
+    assert.equal(r.stats.refreshCalls, before, "no status refresh after a failed Beeper Save");
+    assert.ok(banner(), "banner stays after a failed Beeper Save");
+    assert.equal((r.ctx.status as ParsedStatus).settings_ok, "no");
     await r.done();
   });
 

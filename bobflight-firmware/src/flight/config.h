@@ -120,21 +120,6 @@ bool config_beacon_rx_lost(void);
 bool config_beacon_rx_set(void);
 void config_beacon_defaults(void);
 
-/* N8 DShot beacon settings (schema 14, append-only; LAYOUT_BYTES 276 -> 288).
- *   dshot_beacon_tone     0..5  0 = off, 1..5 = DShot BEACON1..BEACON5
- *   dshot_beacon_rx_lost  0|1   periodic beacon while disarmed after a seen RX link is lost
- *   dshot_beacon_rx_set   0|1   persisted now; wired to the AUX BEEPER mode in N6 */
-bool config_is_beacon_key(const char *key);
-bool config_beacon_get(const char *key, uint32_t *out);
-bool config_beacon_default(const char *key, uint32_t *out);
-/** Whole number within the key's domain. */
-bool config_beacon_value_valid(const char *key, float value);
-bool config_beacon_set(const char *key, float value);
-unsigned config_beacon_tone(void);
-bool config_beacon_rx_lost(void);
-bool config_beacon_rx_set(void);
-void config_beacon_defaults(void);
-
 /** Exact token "props-out" | "props-in" (case-sensitive, no spaces). */
 bool config_motor_direction_parse(const char *text, motor_direction_t *out);
 

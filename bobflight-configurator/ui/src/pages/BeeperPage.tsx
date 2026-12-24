@@ -44,7 +44,7 @@ function parseGet(raw: string, key: string): string {
 }
 
 export function BeeperPage() {
-  const { host, connectionStatus, postFlashGate } = useHost();
+  const { host, connectionStatus, postFlashGate, refreshStatus } = useHost();
   const [busy, setBusy] = useState(false);
   const [storage, setStorage] = useState<StorageSnapshot | null>(null);
   const [supported, setSupported] = useState(false);
@@ -114,6 +114,7 @@ export function BeeperPage() {
       setLoaded(next); setDraft({ ...next });
       setRevision((r) => r + 1);
       setMessage(saved);
+      void refreshStatus?.().catch(() => {}); // F2: re-read status after a verified Save (settings_ok)
     } catch (e) {
       if (token === epoch.current) setError(errorText(e) + ". Some values may already be applied. Reload before retrying.");
     } finally {
