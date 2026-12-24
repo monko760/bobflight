@@ -305,3 +305,26 @@ bool config_failsafe_set(const char *key,float v){
  else g_fs_throttle=v;
  g_fs_revision++;return true;
 }
+
+/* N8 DShot beacon settings (see config.h). */
+static uint32_t g_beacon[3]={0u,0u,0u};
+static int beacon_index(const char *key){
+ if(!key)return -1;
+ if(!strcmp(key,"dshot_beacon_tone"))return 0;
+ if(!strcmp(key,"dshot_beacon_rx_lost"))return 1;
+ if(!strcmp(key,"dshot_beacon_rx_set"))return 2;
+ return -1;
+}
+bool config_is_beacon_key(const char *key){return beacon_index(key)>=0;}
+bool config_beacon_get(const char *key,uint32_t *out){int i=beacon_index(key);if(i<0||!out)return false;*out=g_beacon[i];return true;}
+bool config_beacon_default(const char *key,uint32_t *out){if(beacon_index(key)<0||!out)return false;*out=0u;return true;}
+bool config_beacon_value_valid(const char *key,float v){
+ int i=beacon_index(key);
+ if(i<0||!isfinite(v)||v<0.f||v!=floorf(v))return false;
+ return v<=(i==0?5.f:1.f);
+}
+bool config_beacon_set(const char *key,float v){int i=beacon_index(key);if(i<0||!config_beacon_value_valid(key,v))return false;g_beacon[i]=(uint32_t)v;return true;}
+unsigned config_beacon_tone(void){return (unsigned)g_beacon[0];}
+bool config_beacon_rx_lost(void){return g_beacon[1]!=0u;}
+bool config_beacon_rx_set(void){return g_beacon[2]!=0u;}
+void config_beacon_defaults(void){g_beacon[0]=g_beacon[1]=g_beacon[2]=0u;}

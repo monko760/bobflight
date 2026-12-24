@@ -12,6 +12,7 @@ import { PortsPage } from "./pages/PortsPage";
 import { ConfigurationPage } from "./pages/ConfigurationPage";
 import { PowerBatteryPage } from "./pages/PowerBatteryPage";
 import { FailsafePage } from "./pages/FailsafePage";
+import { BeeperPage } from "./pages/BeeperPage";
 import { ReceiverPage } from "./pages/ReceiverPage";
 import { ModesPage } from "./pages/ModesPage";
 import { MotorsPage } from "./pages/MotorsPage";
@@ -28,6 +29,7 @@ type Tab =
   | "configuration"
   | "power"
   | "failsafe"
+  | "beeper"
   | "receiver"
   | "modes"
   | "motors"
@@ -45,6 +47,7 @@ const GATED_TABS: ReadonlySet<Tab> = new Set([
   "configuration",
   "power",
   "failsafe",
+  "beeper",
   "receiver",
   "modes",
   "motors",
@@ -108,6 +111,7 @@ export function Shell() {
               ["configuration", "Configuration"],
               ["power", "Power & Battery"],
               ["failsafe", "Failsafe"],
+              ["beeper", "Beeper"],
               ["receiver", "Receiver"],
               ["modes", "Modes"],
               ["motors", "Motors"],
@@ -154,6 +158,7 @@ export function Shell() {
           {tab === "configuration" && <ConfigurationPage />}
           {tab === "power" && <PowerBatteryPage />}
           {tab === "failsafe" && <FailsafePage />}
+          {tab === "beeper" && <BeeperPage />}
           {tab === "receiver" && <ReceiverPage />}
           {tab === "modes" && <ModesPage />}
           {tab === "motors" && <MotorsPage />}

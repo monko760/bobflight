@@ -172,7 +172,7 @@ async function main() {
     assert.equal(r.fw.count("save"), savesBefore);
     assert.match(pageText(), /unsaved changes/);
     // N4: a schema 13 export has the pre-N4 scope (no ,failsafe) and no failsafe lines.
-    const carry = dump.replace("# schema: 14", "# schema: 13").replace(",failsafe", "").split("\n").filter((l) => !l.startsWith("set failsafe_")).join("\n");
+    const carry = dump.replace("# schema: 14", "# schema: 13").replace(",failsafe,beacon", "").split("\n").filter((l) => !l.startsWith("set failsafe_") && !l.startsWith("set dshot_beacon_")).join("\n");
     assert.equal(parseBackupFile(carry).schema, "13");
     await r.host.sendBackupCommand!("set rate_max_roll 800");
     await pick(carry, "schema13-carry.txt");

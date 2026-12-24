@@ -22,7 +22,7 @@ static void cmd_storage(void)
     int n = snprintf(buf, sizeof(buf),
         "storage_api: 1\r\nbackend: %s\r\nschema: %u\r\nstate: %s\r\n"
         "dirty: %u\r\ngeneration: %lu\r\nlast_error: %s\r\n"
-        "scope: pid_rates,receiver_uart,receiver_map,mode_ranges,control_selection,accel_calibration,power,dshot,min_throttle,airmode,gyro_lpf_hz,dterm_lpf_hz,pid_yaw_d,loop_rate_hz,gyro_notch1_hz,gyro_notch1_cutoff_hz,gyro_notch2_hz,gyro_notch2_cutoff_hz,rpm_filter_harmonics,rpm_filter_min_hz,rpm_filter_q_x100,motor_poles,motor_direction,align_board_roll,align_board_pitch,align_board_yaw,actual_rates,failsafe\r\n"
+        "scope: pid_rates,receiver_uart,receiver_map,mode_ranges,control_selection,accel_calibration,power,dshot,min_throttle,airmode,gyro_lpf_hz,dterm_lpf_hz,pid_yaw_d,loop_rate_hz,gyro_notch1_hz,gyro_notch1_cutoff_hz,gyro_notch2_hz,gyro_notch2_cutoff_hz,rpm_filter_harmonics,rpm_filter_min_hz,rpm_filter_q_x100,motor_poles,motor_direction,align_board_roll,align_board_pitch,align_board_yaw,actual_rates,failsafe,beacon\r\n"
         "armed: %u\r\nbench_active: %u\r\ncalibration_active: %u\r\nflight_enabled: %u\r\n"
         /* Additive (D1): after every field existing parsers read, before the end marker. */
         "accel_cal_saved: %s\r\n"
@@ -85,7 +85,7 @@ static void cmd_config_export(bool full)
     bool ok = export_append(out, sizeof(out), &used,
         "# bobflight_config: 1\r\n# schema: %u\r\n# board: %s\r\n"
         "# firmware: %s\r\n# kind: %s\r\n# mode_count: %u\r\n"
-        "# scope: pid_rates,receiver_uart,receiver_map,mode_ranges,control_selection,accel_calibration,power,dshot,min_throttle,airmode,gyro_lpf_hz,dterm_lpf_hz,pid_yaw_d,loop_rate_hz,gyro_notch1_hz,gyro_notch1_cutoff_hz,gyro_notch2_hz,gyro_notch2_cutoff_hz,rpm_filter_harmonics,rpm_filter_min_hz,rpm_filter_q_x100,motor_poles,motor_direction,align_board_roll,align_board_pitch,align_board_yaw,actual_rates,failsafe\r\n"
+        "# scope: pid_rates,receiver_uart,receiver_map,mode_ranges,control_selection,accel_calibration,power,dshot,min_throttle,airmode,gyro_lpf_hz,dterm_lpf_hz,pid_yaw_d,loop_rate_hz,gyro_notch1_hz,gyro_notch1_cutoff_hz,gyro_notch2_hz,gyro_notch2_cutoff_hz,rpm_filter_harmonics,rpm_filter_min_hz,rpm_filter_q_x100,motor_poles,motor_direction,align_board_roll,align_board_pitch,align_board_yaw,actual_rates,failsafe,beacon\r\n"
         "# excludes: gyro_calibration\r\n",
         (unsigned)CONFIG_STORE_SCHEMA, b ? b->board_id : "unknown", BOBFLIGHT_VERSION_STRING, full ? "dump" : "diff", (unsigned)MODE_COUNT);
     gyro_calibration_info_t cal;gyro_calibration_info(&cal);
@@ -115,6 +115,16 @@ static void cmd_config_export(bool full)
             ok = config_failsafe_get(fk[i], &value) && config_failsafe_default(fk[i], &def);
             if (ok && (full || value != def))
                 ok = export_append(out, sizeof(out), &used, "set %s %.9g\r\n", fk[i], (double)value);
+        }
+    }
+    /* N8 DShot beacon settings: dump lists all three; diff only the non-default ones. */
+    {
+        static const char *const bk[3] = {"dshot_beacon_tone", "dshot_beacon_rx_lost", "dshot_beacon_rx_set"};
+        for (unsigned i = 0; ok && i < 3; ++i) {
+            uint32_t value = 0u, def = 0u;
+            ok = config_beacon_get(bk[i], &value) && config_beacon_default(bk[i], &def);
+            if (ok && (full || value != def))
+                ok = export_append(out, sizeof(out), &used, "set %s %lu\r\n", bk[i], (unsigned long)value);
         }
     }
     /* Schema 10 motor_direction token (default props-out). */

@@ -7,7 +7,7 @@
 import assert from "node:assert/strict";
 import { flushSync } from "react-dom";
 import { createRoot, type Root } from "react-dom/client";
-import { STORAGE_SCOPE, STORAGE_SCOPE_V14 } from "@bobflight/protocol";
+import { STORAGE_SCOPE, STORAGE_SCOPE_V14, STORAGE_SCOPE_V14_N4 } from "@bobflight/protocol";
 import { installFakeDom, type FakeElement } from "./fixtures/fakeDom";
 import { Shell } from "../src/App";
 import {
@@ -159,7 +159,7 @@ function assertHonestOlderCopy(text: string) {
 }
 
 async function main() {
-  await test("current N4 schema 14 + full scope (with ,failsafe) → banner silent", async () => {
+  await test("current N8 schema 14 + full scope (with ,failsafe,beacon) → banner silent", async () => {
     const r = shellRig(makeHost(storageReply(14, STORAGE_SCOPE_V14)));
     r.render();
     assert.ok(await waitFor(() => r.hostRig.sent.includes("storage")), r.hostRig.sent.join(","));
@@ -181,12 +181,20 @@ async function main() {
     r.unmount();
   });
 
-  await test("pre-N4 schema 14 missing ,failsafe → banner shown naming failsafe", async () => {
+  await test("N4 schema 14 missing ,beacon → banner shown naming beacon", async () => {
+    const r = shellRig(makeHost(storageReply(14, STORAGE_SCOPE_V14_N4)));
+    r.render();
+    assert.ok(await waitFor(() => !!banner()), pageText());
+    assert.match(visibleText(banner()!), /storage scope is missing: beacon\./);
+    r.unmount();
+  });
+
+  await test("pre-N4 schema 14 missing ,failsafe → banner shown naming failsafe, beacon", async () => {
     const r = shellRig(makeHost(storageReply(14, STORAGE_SCOPE)));
     r.render();
     assert.ok(await waitFor(() => !!banner()), pageText());
     const text = visibleText(banner()!);
-    assert.match(text, /storage scope is missing: failsafe\./);
+    assert.match(text, /storage scope is missing: failsafe, beacon\./);
     assert.match(text, /storage schema 14; this Configurator expects schema 14/);
     assert.equal(byTestId("older-firmware-still-works") && visibleText(byTestId("older-firmware-still-works")!), OLDER_FIRMWARE_STILL_WORKS);
     assert.equal(byTestId("older-firmware-update") && visibleText(byTestId("older-firmware-update")!), OLDER_FIRMWARE_UPDATE_TEXT);
@@ -201,7 +209,7 @@ async function main() {
     r.render();
     assert.ok(await waitFor(() => !!banner()), pageText());
     const text = visibleText(banner()!);
-    assert.match(text, /missing: dshot, actual_rates, failsafe/);
+    assert.match(text, /missing: dshot, actual_rates, failsafe, beacon/);
     assert.match(text, /storage schema 14/);
     r.unmount();
   });

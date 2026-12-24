@@ -57,6 +57,7 @@ static void cli_write_str(const char *s)
 #include "drivers/rpm_filter_cli.h"
 #include "drivers/motor_direction_cli.h"
 #include "drivers/failsafe_cli.h"
+#include "drivers/beacon_cli.h"
 #include "drivers/defaults_cli.h"
 
 static void cmd_control_mode(void)
@@ -322,6 +323,9 @@ static void cmd_get(const char *key)
     if (cmd_get_failsafe(key)) {
         return;
     }
+    if (cmd_get_beacon(key)) {
+        return;
+    }
     if (strcmp(key, "loop_rate_hz") == 0) {
         snprintf(buf, sizeof(buf), "loop_rate_hz=%lu\r\n", (unsigned long)loop_rate_setting_get());
         cli_write_str(buf);
@@ -357,6 +361,10 @@ static void cmd_set(const char *key, const char *valstr)
     }
     /* N4 failsafe settings: token / strict decimal checks, disarmed only. */
     if (cmd_set_failsafe(key, valstr)) {
+        return;
+    }
+    /* N8 DShot beacon settings: strict integer checks, disarmed only. */
+    if (cmd_set_beacon(key, valstr)) {
         return;
     }
     /* motor_direction (schema 10): motor-test refusal and token check. */
@@ -573,6 +581,9 @@ static void handle_line(char *line)
     } else if (strcmp(line, "motor_seq") == 0) {
         if (bench_motor_seq_start()) cli_write_str("sequence running: RR FR RL FL, 1s each - watch spin direction\r\n");
         else cli_write_str("motor_seq refused (disarmed, USB CDC and healthy DShot required)\r\n");
+    } else if (strcmp(line, "beacon") == 0 || strncmp(line, "beacon ", 7) == 0) {
+        /* N8: `beacon test [1..5]`, disarmed-only DShot beacon pulse. */
+        (void)cmd_beacon(line);
     } else if (strcmp(line, "dshot") == 0) {
         char buf[48];
         snprintf(buf, sizeof(buf), "dshot: %u kbps\r\n", dshot_speed_kbps());

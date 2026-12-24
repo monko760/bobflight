@@ -8,6 +8,7 @@
 #include "sched/scheduler.h"
 #include "drivers/gyro.h"
 #include "drivers/dshot.h"
+#include "drivers/beacon.h"
 #include "drivers/rx.h"
 #include "drivers/cli.h"
 #include "flight/pid.h"
@@ -178,6 +179,9 @@ static float nominal_pid_dt(void)
     const uint32_t denom = st && st->pid_process_denom ? st->pid_process_denom : 1u;
     return nominal_gyro_dt() * (float)denom;
 }
+
+/* Weak: tasks-only unit tests without the N8 beacon runtime. */
+__attribute__((weak)) void beacon_tick(uint32_t now_ms) { (void)now_ms; }
 
 void loop_gyro(void)
 {
@@ -394,6 +398,7 @@ void loop_mixer_dshot(void)
     const bool switch_was_enabled=switch_enabled;
     const float switch_output=bench_switch_output();
     if(switch_was_enabled)for(unsigned i=0;i<MIXER_MOTOR_COUNT;i++)g_motors[i]=switch_output;
+    beacon_tick(hal_millis()); /* N8: RX-seen tracking + periodic RX_LOST beacon (queued for this frame) */
     dshot_write(g_motors);
 #if defined(BOBFLIGHT_MCU) || defined(BOBFLIGHT_CAPTURE_TASK_TEST)
     if(recorder_active()){
