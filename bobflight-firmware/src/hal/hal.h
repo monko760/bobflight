@@ -129,6 +129,11 @@ bool hal_tim_dma_start_burst(hal_tim_dma_t *t, const uint16_t *words, size_t n);
  * because the previous burst was still running. Backends without it (weak
  * default in dshot.c) report false: every failure counts as a hard failure. */
 bool hal_tim_dma_last_failure_busy(void);
+/* F1: optional. Drive the motor outputs idle: disable the TX DMA streams and
+ * the motor timers, clear the compare registers and load them (UG), and reset
+ * the busy-drop/pending state. Backends without DMA (weak default in dshot.c)
+ * do nothing. Called by dshot.c when a sustained busy-drop run latches. */
+void hal_tim_dma_stop(void);
 /** Re-time the DShot bit clock (300000 or 600000 Hz); false if invalid. */
 bool hal_tim_dma_set_bit_rate(uint32_t hz);
 

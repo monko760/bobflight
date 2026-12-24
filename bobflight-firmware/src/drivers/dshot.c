@@ -41,6 +41,7 @@ static bool g_output_ok;
  * hardware fault and latches immediately, as before. Latched until
  * dshot_init (reboot). */
 __attribute__((weak)) bool hal_tim_dma_last_failure_busy(void) { return false; }
+__attribute__((weak)) void hal_tim_dma_stop(void) { }
 #define DSHOT_FAIL_LATCH_FRAMES 16u
 static unsigned g_fail_frames;
 static unsigned g_kbps = DSHOT_KBPS_300;
@@ -199,6 +200,13 @@ void dshot_write(const float motor[DSHOT_MOTOR_COUNT])
     }
     if (hard || g_fail_frames >= DSHOT_FAIL_LATCH_FRAMES) {
         g_output_ok = false; /* sustained: dshot_is_healthy() false, motors cut */
+        if (!hard) {
+            /* A busy-dropped frame leaves the previous burst running. Once the
+             * run is sustained (hung DMA) nothing else stops it: later zero /
+             * disarmed frames are dropped as busy too. Drive the outputs idle
+             * (streams off, timers off, CCR=0). Hard faults already stopped. */
+            hal_tim_dma_stop();
+        }
         arming_disarm();
     }
 }

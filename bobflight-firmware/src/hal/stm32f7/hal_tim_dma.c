@@ -210,3 +210,8 @@ bool hal_tim_dma_start_burst(hal_tim_dma_t *slot,const uint16_t *words,size_t n)
  * the previous burst still running (frame dropped, previous burst left
  * running). False for DMA error flags or a stream that would not disable. */
 bool hal_tim_dma_last_failure_busy(void) { return last_busy; }
+
+/* F1: exported stop() for the dshot.c busy-run latch. Disables DIER/CEN on both
+ * motor timers, zeroes CCR1..4 and issues UG so the active compares go to 0,
+ * disables both TX DMA streams, and clears pending/dropping. */
+void hal_tim_dma_stop(void) { stop(); }
