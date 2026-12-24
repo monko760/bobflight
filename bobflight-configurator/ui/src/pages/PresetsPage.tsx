@@ -51,6 +51,7 @@ export function PresetsPage() {
   const [applying, setApplying] = useState(false);
   const [storagePending, setStoragePending] = useState(false);
   const [error, setError] = useState("");
+  const [applyError, setApplyError] = useState("");
   const [message, setMessage] = useState("");
   const [progress, setProgress] = useState("");
   const [revision, setRevision] = useState(0);
@@ -63,6 +64,8 @@ export function PresetsPage() {
     [category, query],
   );
   const selected = BOBFLIGHT_PRESETS.find((p) => p.id === selectedId) ?? null;
+  const selectedRef = useRef(selected);
+  selectedRef.current = selected;
   const compat = selected ? checkPresetCompatibility(selected, storage?.scope) : null;
 
   const loadPreview = useCallback(async (preset: BobFlightPreset | null) => {
@@ -100,6 +103,8 @@ export function PresetsPage() {
     return () => { epoch.current++; };
   }, [loadPreview, selected]);
 
+  useEffect(() => () => { abort.current?.abort(); }, []);
+
   const armed = !!storage?.armed;
   const benchActive = !!storage?.benchActive;
   const calibrationActive = !!storage?.calibrationActive;
@@ -127,15 +132,17 @@ export function PresetsPage() {
     abort.current = new AbortController();
     setApplying(true);
     setError("");
+    setApplyError("");
     setMessage("");
     setProgress("");
     try {
-      let live = storage;
+      let live: StorageSnapshot;
       try {
         live = parseStorage(await host.sendCommand("storage"));
         if (token === epoch.current) setStorage(live);
-      } catch {
-        live = storage;
+      } catch (e) {
+        setApplyError(`Preset apply refused: storage status could not be read (${errorText(e)}). Nothing was sent.`);
+        return;
       }
       const outcome = await applyPresetSequence({
         send: async (cmd) => {
@@ -157,6 +164,7 @@ export function PresetsPage() {
           if (token === epoch.current) setProgress(`Applying ${p.index} of ${p.total}: ${p.command}`);
         },
       });
+      if (outcome.status !== "ok") setApplyError(outcome.reason);
       if (token !== epoch.current) return;
       if (outcome.status === "ok") {
         setMessage(RAM_ONLY_MESSAGE);
@@ -165,7 +173,6 @@ export function PresetsPage() {
         setRevision((r) => r + 1);
         await loadPreview(selected);
       } else {
-        setError(outcome.reason);
         setApplying(false);
         setProgress("");
         if (outcome.appliedCount > 0) {
@@ -174,12 +181,10 @@ export function PresetsPage() {
         }
       }
     } catch (e) {
-      if (token === epoch.current) setError(errorText(e));
+      setApplyError(errorText(e));
     } finally {
-      if (token === epoch.current) {
-        setApplying(false);
-        setProgress("");
-      }
+      setApplying(false);
+      setProgress("");
     }
   }
 
@@ -250,8 +255,9 @@ export function PresetsPage() {
                 type="button"
                 data-testid={`preset-${preset.id}`}
                 aria-pressed={selectedItem}
+                disabled={applying}
                 className={selectedItem ? "primary" : "ghost"}
-                onClick={() => { setSelectedId(preset.id); setMessage(""); setError(""); }}
+                onClick={() => { if (applying) return; setSelectedId(preset.id); setMessage(""); setError(""); setApplyError(""); }}
                 style={{ width: "100%", textAlign: "left" }}
               >
                 <strong>{preset.title}</strong>
@@ -346,13 +352,13 @@ export function PresetsPage() {
         </section>
       )}
 
-      {error && <p className="fail" role="alert" data-testid="preset-error">{error}</p>}
+      {(applyError || error) && <p className="fail" role="alert" data-testid="preset-error">{[applyError, error].filter(Boolean).join(" ")}</p>}
 
       <StoragePanel
         revision={revision}
         blocked={busy || applying || !connected}
         onPending={setStoragePending}
-        onRestored={() => { void loadPreview(selected); }}
+        onRestored={() => { void loadPreview(selectedRef.current); }}
       />
     </div>
   );

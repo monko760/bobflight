@@ -135,6 +135,19 @@ test('buildPresetPreview: changed vs unchanged rows and missing keys', () => {
   const missing = p.buildPresetPreview(level, preN7dump);
   assert.equal(missing.changedCount, level.commands.length);
   assert.ok(missing.rows.every((r) => r.currentValue === null && r.changed === true));
+
+  const fwFloatDump = dump(p.STORAGE_SCOPE_V14_N9, DEFAULT_DUMP_CMDS.map((c) => c === 'set pid_roll_p 0.002' ? 'set pid_roll_p 0.00200000009' : c));
+  const tune = p.presetById('tune-5in-freestyle');
+  const fwFloat = p.buildPresetPreview(tune, fwFloatDump);
+  const rollP = fwFloat.rows.find((r) => r.key === 'pid_roll_p');
+  assert.equal(rollP.currentValue, '0.00200000009');
+  assert.equal(rollP.nextValue, '0.0024');
+  assert.equal(rollP.changed, true);
+  const noisy = p.presetById('tune-5in-noisy');
+  const sameP = p.buildPresetPreview({ ...noisy, commands: ['set pid_roll_i 0.001'] }, fwFloatDump);
+  assert.equal(sameP.rows[0].currentValue, '0.001');
+  const fwI = p.buildPresetPreview({ ...noisy, commands: ['set pid_roll_i 0.001'] }, dump(p.STORAGE_SCOPE_V14_N9, DEFAULT_DUMP_CMDS.map((c) => c === 'set pid_roll_i 0.001' ? 'set pid_roll_i 0.00100000005' : c)));
+  assert.equal(fwI.changedCount, 0, 'firmware %.9g spelling of 0.001f matches preset 0.001');
 });
 
 const okGuards = { connected: true, postFlashGate: false, armed: false, benchActive: false, calibrationActive: false };
@@ -224,6 +237,16 @@ const okGuards = { connected: true, postFlashGate: false, armed: false, benchAct
     });
     assert.equal(aborted.status, 'cancelled');
     assert.equal(aborted.appliedCount, 1);
+    assert.equal(sent.includes('save'), false);
+
+    sent.length = 0;
+    const closed = await p.applyPresetSequence({
+      send: async (cmd) => { sent.push(cmd); throw new Error('port closed'); },
+      preset, guards: okGuards, storageScope: p.STORAGE_SCOPE_V14_N9,
+    });
+    assert.equal(closed.status, 'error');
+    assert.match(closed.reason, /Transport\/connection error|No reply was received/);
+    assert.doesNotMatch(closed.reason, /Controller reply: port closed/);
     assert.equal(sent.includes('save'), false);
   });
 

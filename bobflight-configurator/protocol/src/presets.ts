@@ -211,7 +211,7 @@ export const BOBFLIGHT_PRESETS: readonly BobFlightPreset[] = [
     id: "level-beginner-gentle",
     title: "Beginner Gentle Level",
     category: "level",
-    summary: "Lower Angle limit, strength, and max rate with a wider Horizon blend for first flights.",
+    summary: "Lower Angle limit, strength, and max rate, with a wider full-Angle stick zone for first flights.",
     requiredScopes: ["level_tuning"],
     commands: [
       "set angle_limit_deg 20",
@@ -484,8 +484,8 @@ export async function applyPresetSequence(o: ApplyPresetSequenceOptions): Promis
       reply = await o.send(command);
     } catch (e) {
       const message = e instanceof Error ? e.message : String(e);
-      const disconnected = /disconnected/i.test(message);
-      const noReply = disconnected || /timed out|empty response|not connected/i.test(message);
+      const disconnected = /disconnected|port closed/i.test(message);
+      const noReply = disconnected || /timed out|empty response|not connected|port closed/i.test(message);
       return {
         status: "error",
         appliedCount,
