@@ -76,7 +76,15 @@ export function PowerBatteryPage() {
   const remaining = reading && reading.capacity_mah > 0 ? Math.max(0, 100*(1-reading.consumed_mah/reading.capacity_mah)) : undefined;
   return <div className="panel">
     <h2>Power &amp; Battery</h2>
-    <StoragePanel requiredScope="power" blocked={busy||!draft||!reading||powerKeys.some(k=>!draft[k].trim()||Number(draft[k])!==reading[k])}/>
+    <StoragePanel requiredScope="power" blocked={busy||!draft||!reading||powerKeys.some(k=>!draft[k].trim()||Number(draft[k])!==reading[k])} onRestored={async()=>{
+      try{
+        const epoch=generation.current;
+        const next=parsePower(await host.sendCommand("power"));
+        if(epoch!==generation.current)return;
+        setReading(next);setStale(false);setError("");
+        setDraft(Object.fromEntries(powerKeys.map(k=>[k,String(next[k])])) as Record<PowerKey,string>);
+      }catch{setDraft(null);}
+    }}/>
     <p className="muted">Voltage source: onboard ADC. Current source: external analog sensor, when fitted and configured.</p>
     {!connected && <p role="status">Connect your board to read battery data.</p>}
     {error && <p className="fail" role="alert">{error}</p>}

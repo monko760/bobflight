@@ -28,6 +28,9 @@ import { MockMotorDirection, type MotorDirectionMockScenario } from "./motor-dir
 import { isRpmFilterKey } from "./rpm-filter";
 import { DEFAULTS_GROUP_KEYS, isDefaultsGroup } from "./defaults-scoped";
 import { DEFAULTS_MOCK_ERROR_LINES, MOCK_BARE_DEFAULTS_REPLY, type DefaultsMockScenario } from "./defaults-scoped-mock";
+import { STORAGE_SCOPE_V14, isBoardAlignmentCommand } from "./storage";
+import { DEFAULT_SETTING_VALUES } from "./settings";
+import { restoreReplyFailed } from "./backup-restore";
 
 /** Path prefix for MockSerial ports (enumerate + connect). */
 export const MOCK_PORT_PATH = "mock://bobflight";
@@ -134,6 +137,12 @@ export class MockSerial extends EventEmitter {
   }
   /** Numeric store mirroring bf_config_t floats. */
   private settings: Record<SettingsKey, number>;
+  /** Mock RAM storage (host_sim: not physical flash). */
+  private storageState: "saved" | "dirty" = "saved";
+  private storageGeneration = 1;
+  private dshotKbps: 300 | 600 = 300;
+  private align = { roll: 0, pitch: 0, yaw: 0 };
+  private power = { voltage_scale: 11, current_mv_per_amp: 0, current_offset_mv: 0, cells: 4, warning_cell_v: 3.5, critical_cell_v: 3.3, capacity_mah: 1300 };
   private readonly opts: Required<
     Pick<MockSerialOptions, "gyroHealthy" | "failsafeActive" | "boardId">
   >;
@@ -171,6 +180,100 @@ export class MockSerial extends EventEmitter {
     this.modesPorts.reset();
     this.dshotBidir = this.bootBidir();
     this.settings = cloneDefaultSettingValues();
+    this.storageState = "saved";
+    this.storageGeneration = 1;
+    this.dshotKbps = 300;
+    this.align = { roll: 0, pitch: 0, yaw: 0 };
+    this.power = { voltage_scale: 11, current_mv_per_amp: 0, current_offset_mv: 0, cells: 4, warning_cell_v: 3.5, critical_cell_v: 3.3, capacity_mah: 1300 };
+  }
+
+  private markDirty(): void { this.storageState = "dirty"; }
+
+  private storageReply(): string {
+    return [
+      "storage_api: 1", "backend: host_sim", "schema: 14", `state: ${this.storageState}`, `dirty: ${this.storageState === "dirty" ? 1 : 0}`,
+      `generation: ${this.storageGeneration}`, "last_error: none", `scope: ${STORAGE_SCOPE_V14}`,
+      `armed: ${this.armed ? 1 : 0}`, `bench_active: ${this.bench.active ? 1 : 0}`, "calibration_active: 0",
+      "flight_enabled: 0", "accel_cal_saved: no", "stored_schema: 14", "storage_end: 1",
+    ].join("\r\n") + "\r\n";
+  }
+
+  private powerReply(): string {
+    const p = this.power;
+    return [
+      "power_api: 1", "valid: 1", "present: 1", "current_valid: 0", "consumption_valid: 0",
+      "voltage: 16.400", "amps: 0.000", "consumed_mah: 0.000", "warning: ok",
+      `voltage_scale: ${p.voltage_scale}`, `current_mv_per_amp: ${p.current_mv_per_amp}`, `current_offset_mv: ${p.current_offset_mv}`,
+      `cells: ${p.cells}`, `warning_cell_v: ${p.warning_cell_v.toFixed(3)}`, `critical_cell_v: ${p.critical_cell_v.toFixed(3)}`,
+      `capacity_mah: ${p.capacity_mah}`, "raw_voltage: 1830", "raw_current: 0", "persistence: host_sim", "power_end: 1",
+    ].join("\r\n") + "\r\n";
+  }
+
+  /** Schema 14 `diff all` / `dump all` in the firmware export shape. Mock has no RX UART, so receiver_uart is omitted. */
+  private configExport(full: boolean): string {
+    const board = this.opts.boardId;
+    const lines = [
+      "# bobflight_config: 1",
+      "# schema: 14",
+      `# board: ${board}`,
+      `# firmware: ${VERSION}`,
+      `# kind: ${full ? "dump" : "diff"}`,
+      "# mode_count: 4",
+      `# scope: ${STORAGE_SCOPE_V14}`,
+      "# excludes: gyro_calibration",
+      "# accel_calibrated: no",
+      "# accel_bias: 0 0 0",
+      "# accel_scale: 1 1 1",
+      "# accel_storage: not-calibrated",
+      "# calibration_restore: metadata-only-recalibrate-if-flash-lost",
+    ];
+    const p = this.power;
+    const powerDefault = p.voltage_scale === 11 && p.current_mv_per_amp === 0 && p.current_offset_mv === 0 && p.cells === 4 && p.warning_cell_v === 3.5 && p.critical_cell_v === 3.3 && p.capacity_mah === 1300;
+    if (full || !powerDefault) lines.push(`power_config ${p.voltage_scale} ${p.current_mv_per_amp} ${p.current_offset_mv} ${p.cells} ${p.warning_cell_v} ${p.critical_cell_v} ${p.capacity_mah}`);
+    if (full || this.dshotKbps !== 300) lines.push(`dshot ${this.dshotKbps}`);
+    const settingValue = (key: SettingsKey): number => {
+      if (isGyroNotchKey(key) && this.gyroNotch.supported) return Number(this.gyroNotch.snapshot()[key]);
+      if (isRpmFilterKey(key) && this.rpmFilter.supported) return Number(this.rpmFilter.snapshot()[key]);
+      return this.settings[key];
+    };
+    const settingDefault = (key: SettingsKey): number => DEFAULT_SETTING_VALUES[key];
+    const ordered: SettingsKey[] = [
+      "rate_max_roll", "rate_max_pitch", "rate_max_yaw",
+      "pid_roll_p", "pid_roll_i", "pid_roll_d", "pid_pitch_p", "pid_pitch_i", "pid_pitch_d", "pid_yaw_p", "pid_yaw_i", "pid_yaw_d",
+      "min_throttle", "airmode", "gyro_lpf_hz", "dterm_lpf_hz",
+      "gyro_notch1_cutoff_hz", "gyro_notch1_hz", "gyro_notch2_cutoff_hz", "gyro_notch2_hz",
+      "rpm_filter_harmonics", "rpm_filter_min_hz", "rpm_filter_q_x100", "motor_poles",
+      "rate_center_roll", "rate_center_pitch", "rate_center_yaw", "rate_expo_roll", "rate_expo_pitch", "rate_expo_yaw",
+    ];
+    for (const key of ordered) {
+      if ((isGyroNotchKey(key) && !this.gyroNotch.supported) || (isRpmFilterKey(key) && !this.rpmFilter.supported)) continue;
+      const value = settingValue(key);
+      if (full || value !== settingDefault(key)) lines.push(`set ${key} ${formatFwFloat(value)}`);
+    }
+    if (this.motorDirection.supported) {
+      const dir = this.motorDirection.value() ?? "props-out";
+      if (full || dir !== "props-out") lines.push(`set motor_direction ${dir}`);
+    }
+    for (const axis of ["roll", "pitch", "yaw"] as const) {
+      if (full || this.align[axis] !== 0) lines.push(`set align_board_${axis} ${this.align[axis]}`);
+    }
+    const loop = this.loopRateSetting.current();
+    if (loop && (full || loop !== "4000")) lines.push(`set loop_rate_hz ${loop}`);
+    const map = this.receiver.currentMap();
+    if (full || map !== "AETR") lines.push(`receiver_map ${map}`);
+    const modes = this.modesPorts.snapshot();
+    if (full || modes.mode !== "angle") lines.push(`control_mode ${modes.mode}`);
+    if (full) lines.push("control_source manual");
+    const defaults = ["ARM,1,1,1751,2100", "ANGLE,1,2,900,2100", "ACRO,0,2,900,2100", "HORIZON,0,2,900,2100"];
+    modes.rows.forEach((row, i) => {
+      const parts = row.split(",");
+      const cmd = `mode_range ${parts[0]} ${parts[1]} ${parts[2]} ${parts[3]} ${parts[4]}`;
+      const baseline = defaults[i];
+      const current = `${parts[0]},${parts[1]},${parts[2]},${parts[3]},${parts[4]}`;
+      if (full || current !== baseline) lines.push(cmd);
+    });
+    lines.push("# config_end: 1");
+    return lines.join("\r\n") + "\r\n";
   }
 
   static list(): Promise<PortInfo[]> {
@@ -222,6 +325,11 @@ export class MockSerial extends EventEmitter {
     // Fresh session: reset settings store to defaults (disconnect reset).
     this.modesPorts.reset();
     this.settings = cloneDefaultSettingValues();
+    this.storageState = "saved";
+    this.dshotKbps = 300;
+    this.align = { roll: 0, pitch: 0, yaw: 0 };
+    this.power = { voltage_scale: 11, current_mv_per_amp: 0, current_offset_mv: 0, cells: 4, warning_cell_v: 3.5, critical_cell_v: 3.3, capacity_mah: 1300 };
+    this.receiver.reset();
     // cli_init banner — exact contract
     // Defer past attachPort() in BobFlightCliClient.connect (macrotask).
     setTimeout(() => {
@@ -305,6 +413,33 @@ export class MockSerial extends EventEmitter {
     }
     if (line.length === 0) return;
     if(line === "bl" || line === "bl discard"){this.emitData("bl unavailable: mock transport has no ROM bootloader\r\n");return;}
+    if(line === "storage"){this.emitData(this.storageReply());return;}
+    if(line === "diff all" || line === "diff"){this.emitData(this.configExport(false));return;}
+    if(line === "dump all" || line === "dump"){this.emitData(this.configExport(true));return;}
+    if(line === "dshot"){this.emitData(`dshot: ${this.dshotKbps} kbps\r\n`);return;}
+    if(line === "dshot 300" || line === "dshot 600"){
+      if(this.armed||this.bench.active){this.emitData("dshot speed refused (300 or 600, disarmed, bench stopped only)\r\n");return;}
+      this.dshotKbps = line === "dshot 600" ? 600 : 300; this.markDirty();
+      this.emitData(`dshot: switched to ${this.dshotKbps} kbps\r\n`);return;
+    }
+    if(line.startsWith("power_config ")){
+      if(this.armed||this.bench.active){this.emitData("power_config refused: stop motors and disarm\r\n");return;}
+      const v=line.slice(13).trim().split(/\s+/).map(Number);
+      if(v.length!==7||v.some(x=>!Number.isFinite(x))){this.emitData("power_config refused: invalid values\r\n");return;}
+      this.power={voltage_scale:v[0],current_mv_per_amp:v[1],current_offset_mv:v[2],cells:v[3],warning_cell_v:v[4],critical_cell_v:v[5],capacity_mah:v[6]};
+      this.markDirty(); this.emitData(this.powerReply());return;
+    }
+    if(line === "power"){this.emitData(this.powerReply());return;}
+    {const align=/^(get|set) align_board_(roll|pitch|yaw)(?: (-?(?:0|[1-9]\d{0,2})))?$/.exec(line);
+      if(align){
+        if(!isBoardAlignmentCommand(line) && line.startsWith("set ")){this.emitData("set failed: alignment must be whole degrees -180..180\r\n");return;}
+        const axis=align[2] as "roll"|"pitch"|"yaw";
+        if(align[1]==="get"){this.emitData(`align_board_${axis}=${this.align[axis]}\r\n`);return;}
+        if(this.armed){this.emitData("set failed: armed\r\n");return;}
+        this.align[axis]=Number(align[3]); this.markDirty();
+        this.emitData(`ok align_board_${axis}=${this.align[axis]}\r\n`);return;
+      }
+    }
     if(line === "pid_diag" || line.startsWith("pid_diag ")){this.emitData("pid_diag_available: no\r\nreason: mock-no-hardware\r\nmotor_output: disabled\r\npid_diag_end: 1\r\n");return;}
     {const bb=this.blackbox.handle(line,this.armed);if(bb!==null){this.emitData(bb);return;}}
     if(line.startsWith("sd read")){this.emitData("sd_data_error: unavailable-mock\r\nsd_data_end: 1\r\n");return;}
@@ -314,18 +449,18 @@ export class MockSerial extends EventEmitter {
       this.emitData(reply);return;
     }
     if(line === "timing"){this.emitData("timing_available: no\r\ntimebase: mock-no-hardware\r\ntiming_end: 1\r\n");return;}
-    {const lr=this.loopRateSetting.handle(line,this.armed);if(lr!==null){this.emitData(lr);return;}}
-    {const gn=this.gyroNotch.handle(line,this.armed);if(gn!==null){this.emitData(gn);return;}}
-    {const rf=this.rpmFilter.handle(line,this.armed);if(rf!==null){this.emitData(rf);return;}}
-    {const md=this.motorDirection.handle(line,this.armed,this.bench.active);if(md!==null){this.emitData(md);return;}}
+    {const lr=this.loopRateSetting.handle(line,this.armed);if(lr!==null){if(line.startsWith("set ")&&!restoreReplyFailed(lr))this.markDirty();this.emitData(lr);return;}}
+    {const gn=this.gyroNotch.handle(line,this.armed);if(gn!==null){if(line.startsWith("set ")&&!restoreReplyFailed(gn))this.markDirty();this.emitData(gn);return;}}
+    {const rf=this.rpmFilter.handle(line,this.armed);if(rf!==null){if(line.startsWith("set ")&&!restoreReplyFailed(rf))this.markDirty();this.emitData(rf);return;}}
+    {const md=this.motorDirection.handle(line,this.armed,this.bench.active);if(md!==null){if(line.startsWith("set ")&&!restoreReplyFailed(md))this.markDirty();this.emitData(md);return;}}
     const pm = this.modesPorts.handle(line,this.armed,this.bench.active);
-    if(pm!==null){this.emitData(pm);return;}
+    if(pm!==null){if(/^(mode_range |control_)/.test(line)&&!restoreReplyFailed(pm))this.markDirty();this.emitData(pm);return;}
     const sensorReply = mockSensorReply(line, this.armed);
     if (sensorReply !== null) { this.emitData(sensorReply); return; }
     const benchReply = this.bench.handle(line, this.armed);
     if (line==="reboot") this.receiver.reset();
     const receiverReply = this.receiver.handle(line,this.armed,this.bench.active);
-    if(receiverReply!==null) { this.emitData(receiverReply);return; }
+    if(receiverReply!==null) { if(line.startsWith("receiver_map ")&&!restoreReplyFailed(receiverReply))this.markDirty(); this.emitData(receiverReply);return; }
     if (benchReply !== null) { this.emitData(benchReply); return; }
 
     if (line === "help") {
@@ -388,10 +523,14 @@ export class MockSerial extends EventEmitter {
     } else if (line === "save") {
       // Mock always succeeds (in-memory ack). The loop-rate value booted next is the saved one.
       this.loopRateSetting.save();
+      this.storageState = "saved";
+      this.storageGeneration++;
       this.emitData("saved\r\n");
     } else if (line === "defaults" || line.startsWith("defaults ")) {
       // D1 scoped defaults (frozen FW shape; see defaults-scoped.ts). Bare `defaults` -> group_required.
-      this.emitData(this.scopedDefaults(line === "defaults" ? "" : line.slice(9).trim()));
+      const reply = this.scopedDefaults(line === "defaults" ? "" : line.slice(9).trim());
+      if (!restoreReplyFailed(reply) && line.startsWith("defaults ")) this.markDirty();
+      this.emitData(reply);
     } else if (line.startsWith("get ") || line === "get") {
       const key = line === "get" ? "" : line.slice(4).trim();
       // R0c: M1–M4 first-class (FW PR #52). Wire:
@@ -461,6 +600,7 @@ export class MockSerial extends EventEmitter {
         return;
       }
       this.settings[key] = parsed;
+      this.markDirty();
       // ok after successful config_set_key + re-get
       this.emitData(`ok ${key}=${formatFwFloat(this.settings[key])}\r\n`);
     } else {

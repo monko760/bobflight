@@ -94,7 +94,7 @@ export function SensorsPage() {
   return (
     <div className="panel">
       <h2>Live Sensors & Calibration</h2>
-      <StoragePanel requiredScope="accel_calibration" onPending={setStoragePending} blocked={pending||!fresh||snapshot?.cal_manual===true||mountDraftDirty} revision={storageRevision.current}/>
+      <StoragePanel requiredScope="accel_calibration" onPending={setStoragePending} blocked={pending||!fresh||snapshot?.cal_manual===true||mountDraftDirty} revision={storageRevision.current} onRestored={()=>{setMountDraftDirty(false);pollDetailedCalibration(showDiagnostics);}}/>
       <p>
         Move the quad gently. Gyro measures rotation speed; acceleration includes gravity.
       </p>
