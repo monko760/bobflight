@@ -112,7 +112,14 @@ int main(void){float d[3];b.gyro_spi_bus=4;b.gyro_cs_pin=HAL_PIN_PACK(4,4);
   float zero[3]={0},one[3]={1,1,1};gyro_restore_accel_calibration(zero,one,false);
   gyro_calibration_info(&info);CHECK(!info.accel_valid&&gyro_calibrated());
  }
- broken=true;CHECK(!gyro_sample(d));CHECK(!healthy&&!gyro_is_healthy());
+ /* F7: one failed SPI read is transient (last good sample reused, still healthy);
+  * GYRO_SPI_FAIL_LATCH_READS consecutive failed reads latch unhealthy. This line
+  * used to require a single failed read to latch. */
+ /* (With a cached sample the failed read returns it; the relaxed build re-inits
+  * without a sample since, so it has nothing to reuse and returns false.) */
+ broken=true;(void)gyro_sample(d);CHECK(gyro_is_healthy());
+ for(unsigned k=2;k<GYRO_SPI_FAIL_LATCH_READS;k++){(void)gyro_sample(d);CHECK(gyro_is_healthy());}
+ CHECK(!gyro_sample(d)&&!gyro_is_healthy());
  broken=false;bad_accel=true;gyro_init();CHECK(!gyro_is_healthy()&&!gyro_diagnostics()->config_ok);
  /* Kakute F7 HDV: DLPF_CFG 0 -> 8 kHz output rate, SMPLRT_DIV 0; sensor reads
   * re-clocked (<= 20 MHz) only after every configuration write. */

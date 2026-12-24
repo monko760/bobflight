@@ -82,3 +82,6 @@ bool hal_flash_write(uint32_t offset, const void *src, size_t len)
 void hal_stub_advance_us(uint32_t us) { g_us += us; g_ms = (uint32_t)(g_us / 1000ull); }
 
 #endif /* !BOBFLIGHT_HOST */
+
+/* F1: this backend never drops a frame for a busy burst. */
+bool hal_tim_dma_last_failure_busy(void) { return false; }

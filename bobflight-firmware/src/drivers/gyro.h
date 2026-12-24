@@ -86,6 +86,12 @@ bool gyro_sample(float dps[3]);
  *    ACCEL_CONFIG) differs from the verified value, or the read fails.
  * Saturation (a raw axis at INT16_MIN / INT16_MAX) is only counted.
  */
+/* F7: consecutive failed SPI sample reads before the gyro latches unhealthy.
+ * A clean read resets the count; below the limit the last good sample is
+ * reused (gyro stays healthy, no disarm). 8 reads = 1 ms at 8 kHz, 8 ms at
+ * 1 kHz, so a sustained SPI failure still disarms well inside the 10 ms
+ * gyro/time validity limit in loop_gyro(). */
+#define GYRO_SPI_FAIL_LATCH_READS 8u
 #define GYRO_STUCK_MS 50u
 /* One register per call, at most every GYRO_HEALTH_PERIOD_MS, and only when the
  * caller's background budget covers the bounded transfer. */
