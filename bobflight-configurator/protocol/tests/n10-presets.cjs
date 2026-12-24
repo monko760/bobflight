@@ -43,7 +43,7 @@ test('catalog: ten built-in presets covering rates/tune/level/safety/radio', () 
 });
 
 test('every built-in preset validates against parseConfigurationExport schema 14 + STORAGE_SCOPE_V14 and has zero forbidden commands', () => {
-  assert.equal(p.STORAGE_SCOPE_V14, p.STORAGE_SCOPE_V14_N9);
+  assert.equal(p.STORAGE_SCOPE_V14, p.STORAGE_SCOPE_V14_N12);
   for (const preset of p.BOBFLIGHT_PRESETS) {
     const raw = p.presetDumpExport(preset);
     const parsed = p.parseConfigurationExport(raw, 'dump');

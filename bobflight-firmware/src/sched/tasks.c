@@ -366,6 +366,7 @@ void loop_pid(void)
         pid_set_d_dt_floor(nominal_pid_dt());
         pid_set_i_hold(idle_i_reset);
         if(idle_i_reset)pid_reset_i();
+        pid_set_throttle(sticks[3]); /* N12 TPA: active normalized throttle (failsafe override included) */
         pid_update(g_gyro_filt,g_setpoint,&g_pid);
     }
 }

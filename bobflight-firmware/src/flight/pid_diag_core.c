@@ -17,4 +17,6 @@
 /* N5 I-term helpers live in their own namespace as well. */
 #define pid_reset_i pid_diag_core_reset_i
 #define pid_set_i_hold pid_diag_core_set_i_hold
+/* N12 TPA throttle input lives in its own namespace as well. */
+#define pid_set_throttle pid_diag_core_set_throttle
 #include "pid.c"

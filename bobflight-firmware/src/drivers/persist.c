@@ -38,7 +38,7 @@
 #define V13_BYTES CONFIG_STORE_PAYLOAD_BYTES_V13
 #define LAYOUT_OFFSET 256u
 /* Bytes this firmware's layout defines. Each appended setting raises this. */
-#define LAYOUT_BYTES 340u
+#define LAYOUT_BYTES 356u
 /* Bytes the pre-N6 base mode rows occupy: modes 0..3 at 80..111, p[77] == 4. */
 #define BASE_MODE_COUNT 4u
 /* N4 failsafe settings, appended after the N3 layout (260). */
@@ -67,7 +67,17 @@ _Static_assert(AUX_MODES_OFFSET==N8_LAYOUT_BYTES&&AUX_MODES_OFFSET+4u*8u==N6_LAY
 _Static_assert(LEVEL_LIMIT_OFFSET==N6_LAYOUT_BYTES&&LEVEL_HORIZON_OFFSET+4u==N7_LAYOUT_BYTES,"N7 appends 4 x 4 bytes: 320 -> 336");
 /* N9 CRSF telemetry enable, appended after the N7 layout (336): uint8 at 336, zero pad 337..339. */
 #define CRSF_TELEMETRY_OFFSET 336u
-_Static_assert(CRSF_TELEMETRY_OFFSET==N7_LAYOUT_BYTES&&CRSF_TELEMETRY_OFFSET+4u==LAYOUT_BYTES,"N9 appends 1 byte + 3 pad: 336 -> 340");
+_Static_assert(CRSF_TELEMETRY_OFFSET==N7_LAYOUT_BYTES&&CRSF_TELEMETRY_OFFSET+4u==340u,"N9 appends 1 byte + 3 pad: 336 -> 340");
+/* N12 PID extras, appended after the N9 layout (340): 3 x float32 LE pid_roll_f/pid_pitch_f/pid_yaw_f
+ * at 340..351, uint8 tpa_rate (0..75) at 352, tpa_breakpoint (20..95) at 353, iterm_relax (0|1) at 354,
+ * iterm_relax_cutoff_hz (5..50) at 355. */
+#define PID_EXTRAS_F_OFFSET 340u
+#define TPA_RATE_OFFSET 352u
+#define TPA_BREAKPOINT_OFFSET 353u
+#define ITERM_RELAX_OFFSET 354u
+#define ITERM_RELAX_CUTOFF_OFFSET 355u
+#define N9_LAYOUT_BYTES 340u
+_Static_assert(PID_EXTRAS_F_OFFSET==N9_LAYOUT_BYTES&&ITERM_RELAX_CUTOFF_OFFSET+1u==LAYOUT_BYTES,"N12 appends 3 x 4 bytes + 4 bytes: 340 -> 356");
 _Static_assert(LAYOUT_OFFSET==V13_BYTES,"schema 14 extension starts right after the schema 13 bytes");
 _Static_assert(LAYOUT_BYTES<=PAYLOAD_BYTES&&LAYOUT_BYTES%4u==0u,"layout must fit the schema 14 payload");
 _Static_assert(MODE_COUNT == 8, "N6 mode model: 4 base modes at 80..111 plus 4 AUX modes at 288..319");
@@ -188,6 +198,11 @@ static void extension_upgrade(uint8_t *p,uint32_t stored_layout){
  if(stored_layout<=LEVEL_HORIZON_OFFSET)putfloat(p+LEVEL_HORIZON_OFFSET,CONFIG_HORIZON_TRANSITION_DEFAULT_PCT);
  /* N9: pre-N9 layouts (260, 276, 288, 320, 336) and schema 13 load the default 1. */
  if(stored_layout<=CRSF_TELEMETRY_OFFSET){p[CRSF_TELEMETRY_OFFSET]=1u;p[CRSF_TELEMETRY_OFFSET+1u]=0u;p[CRSF_TELEMETRY_OFFSET+2u]=0u;p[CRSF_TELEMETRY_OFFSET+3u]=0u;}
+ /* N12: pre-N12 layouts (260, 276, 288, 320, 336, 340) and schema 13 load the defaults 0.0, 0.0, 0.0, 0, 65, 0, 15. */
+ if(stored_layout<=PID_EXTRAS_F_OFFSET){
+  for(unsigned i=0;i<3;i++){float d=0.f;(void)config_pid_extras_default(config_pid_extras_key_name(i),&d);putfloat(p+PID_EXTRAS_F_OFFSET+4u*i,d);}
+  for(unsigned i=3;i<CONFIG_PID_EXTRAS_COUNT;i++){float d=0.f;(void)config_pid_extras_default(config_pid_extras_key_name(i),&d);p[PID_EXTRAS_F_OFFSET+12u+(i-3u)]=(uint8_t)d;}
+ }
  put32(p+LAYOUT_OFFSET,LAYOUT_BYTES);
 }
 static void encode_extension(uint8_t *p){
@@ -204,6 +219,8 @@ static void encode_extension(uint8_t *p){
  {static const char *const lk[4]={"angle_limit_deg","angle_strength","angle_max_rate_dps","horizon_transition_pct"};
   for(unsigned i=0;i<4;i++){float l=0.f;(void)config_level_get(lk[i],&l);putfloat(p+LEVEL_LIMIT_OFFSET+4u*i,l);}}
  p[CRSF_TELEMETRY_OFFSET]=(uint8_t)(config_crsf_telemetry()?1u:0u); /* pad 337..339 stay zero from memset */
+ for(unsigned i=0;i<3;i++){float f=0.f;(void)config_pid_extras_get(config_pid_extras_key_name(i),&f);putfloat(p+PID_EXTRAS_F_OFFSET+4u*i,f);}
+ for(unsigned i=3;i<CONFIG_PID_EXTRAS_COUNT;i++){float f=0.f;(void)config_pid_extras_get(config_pid_extras_key_name(i),&f);p[PID_EXTRAS_F_OFFSET+12u+(i-3u)]=(uint8_t)f;}
 }
 /* N4 fields: validated on the upgraded image (missing fields already defaulted). */
 static bool failsafe_fields_valid(const uint8_t *p){
@@ -225,6 +242,16 @@ static bool level_fields_valid(const uint8_t *p){
 /* N9 field: validated on the upgraded image (missing field already defaulted). */
 static bool crsf_telemetry_field_valid(const uint8_t *p){
  return p[CRSF_TELEMETRY_OFFSET]<=1u&&!p[CRSF_TELEMETRY_OFFSET+1u]&&!p[CRSF_TELEMETRY_OFFSET+2u]&&!p[CRSF_TELEMETRY_OFFSET+3u];
+}
+/* N12 fields: validated on the upgraded image (missing fields already defaulted). */
+static bool pid_extras_fields_valid(const uint8_t *p){
+ for(unsigned i=0;i<3;i++)if(!config_pid_extras_value_valid(config_pid_extras_key_name(i),getfloat(p+PID_EXTRAS_F_OFFSET+4u*i)))return false;
+ for(unsigned i=3;i<CONFIG_PID_EXTRAS_COUNT;i++)if(!config_pid_extras_value_valid(config_pid_extras_key_name(i),(float)p[PID_EXTRAS_F_OFFSET+12u+(i-3u)]))return false;
+ return true;
+}
+static void restore_pid_extras(const uint8_t *p){
+ for(unsigned i=0;i<3;i++)(void)config_pid_extras_set(config_pid_extras_key_name(i),getfloat(p+PID_EXTRAS_F_OFFSET+4u*i));
+ for(unsigned i=3;i<CONFIG_PID_EXTRAS_COUNT;i++)(void)config_pid_extras_set(config_pid_extras_key_name(i),(float)p[PID_EXTRAS_F_OFFSET+12u+(i-3u)]);
 }
 static void restore_crsf_telemetry(const uint8_t *p){(void)config_crsf_telemetry_set(p[CRSF_TELEMETRY_OFFSET]);}
 static void restore_level(const uint8_t *p){
@@ -277,7 +304,7 @@ static bool encode(uint8_t p[PAYLOAD_BYTES]){
   for(unsigned i=0;i<4;i++){float r;if(!config_get_key(rk[i],&r))return false;putfloat(p+212+i*4,r);}}
  put32(p+MOTOR_DIRECTION_OFFSET,(uint32_t)config_motor_direction());
  encode_extension(p);
- float values[18];mode_config_t modes[MODE_COUNT];return decode(p,values,modes)&&accel_decode_valid(p)&&extras_valid(p)&&!extension_error(p)&&failsafe_fields_valid(p)&&beacon_fields_valid(p)&&level_fields_valid(p)&&crsf_telemetry_field_valid(p);
+ float values[18];mode_config_t modes[MODE_COUNT];return decode(p,values,modes)&&accel_decode_valid(p)&&extras_valid(p)&&!extension_error(p)&&failsafe_fields_valid(p)&&beacon_fields_valid(p)&&level_fields_valid(p)&&crsf_telemetry_field_valid(p)&&pid_extras_fields_valid(p);
 }
 static const char *store_error(config_store_result_t r){switch(r){case CONFIG_STORE_EMPTY:return "empty";case CONFIG_STORE_UNSUPPORTED:return "unsupported";case CONFIG_STORE_INVALID:return "invalid_record";case CONFIG_STORE_INCOMPATIBLE:return "fresh_install_required";case CONFIG_STORE_IO_ERROR:return "storage_io";default:return "none";}}
 static bool safe_to_change(void){
@@ -289,7 +316,7 @@ static bool safe_to_change(void){
 /* F2: mirror the load state into arming (settings-not-loaded). */
 static void sync_settings_ok(void){arming_set_settings_ok(!load_error);}
 bool persist_load_failed(void){return load_error;}
-void persist_init(void){config_init();config_failsafe_defaults();config_beacon_defaults();config_level_defaults();config_crsf_telemetry_defaults();loop_rate_setting_defaults();mode_range_init();(void)crsf_set_map("AETR");have_saved=false;load_error=false;newer_layout=false;stored_schema=0;last_error="none";memset(saved,0,sizeof(saved));sync_settings_ok();}
+void persist_init(void){config_init();config_failsafe_defaults();config_beacon_defaults();config_level_defaults();config_crsf_telemetry_defaults();config_pid_extras_defaults();loop_rate_setting_defaults();mode_range_init();(void)crsf_set_map("AETR");have_saved=false;load_error=false;newer_layout=false;stored_schema=0;last_error="none";memset(saved,0,sizeof(saved));sync_settings_ok();}
 static bool persist_load_record(void);
 bool persist_load(void){
  if(!safe_to_change())return false;
@@ -312,7 +339,7 @@ static bool persist_load_record(void){
   extension_upgrade(p,get32(p+LAYOUT_OFFSET));
  }else{last_error="invalid_record";load_error=true;return false;}
  float values[18];mode_config_t modes[MODE_COUNT];
- if(!decode(p,values,modes)||!extras_valid(p)||!failsafe_fields_valid(p)||!beacon_fields_valid(p)||!level_fields_valid(p)||!crsf_telemetry_field_valid(p)){last_error="invalid_settings";load_error=true;return false;}
+ if(!decode(p,values,modes)||!extras_valid(p)||!failsafe_fields_valid(p)||!beacon_fields_valid(p)||!level_fields_valid(p)||!crsf_telemetry_field_valid(p)||!pid_extras_fields_valid(p)){last_error="invalid_settings";load_error=true;return false;}
  if(!accel_decode_valid(p)){last_error="invalid_settings";load_error=true;return false;}
  /* Reject unsupported control selection before mutating other settings */
  if(p[79]!=CONTROL_MODE_ANGLE&&p[79]!=CONTROL_MODE_ACRO&&p[79]!=CONTROL_MODE_HORIZON){last_error="invalid_settings";load_error=true;return false;}
@@ -348,6 +375,7 @@ static bool persist_load_record(void){
  restore_beacon(p);
  restore_level(p);
  restore_crsf_telemetry(p);
+ restore_pid_extras(p);
  failsafe_reset_rx_link();rx_init();memcpy(saved,p,sizeof(saved));have_saved=true;load_error=false;stored_schema=schema;last_error="none";
  return true;
 }

@@ -37,8 +37,17 @@ jobs:
         run: cmake -B build -DBOBFLIGHT_BOARD=dummy
       - name: Build
         run: cmake --build build -j --target host_n11_flight_sim
-      - name: Run 8 closed-loop scenarios
+      - name: Run 9 closed-loop scenarios (8 N11 + N12 PID extras)
         run: ./build/host_n11_flight_sim --verbose
+      - name: Configure with ASan + UBSan
+        run: cmake -B build-san -DBOBFLIGHT_BOARD=dummy -DCMAKE_BUILD_TYPE=Debug -DCMAKE_C_FLAGS="-fsanitize=address,undefined -fno-omit-frame-pointer"
+      - name: Build with ASan + UBSan
+        run: cmake --build build-san -j --target host_n11_flight_sim
+      - name: Run 9 closed-loop scenarios under ASan + UBSan
+        env:
+          ASAN_OPTIONS: detect_leaks=1
+          UBSAN_OPTIONS: halt_on_error=1:print_stacktrace=1
+        run: ./build-san/host_n11_flight_sim --verbose
 
   board-definitions:
     name: Board definitions — schema validator and migration equivalence
@@ -359,6 +368,10 @@ jobs:
         run: npm --prefix protocol run test:n10-presets
       - name: N10 Presets tab (category/search, preview diff, incompatible disabled, Apply to RAM, backup reload, verified/failed Save honesty)
         run: npm --prefix ui run test:n10-presets
+      - name: N12 PID extras protocol (pid_extras scope 33, 27..33 schema 14 scopes, 7 set lines only with pid_extras, binary32/strict-integer/0|1 bounds, older-firmware flags pre-N12)
+        run: npm --prefix protocol run test:n12-pid-extras
+      - name: N12 PID extras PID section (FF/TPA/I-term relax controls, pre-N12 honestly disabled without N12 gets, verified Save refreshes status, failed Save does not, backup restore reload)
+        run: npm --prefix ui run test:n12-pid-extras
       - name: Bootloader CLI parser, confirmation and transport
         run: npm --prefix protocol run test:bootloader
       - name: WebSerial smoke
