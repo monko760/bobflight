@@ -5,6 +5,7 @@
 #include "flight/failsafe.h"
 #include "flight/arming.h"
 #include "drivers/rx.h"
+#include "flight/config.h"
 
 #include <math.h>
 
@@ -29,6 +30,39 @@ static failsafe_action_t g_action;
 static uint32_t g_hold_ms;
 static uint32_t g_land_ms;
 static float g_land_thr;
+/* N4: config revision last copied into the runtime values above. The internal
+ * setters below mark the current revision as applied, so a direct internal set
+ * (HOLD action, test windows) is not undone by an older pending config change;
+ * the next accepted failsafe_* change applies the config again. */
+static uint32_t g_cfg_revision;
+static void failsafe_internal_override(void)
+{
+    g_cfg_revision = config_failsafe_revision();
+}
+
+/* Copy the live N4 settings (flight/config.c) into the runtime policy. */
+void failsafe_apply_config(void)
+{
+    float v = 0.f;
+    g_action = config_failsafe_procedure() == FAILSAFE_PROCEDURE_LAND ? FAILSAFE_ACTION_LAND : FAILSAFE_ACTION_DROP;
+    if (config_failsafe_get("failsafe_delay_ms", &v)) {
+        g_hold_ms = (uint32_t)v;
+    }
+    if (config_failsafe_get("failsafe_off_delay_ms", &v)) {
+        g_land_ms = (uint32_t)v;
+    }
+    if (config_failsafe_get("failsafe_throttle", &v) && isfinite(v)) {
+        g_land_thr = v;
+    }
+    g_cfg_revision = config_failsafe_revision();
+}
+
+static void failsafe_sync_config(void)
+{
+    if (config_failsafe_revision() != g_cfg_revision) {
+        failsafe_apply_config();
+    }
+}
 
 static void failsafe_enter(uint32_t now_ms, failsafe_stage_t stage)
 {
@@ -63,6 +97,7 @@ void failsafe_init(void)
     g_hold_ms = FAILSAFE_DEFAULT_HOLD_MS;
     g_land_ms = FAILSAFE_DEFAULT_LAND_MS;
     g_land_thr = FAILSAFE_DEFAULT_LAND_THROTTLE;
+    failsafe_apply_config();
 }
 
 void failsafe_reset_rx_link(void)
@@ -97,16 +132,19 @@ failsafe_stage_t failsafe_stage(void)
 void failsafe_set_action(failsafe_action_t action)
 {
     g_action = action;
+    failsafe_internal_override();
 }
 
 void failsafe_set_hold_ms(uint32_t ms)
 {
     g_hold_ms = ms;
+    failsafe_internal_override();
 }
 
 void failsafe_set_land_ms(uint32_t ms)
 {
     g_land_ms = ms;
+    failsafe_internal_override();
 }
 
 void failsafe_set_land_throttle(float throttle_01)
@@ -119,11 +157,13 @@ void failsafe_set_land_throttle(float throttle_01)
         if (g_land_thr > 1.f) {
             g_land_thr = 1.f;
         }
+        failsafe_internal_override();
     }
 }
 
 void failsafe_tick(uint32_t now_ms)
 {
+    failsafe_sync_config();
     if (g_never_seen) {
         /* Boot state: active (arming blocked) until a first frame. */
         return;

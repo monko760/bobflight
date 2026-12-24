@@ -54,6 +54,9 @@ void failsafe_set_action(failsafe_action_t action);
 void failsafe_set_hold_ms(uint32_t ms);
 void failsafe_set_land_ms(uint32_t ms);
 void failsafe_set_land_throttle(float throttle_01);
+/* N4: apply the persisted/CLI failsafe settings (config_failsafe_*) now.
+ * failsafe_init() and every failsafe_tick() also apply them whenever they changed. */
+void failsafe_apply_config(void);
 
 /*
  * If true, the caller should fly these instead of pilot sticks:

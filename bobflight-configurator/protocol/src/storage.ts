@@ -4,7 +4,24 @@ import {snapshot,bit,uint,isModeRangeCommand} from './parse-modes';
 export const STORAGE_SCOPE='pid_rates,receiver_uart,receiver_map,mode_ranges,control_selection,accel_calibration,power,dshot,min_throttle,airmode,gyro_lpf_hz,dterm_lpf_hz,pid_yaw_d,loop_rate_hz,gyro_notch1_hz,gyro_notch1_cutoff_hz,gyro_notch2_hz,gyro_notch2_cutoff_hz,rpm_filter_harmonics,rpm_filter_min_hz,rpm_filter_q_x100,motor_poles,motor_direction,align_board_roll,align_board_pitch,align_board_yaw,actual_rates';
 export const STORAGE_SCOPE_V13=STORAGE_SCOPE;
 /** Schema 14 (N3) reports the same scope as schema 13: no new saved settings yet. */
-export const STORAGE_SCOPE_V14=STORAGE_SCOPE;
+/** Current schema 14 firmware (N4) reports the scope with `,failsafe`. */
+export const STORAGE_SCOPE_V14=`${STORAGE_SCOPE},failsafe`;
+/** N4 failsafe settings (schema 14, append-only): N4 firmware appends `,failsafe` to the schema 14 scope. */
+export const STORAGE_SCOPE_V14_PRE_N4=STORAGE_SCOPE;
+export const STORAGE_SCOPE_V14_N4=`${STORAGE_SCOPE},failsafe`;
+export const FAILSAFE_SETTING_KEYS=['failsafe_procedure','failsafe_delay_ms','failsafe_off_delay_ms','failsafe_throttle'] as const;
+export type FailsafeSettingKey=typeof FAILSAFE_SETTING_KEYS[number];
+export const FAILSAFE_DEFAULTS={failsafe_procedure:'drop',failsafe_delay_ms:0,failsafe_off_delay_ms:3000,failsafe_throttle:0.35} as const;
+export function scopeHasFailsafe(scope:string|undefined):boolean{return (scope??'').split(',').includes('failsafe');}
+/** Fail-closed domain check for one `set failsafe_*` value token (exact FW spelling). */
+export function failsafeExportValueValid(key:string,value:string):boolean{
+ if(key==='failsafe_procedure')return value==='drop'||value==='land';
+ if(key==='failsafe_delay_ms')return /^(?:0|[1-9]\d{0,3})$/.test(value)&&Number(value)<=5000;
+ if(key==='failsafe_off_delay_ms')return /^(?:0|[1-9]\d{0,4})$/.test(value)&&Number(value)<=10000;
+ /* Compare at binary32 precision: FW stores float and prints %.9g, so 0.8f is exported as 0.800000012. */
+ if(key==='failsafe_throttle'){const n=Number(value);return /^(?:0(?:\.\d+)?|\.\d+)$/.test(value)&&Number.isFinite(n)&&n>=0&&Math.fround(n)<=Math.fround(0.8);}
+ return false;
+}
 export const STORAGE_PAYLOAD_BYTES_V13=256;
 export const MOTOR_DIRECTION_EXPORT_TOKENS=['props-out','props-in'] as const;
 export const CONFIG_EXPORT_MAX_BYTES=3072;
@@ -74,7 +91,7 @@ export function parseStorage(raw:string):StorageSnapshot {
  const backend=get('backend'),state=get('state');
  if(!['flash','host_sim','unsupported'].includes(backend))bad(`unknown backend "${backend}"`);
  if(!['saved','dirty','defaults','error','unsupported'].includes(state))bad(`unknown state "${state}"`);
- if(get('scope')!==scopeFor(schema))bad(`scope does not match storage schema ${STORAGE_SCHEMA}`);
+ if(get('scope')!==scopeFor(schema)&&!(schema===String(STORAGE_SCHEMA)&&get('scope')===STORAGE_SCOPE_V14_PRE_N4))bad(`scope does not match storage schema ${STORAGE_SCHEMA}`);
  let dirty=false;try{dirty=bit(get('dirty'));}catch(e){if(e instanceof StorageReplyError)throw e;bad('invalid dirty flag');}
  if(state==='saved'&&dirty||state==='dirty'&&!dirty||backend==='unsupported'&&state!=='unsupported')bad('contradictory storage state');
  const lastError=get('last_error');if(!/^[a-z_]+$/.test(lastError)||state==='saved'&&lastError!=='none')bad('invalid storage status');
@@ -99,7 +116,11 @@ export function parseConfigurationExport(raw:string,kind:'diff'|'dump'):Configur
     if(line.startsWith('dshot ')){if(!/^dshot (300|600)$/.test(line))throw Error('Invalid DShot rate');}
     else {const v=line.split(' ').slice(1).map(Number);if(v.length!==7||line.split(' ').slice(1).some(x=>!/^\d+(?:\.\d+)?(?:e[+-]?\d+)?$/.test(x))||v.some(x=>!Number.isFinite(x))||v[0]<1||v[0]>30||v[1]<0||v[1]>1000||(v[1]>0&&v[1]<1)||v[2]<0||v[2]>3300||!Number.isInteger(v[3])||v[3]<0||v[3]>6||v[5]<2.5||v[4]>4.3||v[5]>=v[4]||!Number.isInteger(v[6])||v[6]<0||v[6]>50000)throw Error('Invalid power setting');}
     continue;
-   }if(line.startsWith('set motor_direction ')){if(!importable(headers.get('schema'))||!/^set motor_direction (props-out|props-in)$/.test(line))throw Error('Invalid exported motor direction');continue;}
+}
+   if(line.startsWith('set failsafe_')){const parts=line.split(' ');
+    if(headers.get('schema')!=='14'||headers.get('scope')!==STORAGE_SCOPE_V14_N4||parts.length!==3||!(FAILSAFE_SETTING_KEYS as readonly string[]).includes(parts[1])||!failsafeExportValueValid(parts[1],parts[2]))throw Error('Invalid or unsupported exported failsafe setting');
+    continue;}
+   if(line.startsWith('set motor_direction ')){if(!importable(headers.get('schema'))||!/^set motor_direction (props-out|props-in)$/.test(line))throw Error('Invalid exported motor direction');continue;}
    if(!/^(set [a-z][a-z0-9_]* -?\d+(?:\.\d+)?(?:e[+-]?\d+)?|receiver_uart [123467]|receiver_map (AETR|TAER)|mode_range (ARM|ANGLE|ACRO|HORIZON) [01] (?:[1-9]|1[0-2]) \d+ \d+|control_mode (angle|acro|horizon)|control_source (manual|aux))$/.test(line))throw Error('Unsupported export command');
     if(line.startsWith('mode_range ')&&!isModeRangeCommand(line))throw Error('Invalid export range');
     if(line.startsWith('set loop_rate_hz ')){if(!importable(headers.get('schema'))||!/^set loop_rate_hz (1000|4000|8000)$/.test(line))throw Error('Invalid exported loop rate');continue;}
@@ -115,7 +136,7 @@ export function parseConfigurationExport(raw:string,kind:'diff'|'dump'):Configur
  }
  const board=headers.get('board')??'',firmware=headers.get('firmware')??'',count=headers.get('mode_count');
  const excludes='gyro_calibration';
- if(!importable(headers.get('schema'))||headers.get('kind')!==kind||headers.get('scope')!==scopeFor(headers.get('schema'))||headers.get('excludes')!==excludes||!['2','4'].includes(count??'')||!/^[-a-zA-Z0-9_]+$/.test(board)||!/^[-a-zA-Z0-9._+]+$/.test(firmware))throw Error('Unsupported export identity/schema');
+ if(!importable(headers.get('schema'))||headers.get('kind')!==kind||(headers.get('scope')!==scopeFor(headers.get('schema'))&&!(headers.get('schema')==='14'&&headers.get('scope')===STORAGE_SCOPE_V14_PRE_N4))||headers.get('excludes')!==excludes||!['2','4'].includes(count??'')||!/^[-a-zA-Z0-9_]+$/.test(board)||!/^[-a-zA-Z0-9._+]+$/.test(firmware))throw Error('Unsupported export identity/schema');
  if(headers.get('schema')!=='1'){
   if(!['yes','no'].includes(headers.get('accel_calibrated')??'')||headers.get('calibration_restore')!=='metadata-only-recalibrate-if-flash-lost'||!['ram-only','error','not-calibrated','unsaved','flash-verified','host-sim'].includes(headers.get('accel_storage')??''))throw Error('Invalid calibration metadata');
   for(const key of ['accel_bias','accel_scale']){const parts=(headers.get(key)??'').split(' ');if(parts.length!==3||parts.some(v=>!v||!Number.isFinite(Number(v))))throw Error('Invalid calibration vector');const v=parts.map(Number);if(key==='accel_bias'?Math.hypot(...v)>0.300001:v.some(x=>x<0.9||x>1.1))throw Error('Invalid calibration bounds');}
@@ -128,4 +149,9 @@ export function isBoardAlignmentCommand(cmd:string):boolean{
  if(/^get align_board_(roll|pitch|yaw)$/.test(cmd))return true;
  const m=/^set align_board_(roll|pitch|yaw) (-?(?:0|[1-9]\d{0,2}))$/.exec(cmd);
  return !!m && Math.abs(Number(m[2]))<=180;
+}
+/** N4 failsafe CLI lines the Configurator may send: `get failsafe_*` and `set failsafe_* <valid value>`. */
+export function isFailsafeCliCommand(cmd:string):boolean{
+ const g=/^get (failsafe_[a-z_]+)$/.exec(cmd);if(g)return (FAILSAFE_SETTING_KEYS as readonly string[]).includes(g[1]);
+ const s=/^set (failsafe_[a-z_]+) (\S+)$/.exec(cmd);return !!s&&(FAILSAFE_SETTING_KEYS as readonly string[]).includes(s[1])&&failsafeExportValueValid(s[1],s[2]);
 }

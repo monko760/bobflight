@@ -171,7 +171,8 @@ async function main() {
     assert.ok(await waitFor(() => /Applied .* RAM only/.test(pageText()), 8000), pageText());
     assert.equal(r.fw.count("save"), savesBefore);
     assert.match(pageText(), /unsaved changes/);
-    const carry = dump.replace("# schema: 14", "# schema: 13");
+    // N4: a schema 13 export has the pre-N4 scope (no ,failsafe) and no failsafe lines.
+    const carry = dump.replace("# schema: 14", "# schema: 13").replace(",failsafe", "").split("\n").filter((l) => !l.startsWith("set failsafe_")).join("\n");
     assert.equal(parseBackupFile(carry).schema, "13");
     await r.host.sendBackupCommand!("set rate_max_roll 800");
     await pick(carry, "schema13-carry.txt");

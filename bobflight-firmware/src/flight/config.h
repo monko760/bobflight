@@ -108,6 +108,39 @@ const char *config_motor_direction_name(motor_direction_t direction);
 /** Exact token "props-out" | "props-in" (case-sensitive, no spaces). */
 bool config_motor_direction_parse(const char *text, motor_direction_t *out);
 
+/* N4 adjustable failsafe settings (schema 14, append-only; LAYOUT_BYTES 260 -> 276).
+ * Kept outside bf_config_t (failsafe_procedure is a token). failsafe_throttle is a
+ * normalized 0..0.8 value, the same convention as min_throttle (not PWM).
+ *   failsafe_procedure    drop | land   (HOLD stays an internal action, never a setting)
+ *   failsafe_delay_ms     0..5000   Stage 1 HOLD recovery window after the 250 ms RX-stale timeout
+ *   failsafe_off_delay_ms 0..10000  Stage 2 LAND duration before the motor cut
+ *   failsafe_throttle     0.0..0.8  LAND descent throttle */
+typedef enum { FAILSAFE_PROCEDURE_DROP = 0, FAILSAFE_PROCEDURE_LAND = 1 } failsafe_procedure_t;
+#define CONFIG_FAILSAFE_DELAY_MAX_MS 5000u
+#define CONFIG_FAILSAFE_OFF_DELAY_MAX_MS 10000u
+#define CONFIG_FAILSAFE_THROTTLE_MAX 0.8f
+failsafe_procedure_t config_failsafe_procedure(void);
+/** drop | land only; false leaves the value unchanged. */
+bool config_set_failsafe_procedure(failsafe_procedure_t procedure);
+/** "drop" | "land" (NULL for an invalid value). */
+const char *config_failsafe_procedure_name(failsafe_procedure_t procedure);
+/** Exact token "drop" | "land" (case-sensitive); "hold" is rejected. */
+bool config_failsafe_procedure_parse(const char *text, failsafe_procedure_t *out);
+/** Current value of failsafe_delay_ms | failsafe_off_delay_ms | failsafe_throttle. */
+bool config_failsafe_get(const char *key, float *out);
+/** Default of any of the four failsafe keys (procedure as 0 = drop). */
+bool config_failsafe_default(const char *key, float *out);
+/** True for the three numeric failsafe keys. */
+bool config_is_failsafe_numeric_key(const char *key);
+/** Domain check: whole ms in range; throttle finite within 0..0.8. */
+bool config_failsafe_value_valid(const char *key, float value);
+/** Valid value stored and true; otherwise unchanged and false. */
+bool config_failsafe_set(const char *key, float value);
+/** Reset the four failsafe settings to defaults. */
+void config_failsafe_defaults(void);
+/** Increments on every accepted change of a failsafe setting or defaults reset. */
+uint32_t config_failsafe_revision(void);
+
 #ifdef __cplusplus
 }
 #endif

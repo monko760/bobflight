@@ -47,6 +47,7 @@
     "test:settings-save-refresh": "node scripts/run-settings-save-refresh.mjs",
     "test:level-fallback": "esbuild scripts/test-level-fallback.tsx --bundle --platform=node --format=esm --packages=external --outfile=scripts/test-level-fallback.bundle.mjs --jsx=automatic && node scripts/test-level-fallback.bundle.mjs",
     "test:backup-restore": "node scripts/run-backup-restore.mjs",
+    "test:failsafe-page": "node scripts/run-failsafe-page.mjs",
     "test:settings-diff": "node scripts/run-settings-diff.mjs",
     "test:older-firmware": "node scripts/run-older-firmware.mjs"
   },

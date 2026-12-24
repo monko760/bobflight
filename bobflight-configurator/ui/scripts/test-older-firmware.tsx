@@ -7,7 +7,7 @@
 import assert from "node:assert/strict";
 import { flushSync } from "react-dom";
 import { createRoot, type Root } from "react-dom/client";
-import { STORAGE_SCOPE } from "@bobflight/protocol";
+import { STORAGE_SCOPE, STORAGE_SCOPE_V14 } from "@bobflight/protocol";
 import { installFakeDom, type FakeElement } from "./fixtures/fakeDom";
 import { Shell } from "../src/App";
 import {
@@ -86,7 +86,7 @@ interface HostRig {
   setConnected: (on: boolean) => void;
 }
 
-function makeHost(initial: string | Error | Promise<string> = storageReply(14, STORAGE_SCOPE)): HostRig {
+function makeHost(initial: string | Error | Promise<string> = storageReply(14, STORAGE_SCOPE_V14)): HostRig {
   let reply: string | Error | Promise<string> = initial;
   let connected = true;
   const sent: string[] = [];
@@ -159,8 +159,8 @@ function assertHonestOlderCopy(text: string) {
 }
 
 async function main() {
-  await test("current schema + full scope → banner silent", async () => {
-    const r = shellRig(makeHost(storageReply(14, STORAGE_SCOPE)));
+  await test("current N4 schema 14 + full scope (with ,failsafe) → banner silent", async () => {
+    const r = shellRig(makeHost(storageReply(14, STORAGE_SCOPE_V14)));
     r.render();
     assert.ok(await waitFor(() => r.hostRig.sent.includes("storage")), r.hostRig.sent.join(","));
     await sleep(40);
@@ -181,13 +181,27 @@ async function main() {
     r.unmount();
   });
 
+  await test("pre-N4 schema 14 missing ,failsafe → banner shown naming failsafe", async () => {
+    const r = shellRig(makeHost(storageReply(14, STORAGE_SCOPE)));
+    r.render();
+    assert.ok(await waitFor(() => !!banner()), pageText());
+    const text = visibleText(banner()!);
+    assert.match(text, /storage scope is missing: failsafe\./);
+    assert.match(text, /storage schema 14; this Configurator expects schema 14/);
+    assert.equal(byTestId("older-firmware-still-works") && visibleText(byTestId("older-firmware-still-works")!), OLDER_FIRMWARE_STILL_WORKS);
+    assert.equal(byTestId("older-firmware-update") && visibleText(byTestId("older-firmware-update")!), OLDER_FIRMWARE_UPDATE_TEXT);
+    assert.doesNotMatch(text, /0\.1\.0|firmware version|BobFlight \d/i);
+    assert.equal(r.hostRig.sent.filter((c) => /^(save|set |flash)/.test(c)).length, 0);
+    r.unmount();
+  });
+
   await test("missing scope token(s) → banner shown naming the missing scope token(s)", async () => {
     const scope = STORAGE_SCOPE.split(",").filter((token) => token !== "actual_rates" && token !== "dshot").join(",");
     const r = shellRig(makeHost(storageReply(14, scope)));
     r.render();
     assert.ok(await waitFor(() => !!banner()), pageText());
     const text = visibleText(banner()!);
-    assert.match(text, /missing: dshot, actual_rates/);
+    assert.match(text, /missing: dshot, actual_rates, failsafe/);
     assert.match(text, /storage schema 14/);
     r.unmount();
   });
@@ -289,7 +303,7 @@ async function main() {
     slow.setConnected(true);
     r.render();
     assert.ok(await waitFor(() => slow.sent.includes("storage")));
-    const current = makeHost(storageReply(14, STORAGE_SCOPE));
+    const current = makeHost(storageReply(14, STORAGE_SCOPE_V14));
     r.ctx.host = current.host;
     r.render();
     releaseHost!(storageReply(13, STORAGE_SCOPE));

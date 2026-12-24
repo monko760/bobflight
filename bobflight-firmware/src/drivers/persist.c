@@ -38,7 +38,13 @@
 #define V13_BYTES CONFIG_STORE_PAYLOAD_BYTES_V13
 #define LAYOUT_OFFSET 256u
 /* Bytes this firmware's layout defines. Each appended setting raises this. */
-#define LAYOUT_BYTES 260u
+#define LAYOUT_BYTES 276u
+/* N4 failsafe settings, appended after the N3 layout (260). */
+#define FS_PROCEDURE_OFFSET 260u
+#define FS_DELAY_OFFSET 264u
+#define FS_OFF_DELAY_OFFSET 268u
+#define FS_THROTTLE_OFFSET 272u
+_Static_assert(FS_PROCEDURE_OFFSET==260u&&FS_THROTTLE_OFFSET+4u==LAYOUT_BYTES,"N4 appends 4 x 4 bytes: 260 -> 276");
 _Static_assert(LAYOUT_OFFSET==V13_BYTES,"schema 14 extension starts right after the schema 13 bytes");
 _Static_assert(LAYOUT_BYTES<=PAYLOAD_BYTES&&LAYOUT_BYTES%4u==0u,"layout must fit the schema 14 payload");
 _Static_assert(MODE_COUNT == 2 || MODE_COUNT == 4, "Update persistence schema for new mode model");
@@ -128,10 +134,37 @@ static const char *extension_error(const uint8_t *p){
 /* Fill every field the stored layout lacks from defaults, then claim this layout.
  * Schema 13 (stored layout 256) and every shorter schema 14 layout go through here. */
 static void extension_upgrade(uint8_t *p,uint32_t stored_layout){
- (void)stored_layout; /* N3 defines no extension field yet; N4+ append "if(stored_layout<=off)put(default)". */
+ /* N4: a layout that ends at or before a field's offset does not carry it. */
+ if(stored_layout<=FS_PROCEDURE_OFFSET)put32(p+FS_PROCEDURE_OFFSET,(uint32_t)FAILSAFE_PROCEDURE_DROP);
+ if(stored_layout<=FS_DELAY_OFFSET)put32(p+FS_DELAY_OFFSET,0u);
+ if(stored_layout<=FS_OFF_DELAY_OFFSET)put32(p+FS_OFF_DELAY_OFFSET,3000u);
+ if(stored_layout<=FS_THROTTLE_OFFSET)putfloat(p+FS_THROTTLE_OFFSET,0.35f);
  put32(p+LAYOUT_OFFSET,LAYOUT_BYTES);
 }
-static void encode_extension(uint8_t *p){put32(p+LAYOUT_OFFSET,LAYOUT_BYTES);}
+static void encode_extension(uint8_t *p){
+ put32(p+LAYOUT_OFFSET,LAYOUT_BYTES);
+ put32(p+FS_PROCEDURE_OFFSET,(uint32_t)config_failsafe_procedure());
+ float v=0.f;
+ (void)config_failsafe_get("failsafe_delay_ms",&v);put32(p+FS_DELAY_OFFSET,(uint32_t)v);
+ (void)config_failsafe_get("failsafe_off_delay_ms",&v);put32(p+FS_OFF_DELAY_OFFSET,(uint32_t)v);
+ (void)config_failsafe_get("failsafe_throttle",&v);putfloat(p+FS_THROTTLE_OFFSET,v);
+}
+/* N4 fields: validated on the upgraded image (missing fields already defaulted). */
+static bool failsafe_fields_valid(const uint8_t *p){
+ uint32_t proc=get32(p+FS_PROCEDURE_OFFSET);
+ if(proc!=(uint32_t)FAILSAFE_PROCEDURE_DROP&&proc!=(uint32_t)FAILSAFE_PROCEDURE_LAND)return false;
+ if(get32(p+FS_DELAY_OFFSET)>CONFIG_FAILSAFE_DELAY_MAX_MS||get32(p+FS_OFF_DELAY_OFFSET)>CONFIG_FAILSAFE_OFF_DELAY_MAX_MS)return false;
+ return config_failsafe_value_valid("failsafe_throttle",getfloat(p+FS_THROTTLE_OFFSET));
+}
+/* Weak default for host tests that link persist without failsafe.c. */
+__attribute__((weak)) void failsafe_apply_config(void){}
+static void restore_failsafe(const uint8_t *p){
+ (void)config_set_failsafe_procedure((failsafe_procedure_t)get32(p+FS_PROCEDURE_OFFSET));
+ (void)config_failsafe_set("failsafe_delay_ms",(float)get32(p+FS_DELAY_OFFSET));
+ (void)config_failsafe_set("failsafe_off_delay_ms",(float)get32(p+FS_OFF_DELAY_OFFSET));
+ (void)config_failsafe_set("failsafe_throttle",getfloat(p+FS_THROTTLE_OFFSET));
+ failsafe_apply_config();
+}
 static bool encode(uint8_t p[PAYLOAD_BYTES]){
  const board_t *b=board_get();if(!b)return false;memset(p,0,PAYLOAD_BYTES);
  for(unsigned i=0;i<18;i++){float v;uint32_t bits;if(!config_get_key(keys[i],&v))return false;memcpy(&bits,&v,4);put32(p+i*4,bits);}
@@ -164,7 +197,7 @@ static bool encode(uint8_t p[PAYLOAD_BYTES]){
   for(unsigned i=0;i<4;i++){float r;if(!config_get_key(rk[i],&r))return false;putfloat(p+212+i*4,r);}}
  put32(p+MOTOR_DIRECTION_OFFSET,(uint32_t)config_motor_direction());
  encode_extension(p);
- float values[18];mode_config_t modes[MODE_COUNT];return decode(p,values,modes)&&accel_decode_valid(p)&&extras_valid(p)&&!extension_error(p);
+ float values[18];mode_config_t modes[MODE_COUNT];return decode(p,values,modes)&&accel_decode_valid(p)&&extras_valid(p)&&!extension_error(p)&&failsafe_fields_valid(p);
 }
 static const char *store_error(config_store_result_t r){switch(r){case CONFIG_STORE_EMPTY:return "empty";case CONFIG_STORE_UNSUPPORTED:return "unsupported";case CONFIG_STORE_INVALID:return "invalid_record";case CONFIG_STORE_INCOMPATIBLE:return "fresh_install_required";case CONFIG_STORE_IO_ERROR:return "storage_io";default:return "none";}}
 static bool safe_to_change(void){
@@ -176,7 +209,7 @@ static bool safe_to_change(void){
 /* F2: mirror the load state into arming (settings-not-loaded). */
 static void sync_settings_ok(void){arming_set_settings_ok(!load_error);}
 bool persist_load_failed(void){return load_error;}
-void persist_init(void){config_init();loop_rate_setting_defaults();mode_range_init();(void)crsf_set_map("AETR");have_saved=false;load_error=false;newer_layout=false;stored_schema=0;last_error="none";memset(saved,0,sizeof(saved));sync_settings_ok();}
+void persist_init(void){config_init();config_failsafe_defaults();loop_rate_setting_defaults();mode_range_init();(void)crsf_set_map("AETR");have_saved=false;load_error=false;newer_layout=false;stored_schema=0;last_error="none";memset(saved,0,sizeof(saved));sync_settings_ok();}
 static bool persist_load_record(void);
 bool persist_load(void){
  if(!safe_to_change())return false;
@@ -199,7 +232,7 @@ static bool persist_load_record(void){
   extension_upgrade(p,get32(p+LAYOUT_OFFSET));
  }else{last_error="invalid_record";load_error=true;return false;}
  float values[18];mode_config_t modes[MODE_COUNT];
- if(!decode(p,values,modes)||!extras_valid(p)){last_error="invalid_settings";load_error=true;return false;}
+ if(!decode(p,values,modes)||!extras_valid(p)||!failsafe_fields_valid(p)){last_error="invalid_settings";load_error=true;return false;}
  if(!accel_decode_valid(p)){last_error="invalid_settings";load_error=true;return false;}
  /* Reject unsupported control selection before mutating other settings */
  if(p[79]!=CONTROL_MODE_ANGLE&&p[79]!=CONTROL_MODE_ACRO&&p[79]!=CONTROL_MODE_HORIZON){last_error="invalid_settings";load_error=true;return false;}
@@ -231,6 +264,7 @@ static bool persist_load_record(void){
  if(!control_source_set(p[78]!=0)){last_error="control_source_failed";load_error=true;return false;}
 #endif
  {float bias[3]={0},scale[3]={1,1,1};if(p[112])accel_values(p,bias,scale);gyro_restore_accel_calibration(bias,scale,p[112]!=0);}
+ restore_failsafe(p);
  failsafe_reset_rx_link();rx_init();memcpy(saved,p,sizeof(saved));have_saved=true;load_error=false;stored_schema=schema;last_error="none";
  return true;
 }

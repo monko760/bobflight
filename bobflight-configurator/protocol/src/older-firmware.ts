@@ -4,11 +4,12 @@
  *
  * `parseStorage` only accepts a current-schema snapshot, so this helper reads
  * the live `storage` reply independently and compares the reported schema and
- * scope tokens with STORAGE_SCHEMA / STORAGE_SCOPE. It never invents a firmware
+ * scope tokens with STORAGE_SCHEMA / STORAGE_SCOPE_V14 (the current
+ * N4 schema 14 scope, which ends in `,failsafe`). It never invents a firmware
  * version and never treats a newer/unknown future schema as older firmware.
  */
 import { snapshot } from "./parse-modes";
-import { STORAGE_SCHEMA, STORAGE_SCOPE, type StorageSnapshot } from "./storage";
+import { STORAGE_SCHEMA, STORAGE_SCOPE_V14, type StorageSnapshot } from "./storage";
 
 /** A live `storage` reply that was framed well enough to trust schema and scope. */
 export interface VerifiedLiveStorageSnapshot {
@@ -81,7 +82,10 @@ function asVerifiedInput(
 
 /**
  * Compares a verified live storage snapshot with this Configurator's
- * STORAGE_SCHEMA and STORAGE_SCOPE.
+ * STORAGE_SCHEMA and STORAGE_SCOPE_V14.
+ *
+ * Pre-N4 schema 14 firmware reports the same schema without the `failsafe`
+ * scope token, so it is reported with missingScopes `["failsafe"]`.
  *
  * Returns null (not older) when:
  * - there is no verified snapshot
@@ -94,7 +98,7 @@ function asVerifiedInput(
 export function detectOlderFirmware(
   status: OlderFirmwareStorageInput | VerifiedLiveStorageSnapshot | StorageSnapshot | null | undefined,
   expectedSchema: number = STORAGE_SCHEMA,
-  expectedScope: string = STORAGE_SCOPE,
+  expectedScope: string = STORAGE_SCOPE_V14,
 ): OlderFirmwareNotice | null {
   const live = asVerifiedInput(status);
   if (!live) return null;

@@ -22,7 +22,7 @@ static void cmd_storage(void)
     int n = snprintf(buf, sizeof(buf),
         "storage_api: 1\r\nbackend: %s\r\nschema: %u\r\nstate: %s\r\n"
         "dirty: %u\r\ngeneration: %lu\r\nlast_error: %s\r\n"
-        "scope: pid_rates,receiver_uart,receiver_map,mode_ranges,control_selection,accel_calibration,power,dshot,min_throttle,airmode,gyro_lpf_hz,dterm_lpf_hz,pid_yaw_d,loop_rate_hz,gyro_notch1_hz,gyro_notch1_cutoff_hz,gyro_notch2_hz,gyro_notch2_cutoff_hz,rpm_filter_harmonics,rpm_filter_min_hz,rpm_filter_q_x100,motor_poles,motor_direction,align_board_roll,align_board_pitch,align_board_yaw,actual_rates\r\n"
+        "scope: pid_rates,receiver_uart,receiver_map,mode_ranges,control_selection,accel_calibration,power,dshot,min_throttle,airmode,gyro_lpf_hz,dterm_lpf_hz,pid_yaw_d,loop_rate_hz,gyro_notch1_hz,gyro_notch1_cutoff_hz,gyro_notch2_hz,gyro_notch2_cutoff_hz,rpm_filter_harmonics,rpm_filter_min_hz,rpm_filter_q_x100,motor_poles,motor_direction,align_board_roll,align_board_pitch,align_board_yaw,actual_rates,failsafe\r\n"
         "armed: %u\r\nbench_active: %u\r\ncalibration_active: %u\r\nflight_enabled: %u\r\n"
         /* Additive (D1): after every field existing parsers read, before the end marker. */
         "accel_cal_saved: %s\r\n"
@@ -78,14 +78,14 @@ static const char *const g_export_keys[] = {
 
 static void cmd_config_export(bool full)
 {
-    /* Configurator CONFIG_EXPORT_MAX_BYTES: 3072 (unchanged for schema 14: no new exported keys).
+    /* Configurator CONFIG_EXPORT_MAX_BYTES: 3072 (schema 14; N4 adds at most four short failsafe lines).
      * Worst-case calibrated dump remains bounded and is tested in host_storage_cli. */
     char out[3072]; size_t used = 0;
     const board_t *b = board_get();
     bool ok = export_append(out, sizeof(out), &used,
         "# bobflight_config: 1\r\n# schema: %u\r\n# board: %s\r\n"
         "# firmware: %s\r\n# kind: %s\r\n# mode_count: %u\r\n"
-        "# scope: pid_rates,receiver_uart,receiver_map,mode_ranges,control_selection,accel_calibration,power,dshot,min_throttle,airmode,gyro_lpf_hz,dterm_lpf_hz,pid_yaw_d,loop_rate_hz,gyro_notch1_hz,gyro_notch1_cutoff_hz,gyro_notch2_hz,gyro_notch2_cutoff_hz,rpm_filter_harmonics,rpm_filter_min_hz,rpm_filter_q_x100,motor_poles,motor_direction,align_board_roll,align_board_pitch,align_board_yaw,actual_rates\r\n"
+        "# scope: pid_rates,receiver_uart,receiver_map,mode_ranges,control_selection,accel_calibration,power,dshot,min_throttle,airmode,gyro_lpf_hz,dterm_lpf_hz,pid_yaw_d,loop_rate_hz,gyro_notch1_hz,gyro_notch1_cutoff_hz,gyro_notch2_hz,gyro_notch2_cutoff_hz,rpm_filter_harmonics,rpm_filter_min_hz,rpm_filter_q_x100,motor_poles,motor_direction,align_board_roll,align_board_pitch,align_board_yaw,actual_rates,failsafe\r\n"
         "# excludes: gyro_calibration\r\n",
         (unsigned)CONFIG_STORE_SCHEMA, b ? b->board_id : "unknown", BOBFLIGHT_VERSION_STRING, full ? "dump" : "diff", (unsigned)MODE_COUNT);
     gyro_calibration_info_t cal;gyro_calibration_info(&cal);
@@ -103,6 +103,19 @@ static void cmd_config_export(bool full)
         ok = config_get_key(g_export_keys[i], &value) && config_get_default_key(g_export_keys[i], &def);
         if (ok && (full || value != def))
             ok = export_append(out, sizeof(out), &used, "set %s %.9g\r\n", g_export_keys[i], (double)value);
+    }
+    /* N4 failsafe settings: dump lists all four; diff only the non-default ones. */
+    if (ok && (full || config_failsafe_procedure() != FAILSAFE_PROCEDURE_DROP))
+        ok = export_append(out, sizeof(out), &used, "set failsafe_procedure %s\r\n",
+                           config_failsafe_procedure_name(config_failsafe_procedure()));
+    {
+        static const char *const fk[3] = {"failsafe_delay_ms", "failsafe_off_delay_ms", "failsafe_throttle"};
+        for (unsigned i = 0; ok && i < 3; ++i) {
+            float value, def;
+            ok = config_failsafe_get(fk[i], &value) && config_failsafe_default(fk[i], &def);
+            if (ok && (full || value != def))
+                ok = export_append(out, sizeof(out), &used, "set %s %.9g\r\n", fk[i], (double)value);
+        }
     }
     /* Schema 10 motor_direction token (default props-out). */
     if (ok && (full || config_motor_direction() != MOTOR_DIRECTION_PROPS_OUT))
