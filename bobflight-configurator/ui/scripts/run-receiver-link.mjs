@@ -5,7 +5,7 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 import path from "node:path";
 const here = path.dirname(fileURLToPath(import.meta.url));
 const outfile = path.join(here, "test-receiver-link.bundle.mjs");
-const owners = [path.join("src", "pages", "ReceiverPage.tsx"), path.join("src", "components", "StoragePanel.tsx"), path.join("src", "components", "BackupRestoreSection.tsx")];
+const owners = [path.join("src", "pages", "ReceiverPage.tsx"), path.join("src", "components", "StoragePanel.tsx"), path.join("src", "components", "BackupRestoreSection.tsx"), path.join("src", "components", "SettingsDiffSection.tsx")];
 let swapped = 0;
 await build({
   entryPoints: [path.join(here, "test-receiver-link.tsx")],
@@ -21,5 +21,5 @@ await build({
     },
   }],
 });
-if (swapped !== 3) throw new Error(`expected ReceiverPage's, StoragePanel's and BackupRestoreSection's useHost imports to be swapped (3), got ${swapped}`);
+if (swapped !== 4) throw new Error(`expected ReceiverPage's, StoragePanel's, BackupRestoreSection's and SettingsDiffSection's useHost imports to be swapped (4), got ${swapped}`);
 await import(pathToFileURL(outfile).href);

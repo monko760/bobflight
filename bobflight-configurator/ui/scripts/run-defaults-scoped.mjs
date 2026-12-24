@@ -5,7 +5,7 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 import path from "node:path";
 const here = path.dirname(fileURLToPath(import.meta.url));
 const outfile = path.join(here, "test-defaults-scoped.bundle.mjs");
-const pages = [...["PidPage.tsx", "RatesPage.tsx", "FiltersPage.tsx", "SetupPage.tsx"].map((p) => path.join("src", "pages", p)), path.join("src", "components", "StoragePanel.tsx"), path.join("src", "components", "BackupRestoreSection.tsx")];
+const pages = [...["PidPage.tsx", "RatesPage.tsx", "FiltersPage.tsx", "SetupPage.tsx"].map((p) => path.join("src", "pages", p)), path.join("src", "components", "StoragePanel.tsx"), path.join("src", "components", "BackupRestoreSection.tsx"), path.join("src", "components", "SettingsDiffSection.tsx")];
 const swapped = new Map(pages.map((p) => [p, 0]));
 await build({
   entryPoints: [path.join(here, "test-defaults-scoped.tsx")],

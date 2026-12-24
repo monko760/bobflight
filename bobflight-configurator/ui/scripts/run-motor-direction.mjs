@@ -6,7 +6,7 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 import path from "node:path";
 const here = path.dirname(fileURLToPath(import.meta.url));
 const outfile = path.join(here, "test-motor-direction.bundle.mjs");
-const STUBBED = [path.join("src", "pages", "MotorsPage.tsx"), path.join("src", "components", "StoragePanel.tsx"), path.join("src", "components", "BackupRestoreSection.tsx")];
+const STUBBED = [path.join("src", "pages", "MotorsPage.tsx"), path.join("src", "components", "StoragePanel.tsx"), path.join("src", "components", "BackupRestoreSection.tsx"), path.join("src", "components", "SettingsDiffSection.tsx")];
 const swapped = new Set();
 await build({
   entryPoints: [path.join(here, "test-motor-direction.tsx")],

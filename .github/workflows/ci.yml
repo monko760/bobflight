@@ -276,6 +276,10 @@ jobs:
         run: npm --prefix protocol run test:failsafe-settings
       - name: N4 Failsafe page (honest-disabled without failsafe scope, live edit/apply, normalized throttle + % hint)
         run: npm --prefix ui run test:failsafe-page
+      - name: Settings diff (protocol parse, grouped changed-vs-defaults, backup vs controller)
+        run: npm --prefix protocol run test:settings-diff
+      - name: Settings diff UI (read-only view, backup compare, mismatch, invalid file, locking, cleanup)
+        run: npm --prefix ui run test:settings-diff
       - name: CommandGate bounded priority FIFO (P1) on the real gate + adapter + client; Motors M1 race repro
         run: npm --prefix ui run test:gate-fifo
       - name: StoragePanel gated load/save on the real gate (20 mount+save cycles next to 200 ms and 50 ms pollers, busy-only bounded retry, verbatim FW errors, F5 unreadable reply, G3 poll errors on Receiver/Power/Sensors, Modes/Ports/Motors)
