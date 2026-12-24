@@ -17,6 +17,8 @@ import { StoragePanel } from "../src/components/StoragePanel";
 import { RatesPage } from "../src/pages/RatesPage";
 import { PidPage } from "../src/pages/PidPage";
 import { FiltersPage } from "../src/pages/FiltersPage";
+import { SetupPage } from "../src/pages/SetupPage";
+import { CliPage } from "../src/pages/CliPage";
 import { Shell, SETTINGS_NOT_LOADED_BANNER } from "../src/App";
 import { createHostWithTransport } from "../src/protocol/createHost";
 import { parseStatus, type ParsedStatus } from "@bobflight/protocol";
@@ -66,9 +68,9 @@ const SAVED_TEXT: Record<Path, RegExp> = {
   filters: /saved/,
 };
 
-async function rig(failSave = false) {
+async function rig(failSave = false, loopRate = false) {
   // FC booted with saved settings that failed to load: status settings_ok: no.
-  const fw = new MockStorageFirmware({ mock: { settingsLoadError: true } });
+  const fw = new MockStorageFirmware({ mock: { settingsLoadError: true, ...(loopRate ? { loopRateScenario: "8000/2" as const } : {}) } });
   if (failSave) fw.failNextSave = "storage_io";
   let verifiedSaves = 0;
   fw.afterReply = (line) => { if (line === "save" && fw.state === "saved" && fw.lastError === "none") verifiedSaves++; };
@@ -81,7 +83,7 @@ async function rig(failSave = false) {
   const stats = { refreshCalls: 0 };
   const ctx: Record<string, unknown> = {
     host, connectionStatus: "connected", lastError: null, setLastError: () => {}, version: "BobFlight sim", status: null,
-    cliLines: [], appendCli: () => {}, clearCli: () => {}, postFlashGate: false, setPostFlashGate: () => {},
+    cliLines: [] as string[], appendCli: (l: string) => { (ctx.cliLines as string[]).push(l); }, clearCli: () => {}, postFlashGate: false, setPostFlashGate: () => {},
     refreshStatus: async () => {
       stats.refreshCalls++;
       // FW: a verified persist_save() clears load_error, so status reports settings_ok: yes from then on.
@@ -155,6 +157,74 @@ async function main() {
     assert.equal(r.stats.refreshCalls, before, "no status refresh after a failed Save");
     assert.ok(banner(), "banner stays after a failed Save");
     assert.equal((r.ctx.status as ParsedStatus).settings_ok, "no");
+    await r.done();
+  });
+
+
+  await test("setup: settings_ok no -> Save loop rate succeeds -> refreshStatus() runs -> settings-not-loaded banner clears, status.settings_ok yes", async () => {
+    const r = await rig(false, true);
+    r.render(() => <div><SetupPage /><Shell /></div>);
+    await r.refresh();
+    assert.ok(await waitFor(() => !!banner()), "banner shown before Save");
+    assert.ok(await waitFor(() => { const b = findButton("Save loop rate"); return !!b && !isDisabled(b); }), `loop-rate setting available: ${pageText().slice(0, 400)}`);
+    const before = r.stats.refreshCalls;
+    click("Save loop rate");
+    assert.ok(await waitFor(() => r.fw.count("save") >= 1 && /Saved to controller flash\. Reboot the controller/.test(pageText())), `loop rate saved: ${pageText().slice(-500)}`);
+    assert.ok(await waitFor(() => r.stats.refreshCalls > before), "setup: refreshStatus() ran after the verified Save");
+    assert.ok(await waitFor(() => banner() === null), "setup: banner cleared without manual Refresh status");
+    assert.equal((r.ctx.status as ParsedStatus).settings_ok, "yes");
+    await r.done();
+  });
+
+  await test("setup: failed Save loop rate -> no refreshStatus(), banner stays (settings_ok no)", async () => {
+    const r = await rig(true, true);
+    r.render(() => <div><SetupPage /><Shell /></div>);
+    await r.refresh();
+    assert.ok(await waitFor(() => !!banner()), "banner shown");
+    assert.ok(await waitFor(() => { const b = findButton("Save loop rate"); return !!b && !isDisabled(b); }), "loop-rate setting available");
+    const before = r.stats.refreshCalls;
+    click("Save loop rate");
+    assert.ok(await waitFor(() => r.fw.count("save") >= 1), "save sent");
+    await sleep(800);
+    assert.equal(r.stats.refreshCalls, before, "no status refresh after a failed loop-rate Save");
+    assert.ok(banner(), "banner stays after a failed loop-rate Save");
+    assert.equal((r.ctx.status as ParsedStatus).settings_ok, "no");
+    await r.done();
+  });
+
+  async function cliSend(text: string) {
+    const input = container.findAll((e) => e.tagName === "INPUT" && e.getAttribute("id") === "cli-input")[0];
+    assert.ok(input, "CLI input");
+    flushSync(() => reactProps(input).onChange({ target: { value: text } }));
+    const form = container.findAll((e) => e.tagName === "FORM")[0];
+    flushSync(() => reactProps(form).onSubmit({ preventDefault() {} }));
+  }
+
+  await test("cli: settings_ok no -> typed ` SAVE ` -> refreshStatus() runs -> settings-not-loaded banner clears, status.settings_ok yes", async () => {
+    const r = await rig();
+    r.render(() => <div><CliPage /><Shell /></div>);
+    await r.refresh();
+    assert.ok(await waitFor(() => !!banner()), "banner shown before save");
+    const before = r.stats.refreshCalls;
+    await cliSend(" SAVE ");
+    assert.ok(await waitFor(() => r.fw.count("save") >= 1), "CLI save sent");
+    assert.ok(await waitFor(() => r.stats.refreshCalls > before), "cli: refreshStatus() ran after save");
+    assert.ok(await waitFor(() => banner() === null), "cli: banner cleared without manual Refresh status");
+    assert.equal((r.ctx.status as ParsedStatus).settings_ok, "yes");
+    await r.done();
+  });
+
+  await test("cli: a command that does not save (version) does not refresh status; banner stays", async () => {
+    const r = await rig();
+    r.render(() => <div><CliPage /><Shell /></div>);
+    await r.refresh();
+    assert.ok(await waitFor(() => !!banner()), "banner shown");
+    const before = r.stats.refreshCalls;
+    await cliSend("version");
+    assert.ok(await waitFor(() => r.fw.log.includes("version")), "version sent");
+    await sleep(400);
+    assert.equal(r.stats.refreshCalls, before, "no refresh for version");
+    assert.ok(banner(), "banner stays");
     await r.done();
   });
 
