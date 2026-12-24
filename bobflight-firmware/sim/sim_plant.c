@@ -17,8 +17,8 @@
 /* Motor geometry in the body frame (x fwd, y right), mixer order. */
 static const float k_mx[4] = {-1.f, +1.f, -1.f, +1.f}; /* rear, front, rear, front */
 static const float k_my[4] = {+1.f, +1.f, -1.f, -1.f}; /* right, right, left, left */
-/* Prop reaction sign on body yaw: M2/M3 carry +yaw in the props-out mixer. */
-static const float k_myaw[4] = {-1.f, +1.f, +1.f, -1.f};
+/* Prop reaction sign about plant +z (down). M2/M3 give + firmware yaw (z up). */
+static const float k_myaw[4] = {+1.f, -1.f, -1.f, +1.f};
 
 void sim_plant_default_params(sim_plant_params_t *p)
 {
@@ -33,7 +33,8 @@ void sim_plant_default_params(sim_plant_params_t *p)
     p->ang_damping[0] = 0.0006f;
     p->ang_damping[1] = 0.0006f;
     p->ang_damping[2] = 0.0012f;
-    p->lin_drag = 10.f;   /* ~5 inch quad body drag: equilibrium specific force ~ gravity within ~0.1 s */
+    p->lin_drag = 10.f;   /* Test value, not a real quad: free-fall terminal speed is only ~0.98 m/s. It keeps
+                            * the accelerometer near gravity; Angle hold at real drag is not covered here. */
 }
 
 static void q_normalize(float q[4])
@@ -172,7 +173,10 @@ void sim_plant_step(sim_plant_t *s, const float motor_cmd[4], float dt)
 
 void sim_plant_gyro_dps(const sim_plant_t *s, float g[3])
 {
-    for (int i = 0; i < 3; i++) g[i] = s->omega[i] * SIM_DEG;
+    /* Plant frame (z down) -> firmware sensor frame (x fwd, y left, z up). */
+    g[0] = s->omega[0] * SIM_DEG;
+    g[1] = -s->omega[1] * SIM_DEG;
+    g[2] = -s->omega[2] * SIM_DEG;
 }
 
 void sim_plant_accel_g(const sim_plant_t *s, float acc[3])
@@ -188,6 +192,7 @@ void sim_plant_accel_g(const sim_plant_t *s, float acc[3])
     if (supported && tsum <= s->p.mass_kg * SIM_G) {
         const float down[3] = {0.f, 0.f, 1.f};
         q_rotate_inv(s->q, down, acc);
+        acc[0] = -acc[0];
         return;
     }
     const float fb[3] = {0.f, 0.f, -tsum};
@@ -195,7 +200,9 @@ void sim_plant_accel_g(const sim_plant_t *s, float acc[3])
     q_rotate(s->q, fb, fe);
     for (int i = 0; i < 3; i++) fe[i] = fe[i] / s->p.mass_kg - s->p.lin_drag * s->vel[i];
     q_rotate_inv(s->q, fe, f);
-    for (int i = 0; i < 3; i++) acc[i] = -f[i] / SIM_G;
+    acc[0] = f[0] / SIM_G;
+    acc[1] = -f[1] / SIM_G;
+    acc[2] = -f[2] / SIM_G;
 }
 
 void sim_plant_euler_deg(const sim_plant_t *s, float e[3])
@@ -205,8 +212,8 @@ void sim_plant_euler_deg(const sim_plant_t *s, float e[3])
     if (sp > 1.f) sp = 1.f;
     if (sp < -1.f) sp = -1.f;
     e[0] = atan2f(2.f * (w * x + y * z), 1.f - 2.f * (x * x + y * y)) * SIM_DEG;
-    e[1] = asinf(sp) * SIM_DEG;
-    e[2] = atan2f(2.f * (w * z + x * y), 1.f - 2.f * (y * y + z * z)) * SIM_DEG;
+    e[1] = -asinf(sp) * SIM_DEG;
+    e[2] = -atan2f(2.f * (w * z + x * y), 1.f - 2.f * (y * y + z * z)) * SIM_DEG;
 }
 
 float sim_plant_tilt_deg(const sim_plant_t *s)

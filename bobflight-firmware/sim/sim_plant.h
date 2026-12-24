@@ -8,10 +8,10 @@
  * Conventions follow the real BobFlight firmware:
  *  - body frame x forward, y right, z down (src/flight/attitude.c);
  *  - quaternion q = (w, x, y, z) rotates body vectors into earth (NED-like, z down);
- *  - gyro_dps[3] = body angular rates in deg/s, positive = right-hand about the
- *    body axes (attitude.c integrates q = q * dq(gyro));
- *  - accel_g[3] = body specific force in g as attitude.c expects it: at rest
- *    level it reads (0, 0, +1);
+ *  - gyro_dps[3] = body angular rates in deg/s in the firmware sensor frame
+ *    (x forward, y left, z up: + pitch is nose down, matching the mixer);
+ *  - accel_g[3] = specific force in g in the same frame: level at rest reads
+ *    (0, 0, +1);
  *  - motor[4] = mixer order M1 rear-right, M2 front-right, M3 rear-left,
  *    M4 front-left (src/flight/mixer.c), command in [0, 1]. With the mixer
  *    signs (+roll banks right, +pitch mixer output raises the rear motors,

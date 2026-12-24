@@ -145,6 +145,7 @@ static void boot(control_mode_t mode)
     board.rx_pin = HAL_PIN_PACK(0, 1);
     for (unsigned i = 0; i < 4; i++) board.motors[i] = (board_motor_ch_t){HAL_PIN_PACK(1, i), 3, i + 1};
     config_init();
+    config_level_defaults(); /* no angle/horizon settings leak between scenarios */
     config_failsafe_defaults();
     mode_range_init();
     rx_init();
@@ -252,44 +253,55 @@ static float stick_for_rate(float dps)
     return 0.5f * (lo + hi);
 }
 
-static void sc_acro(void)
+static void acro_axis(int ax)
 {
     int before = g_fail;
+    const int o1 = (ax + 1) % 3, o2 = (ax + 2) % 3;
     boot(CONTROL_MODE_ACRO);
     takeoff_hover();
     run_s(1.5f);
     const float stick = stick_for_rate(200.f);
-    rc_cmd[0] = stick;
+    rc_cmd[ax] = stick;
     float sum = 0.f; int cnt = 0; float cross = 0.f, peak = 0.f;
     for (int i = 0; i < (int)(0.6f * 4000); i++) {
         sim_tick();
         float g[3];
         sim_plant_gyro_dps(&plant, g);
-        if (g[0] > peak) peak = g[0];
-        if (i >= (int)(0.3f * 4000)) { sum += g[0]; cnt++; }
-        if (fabsf(g[1]) > cross) cross = fabsf(g[1]);
-        if (fabsf(g[2]) > cross) cross = fabsf(g[2]);
+        if (g[ax] > peak) peak = g[ax];
+        if (i >= (int)(0.3f * 4000)) { sum += g[ax]; cnt++; }
+        if (fabsf(g[o1]) > cross) cross = fabsf(g[o1]);
+        if (fabsf(g[o2]) > cross) cross = fabsf(g[o2]);
     }
     const float steady = sum / (float)cnt;
-    rc_cmd[0] = 0.f;
+    rc_cmd[ax] = 0.f;
     float settle = -1.f, final_rate = 0.f;
     for (int i = 0; i < (int)(0.8f * 4000); i++) {
         sim_tick();
         float g[3];
         sim_plant_gyro_dps(&plant, g);
-        if (settle < 0.f && fabsf(g[0]) < 8.f) settle = (float)i / 4000.f;
-        if (settle >= 0.f && fabsf(g[0]) >= 8.f) settle = -2.f; /* left the band again */
-        if (settle == -2.f && fabsf(g[0]) < 8.f) settle = (float)i / 4000.f;
-        final_rate = g[0];
-        if (fabsf(g[1]) > cross) cross = fabsf(g[1]);
-        if (fabsf(g[2]) > cross) cross = fabsf(g[2]);
+        if (settle < 0.f && fabsf(g[ax]) < 8.f) settle = (float)i / 4000.f;
+        if (settle >= 0.f && fabsf(g[ax]) >= 8.f) settle = -2.f; /* left the band again */
+        if (settle == -2.f && fabsf(g[ax]) < 8.f) settle = (float)i / 4000.f;
+        final_rate = g[ax];
+        if (fabsf(g[o1]) > cross) cross = fabsf(g[o1]);
+        if (fabsf(g[o2]) > cross) cross = fabsf(g[o2]);
     }
     CHECK(fabsf(steady - 200.f) < 15.f);
     CHECK(fabsf(final_rate) < 8.f);
     CHECK(cross < 30.f);
     disarm_end();
+    if (ax != 0) return; /* pitch/yaw: checked, roll row reported */
     record("acro_rate_step", g_fail == before, "stick %.3f, steady roll rate %.1f dps (cmd 200), peak %.1f, settle<8dps %.3f s, final %.2f dps, max cross-axis %.2f dps",
            stick, steady, peak, settle, final_rate, cross);
+}
+
+static void sc_acro(void)
+{
+    const int before = g_fail;
+    acro_axis(1);
+    acro_axis(2);
+    acro_axis(0);
+    if (g_fail != before) results[nresults - 1].pass = false;
 }
 
 static void angle_case(float limit, float max_rate, float *plateau, float *overshoot, float *peak_rate, float *ret)
@@ -474,16 +486,17 @@ static void sc_land(void)
     const uint32_t t_lost = hal_millis();
     int t_proc = -1, t_cut = -1;
     float roll_at_cut = 0.f, mean_thr = 0.f; int thr_n = 0;
-    float mmax_after = 0.f;
+    float mmax_after = 0.f, alt_proc = 0.f, alt_cut = 0.f;
     for (int i = 0; i < (int)(4.0f * 4000); i++) {
         sim_tick();
-        if (t_proc < 0 && failsafe_stage() == FAILSAFE_STAGE_PROCEDURE) t_proc = (int)(hal_millis() - t_lost);
+        if (t_proc < 0 && failsafe_stage() == FAILSAFE_STAGE_PROCEDURE) { t_proc = (int)(hal_millis() - t_lost); alt_proc = sim_plant_altitude_m(&plant); }
         const bool zero = motors_cmd[0] == 0.f && motors_cmd[1] == 0.f && motors_cmd[2] == 0.f && motors_cmd[3] == 0.f;
         if (t_proc >= 0 && t_cut < 0 && !zero) { mean_thr += 0.25f * (motors_cmd[0] + motors_cmd[1] + motors_cmd[2] + motors_cmd[3]); thr_n++; }
         if (t_cut < 0 && t_proc >= 0 && zero && arming_state() != ARM_ARMED) {
             t_cut = (int)(hal_millis() - t_lost);
             sim_plant_euler_deg(&plant, e);
             roll_at_cut = e[0];
+            alt_cut = sim_plant_altitude_m(&plant);
         }
         if (t_cut >= 0) for (int m = 0; m < 4; m++) if (motors_cmd[m] > mmax_after) mmax_after = motors_cmd[m];
     }
@@ -492,6 +505,8 @@ static void sc_land(void)
     CHECK(t_proc >= 250 + 200 - 2 && t_proc <= 250 + 200 + 5);
     CHECK(t_cut >= t_proc + 2000 - 3 && t_cut <= t_proc + 2000 + 5);
     CHECK(fabsf(roll_at_cut) < 3.f);
+    CHECK(fabsf(mean_thr - 0.30f) < 0.02f);
+    CHECK(alt_cut < alt_proc - 0.5f); /* LAND descends */
     CHECK(mmax_after == 0.f);
     disarm_end();
     record("failsafe_land", g_fail == before, "roll before loss %.2f deg, LAND procedure at %d ms, motors cut at %d ms, roll at cut %.2f deg, mean motor during descent %.3f (fs throttle 0.30)",
@@ -501,10 +516,39 @@ static void sc_land(void)
 static void sc_disturb(void)
 {
     int before = g_fail;
+    /* Same impulse on pitch and yaw: must recover, not diverge. */
+    for (int ax = 1; ax < 3; ax++) {
+        boot(CONTROL_MODE_ANGLE);
+        takeoff_hover();
+        run_s(1.5f);
+        plant.ext_torque_nm[ax] = 0.40f;
+        run_s(0.02f);
+        plant.ext_torque_nm[ax] = 0.f;
+        run_s(2.0f);
+        float a[3], g[3];
+        sim_plant_euler_deg(&plant, a);
+        sim_plant_gyro_dps(&plant, g);
+        CHECK(fabsf(a[0]) < 2.5f && fabsf(a[1]) < 2.5f);
+        CHECK(fabsf(g[0]) < 5.f && fabsf(g[1]) < 5.f && fabsf(g[2]) < 5.f);
+        disarm_end();
+    }
+    /* I-term: Acro holds zero rate against a constant torque. */
+    boot(CONTROL_MODE_ACRO);
+    takeoff_hover();
+    run_s(1.5f);
+    plant.ext_torque_nm[0] = 0.02f;
+    run_s(6.0f);
+    {
+        float g[3];
+        sim_plant_gyro_dps(&plant, g);
+        CHECK(fabsf(g[0]) < 1.5f);
+    }
+    plant.ext_torque_nm[0] = 0.f;
+    disarm_end();
     boot(CONTROL_MODE_ANGLE);
     takeoff_hover();
     run_s(1.5f);
-    /* Impulse: 0.15 N m for 20 ms. */
+    /* Impulse: 0.40 N m for 20 ms. */
     plant.ext_torque_nm[0] = 0.40f;
     run_s(0.02f);
     plant.ext_torque_nm[0] = 0.f;
@@ -537,6 +581,8 @@ static void sc_disturb(void)
     }
     const char *st = attitude_state_name();
     CHECK(attitude_state() == ATTITUDE_ACCEL_INVALID);
+    CHECK(saw_fallback);
+    CHECK(arming_state() == ARM_ARMED); /* N1: never disarm in the air */
     CHECK(max_motor <= 1.f);
     CHECK(max_rate < 100.f);
     accel_null = false;
