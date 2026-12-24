@@ -156,6 +156,12 @@ export interface ParsedStatus {
    */
   arm_cli?: "check" | string;
   failsafe?: "ACTIVE" | "ok" | string;
+  /**
+   * F2 (Audit 2): `yes~ | ~no~. ~no~ while the saved settings failed to load at
+   * boot (controller runs defaults, arming blocked: settings-not-loaded).
+   * Absent on older firmware.
+   */
+  settings_ok?: "yes" | "no" | string;
   loop?: string;
   /** True when Arm is blocked: gyro_ok:no and/or failsafe:ACTIVE (Lead). */
   failClosed: boolean;

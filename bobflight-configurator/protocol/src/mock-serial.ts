@@ -62,6 +62,8 @@ export interface MockSerialOptions {
   armCli?: ArmCliMockScenario;
   /** MCU bench board with no receiver: `arm` replies receiver-stale before gyro/failsafe (default false = host order). */
   receiverStale?: boolean;
+  /** F2: saved settings failed to load (`settings_ok: no`, `arm` -> settings-not-loaded). Default false. */
+  settingsLoadError?: boolean;
   failsafeActive?: boolean;
   boardId?: string;
   /** Explicit simulation only; default output-unavailable mock stays fail closed. */
@@ -109,6 +111,7 @@ export class MockSerial extends EventEmitter {
   private armSwitchOn: boolean;
   private readonly armCli: ArmCliMockScenario;
   private readonly receiverStaleArm: boolean;
+  private readonly settingsLoadError: boolean;
   private rebootRequested = false;
   /** R0c RAM-only bidir flag (default off). */
   private dshotBidir = false;
@@ -146,6 +149,7 @@ export class MockSerial extends EventEmitter {
     this.armSwitchOn = opts.armSwitchOn ?? false;
     this.armCli = opts.armCli ?? "check";
     this.receiverStaleArm = opts.receiverStale ?? false;
+    this.settingsLoadError = opts.settingsLoadError ?? false;
     this.bench = new MockMotorBench(opts.benchReady ?? false);
     this.path = path;
     this.baudRate = baudRate;
@@ -194,7 +198,7 @@ export class MockSerial extends EventEmitter {
   }
 
   private armGateState(): MockArmGateState {
-    return { armed: this.armed, benchActive: this.bench.active, gyroOk: this.gyroOk(), failsafeActive: this.opts.failsafeActive, armSwitchOn: this.armSwitchOn, receiverStale: this.receiverStaleArm };
+    return { armed: this.armed, benchActive: this.bench.active, gyroOk: this.gyroOk(), failsafeActive: this.opts.failsafeActive, armSwitchOn: this.armSwitchOn, receiverStale: this.receiverStaleArm, settingsLoadError: this.settingsLoadError };
   }
 
   /**
@@ -358,6 +362,7 @@ export class MockSerial extends EventEmitter {
           `arm: ${arm}\r\n` +
           (this.armCli === "check" ? "arm_cli: check\r\n" : "") +
           `failsafe: ${failsafe}\r\n` +
+          (this.armCli === "check" ? `settings_ok: ${this.settingsLoadError ? "no" : "yes"}\r\n` : "") +
           mockLoopStatusLines(this.loopRateScenario).map((l) => `${l}\r\n`).join("")
       );
     } else if (line === "arm") {
