@@ -167,6 +167,7 @@ export * from "./parse-modes";
 export { MockPortsModes } from "./ports-modes-mock";
 
 export * from "./storage";
+export * from "./backup-restore";
 
 export * from "./loop-rate";
 export * from "./loop-rate-mock";

@@ -167,4 +167,10 @@ export interface BobFlightHost {
    */
   restoreDefaultsGroup?(group: DefaultsGroup, opts?: HostCallOptions): Promise<DefaultsGroupResult>;
   getAllSettings(opts?: HostCallOptions): Promise<Record<SettingsKey, string>>;
+  /**
+   * Send one already-validated backup command through the shared CommandGate.
+   * Uses the client's free-form path so export `set` lines can be replayed.
+   * Never used for `save`. Optional: hosts without it cannot restore a backup.
+   */
+  sendBackupCommand?(cmd: string, opts?: HostCallOptions): Promise<string>;
 }

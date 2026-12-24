@@ -268,6 +268,10 @@ jobs:
         run: npm --prefix ui run test:motors
       - name: Storage panel refresh guard and Motors flicker lock tests
         run: npm --prefix ui run test:storage
+      - name: Backup / restore settings (protocol parse, fail-closed restore, mock round-trip)
+        run: npm --prefix protocol run test:backup-restore
+      - name: Backup / restore settings UI (preview, board match, mock round-trip, cancel, disabled states)
+        run: npm --prefix ui run test:backup-restore
       - name: CommandGate bounded priority FIFO (P1) on the real gate + adapter + client; Motors M1 race repro
         run: npm --prefix ui run test:gate-fifo
       - name: StoragePanel gated load/save on the real gate (20 mount+save cycles next to 200 ms and 50 ms pollers, busy-only bounded retry, verbatim FW errors, F5 unreadable reply, G3 poll errors on Receiver/Power/Sensors, Modes/Ports/Motors)

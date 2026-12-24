@@ -27,6 +27,7 @@ export function MotorsPage() {
   const [controller, setController] = useState<BenchController | null>(null);
   const [state, setState] = useState<BenchState | null>(null);
   const [now, setNow] = useState(() => performance.now());
+  const [restoreRevision, setRestoreRevision] = useState(0);
   useEffect(() => {
     // Fresh controller for each mount (also safe under React StrictMode replay).
     const c = new BenchController(host);
@@ -59,9 +60,10 @@ export function MotorsPage() {
   const capability = state.capabilities;
   const readiness = state.status?.motor_output && / ready$/.test(state.status.motor_output) ? "Ready (driver reports)" : "Unavailable / unknown";
   const rate = state.rate ? `DShot${state.rate}` : "Unknown";
+  const rereadAfterRestore = () => { void controller.poll(); setRestoreRevision((n) => n + 1); };
   return <section className="panel motor-bench" aria-labelledby="motor-title">
     {/* M4: keyed on confirmed rate changes only, never on `rate` (which goes null on a failed readback). */}
-    <StoragePanel requiredScope="dshot" revision={state.rateRevision} blocked={storageBlocked(state)} onPending={setStoragePending}/>
+    <StoragePanel requiredScope="dshot" revision={state.rateRevision} blocked={storageBlocked(state)} onPending={setStoragePending} onRestored={rereadAfterRestore}/>
     <div className="motor-heading">
       <div><p className="motor-eyebrow">PROPS-OFF WORKBENCH</p><h2 id="motor-title">Motor tests</h2><p className="muted">Verify wiring and rotation, one motor at a time. These controls do not arm the aircraft.</p></div>
       <button className="danger motor-stop" disabled={!state.connected} onClick={() => void controller.stop()}>{state.stopping ? "Stop requested…" : "Stop all motor tests"}</button>
@@ -109,7 +111,7 @@ export function MotorsPage() {
           <p className="muted">Choose only a rate your ESC supports. Changes are read back from the controller then retained after reboot with Save to controller. Motors must be stationary before switching.</p>
           {capability && !capability.dshot && <p className="banner-warn">Rate selection is unavailable on this firmware. No rate is assumed.</p>}
         </section>
-        <MotorPolesPanel host={host} blocked={storageBlocked(state) || postFlashGate} fallback={
+        <MotorPolesPanel key={`poles-${restoreRevision}`} host={host} blocked={storageBlocked(state) || postFlashGate} fallback={
           <section className="motor-option-panel"><h3>Motor pole count</h3>
             <label htmlFor="motor-poles">Magnetic poles · all four motors</label>
             <div className="row"><input id="motor-poles" type="number" min="2" max="60" step="2" value={poleDraft}
@@ -121,7 +123,7 @@ export function MotorsPage() {
             {poleMessage && <p role="status">{poleMessage}</p>}
           </section>
         } />
-        <MotorDirectionPanel host={host}
+        <MotorDirectionPanel key={`direction-${restoreRevision}`} host={host}
           ready={connectionStatus === "connected" && version !== null}
           lock={motorDirectionLockReason({
             connected: connectionStatus === "connected" && state.connected,
