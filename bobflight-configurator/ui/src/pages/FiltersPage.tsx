@@ -100,7 +100,7 @@ function settingsErrorMessage(err: unknown): string {
 }
 
 export function FiltersPage() {
-  const { host, connectionStatus, postFlashGate } = useHost();
+  const { host, connectionStatus, postFlashGate, refreshStatus } = useHost();
   const [values, setValues] = useState<FiltersConfig>(emptyFilters);
   const [msg, setMsg] = useState<string | null>(null);
   const [err, setErr] = useState<string | null>(null);
@@ -371,6 +371,7 @@ export function FiltersPage() {
         }
       }
       setMsg("saved");
+      void refreshStatus?.().catch(() => {}); // F2: re-read status after a verified Save (settings_ok)
       setSavedRev((r) => r + 1);
       await load();
     } catch (e) {

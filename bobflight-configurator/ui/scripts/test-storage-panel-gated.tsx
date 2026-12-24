@@ -347,7 +347,9 @@ async function main() {
     assert.equal(r.gate.attempts - before.attempts, 1, "one gated run, no retry");
     assert.equal(r.gate.refused - before.refused, 0, "the FIFO gate queued it instead of refusing");
     assert.equal(r.gate.waited - before.waited, 1, "it really waited behind the held gate");
-    assert.deepEqual(r.fw.log.slice(mark), ["storage", "save", "storage"]);
+    // F2 follow-up: after the verified Save the panel re-reads status (refreshStatus), so one `status` follows the gated run.
+    await waitFor(() => r.fw.log.slice(mark).includes("status"));
+    assert.deepEqual(r.fw.log.slice(mark), ["storage", "save", "storage", "status"], "gated save run, then the post-Save status re-read");
     await held; await r.done();
   });
 
@@ -521,7 +523,9 @@ async function main() {
     assert.equal(storageError(), null, `save verified (${shown("storage-error-detail")})`);
     assert.ok(stop, "Stop was queued while the save held the gate");
     await stop;
-    assert.deepEqual(r.fw.log.slice(mark), ["storage", "motor_test 0", "save", "storage"], "Stop went out right after the reply on the wire, ahead of the rest of the sequence");
+    await waitFor(() => r.fw.log.slice(mark).includes("status"));
+    // F2 follow-up: the post-Save status re-read follows the whole gated run.
+    assert.deepEqual(r.fw.log.slice(mark), ["storage", "motor_test 0", "save", "storage", "status"], "Stop went out right after the reply on the wire, ahead of the rest of the sequence");
     assert.equal(r.fw.count("save"), 1);
     await r.done();
   });
@@ -758,7 +762,9 @@ async function main() {
     assert.ok(await waitFor(() => /Saved to controller flash and verified/.test(shown("storage-message") ?? "") || !!storageError(), 4000));
     await read; await held;
     assert.equal(storageError(), null);
-    assert.deepEqual(r.fw.log.slice(mark), ["storage", "save", "storage", "status"], "write class overtakes the waiting normal read");
+    await waitFor(() => r.fw.log.slice(mark).filter((l) => l === "status").length >= 2);
+    // F2 follow-up: the panel's post-Save status re-read is one more `status` after the waiting read.
+    assert.deepEqual(r.fw.log.slice(mark), ["storage", "save", "storage", "status", "status"], "write class overtakes the waiting normal read");
     await r.done();
   });
 

@@ -15,7 +15,7 @@ import {AccelCalSavedNote} from './AccelCalSavedNote';
  *
  * onPending: told whenever a save / refresh / export starts or settles (and false on unmount), so a page can lock its own setters; it never feeds `blocked`. */
 export function StoragePanel({revision=0,blocked=false,requiredScope,onPending}:{revision?:number|string;blocked?:boolean;requiredScope?:string;onPending?:(pending:boolean)=>void}){
- const {host,connectionStatus,postFlashGate}=useHost();
+ const {host,connectionStatus,postFlashGate,refreshStatus}=useHost();
  const connected=connectionStatus==='connected'&&!postFlashGate;
  const [state,setState]=useState<StorageSnapshot|null>(null),[pending,setPending]=useState(false),[error,setError]=useState<StorageProblem|null>(null),[message,setMessage]=useState('');
  const [storageRaw,setStorageRaw]=useState('');/* D1 accel_cal_saved line: the raw reply behind `state` */
@@ -39,7 +39,7 @@ export function StoragePanel({revision=0,blocked=false,requiredScope,onPending}:
     try{const a=document.createElement('a');a.href=url;a.download=`bobflight-${data.board}-${data.firmware}-${action}-config.txt`;a.click();}finally{setTimeout(()=>URL.revokeObjectURL(url),1000);}
     setMessage('Exported runtime configuration. Calibration metadata cannot be replayed; retain controller flash or recalibrate if it is lost. Export does not save to the controller.');
    }
-   setState(result.snapshot);setStorageRaw(result.raw);setError(null);if(action==='save')setMessage('Saved to controller flash and verified. Confirm once with a complete power-cycle test.');
+   setState(result.snapshot);setStorageRaw(result.raw);setError(null);if(action==='save'){setMessage('Saved to controller flash and verified. Confirm once with a complete power-cycle test.');/* F2: a verified Save clears the FC's load error (settings_ok: yes); re-read status so the settings-not-loaded banner and Status card follow. */void refreshStatus?.().catch(()=>{});}
   }catch(e){
    if(e instanceof StorageCancelledError||!live(id))return;
    const problem=describeStorageError(e);

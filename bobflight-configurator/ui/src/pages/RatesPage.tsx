@@ -18,7 +18,7 @@ export function ratesCapabilityError(e:unknown):string{
  return `Storage capability unverified: ${reason}. Saving is disabled. Reload controller to try again.`;
 }
 export function RatesPage(){
- const {host,connectionStatus,postFlashGate}=useHost();
+ const {host,connectionStatus,postFlashGate,refreshStatus}=useHost();
  const [values,setValues]=useState<RatesConfig>({...RATES_DEFAULTS});
  const [ready,setReady]=useState(false),[busy,setBusy]=useState(false),[preview,setPreview]=useState(false);
  const [supported,setSupported]=useState(false),[storage,setStorage]=useState<StorageSnapshot|null>(null);
@@ -63,7 +63,7 @@ export function RatesPage(){
    for(const [k,v]of entries)if(Math.abs(after.values[k]-Number(v))>Math.max(1e-6,Math.abs(Number(v))*2e-6))throw Error(`Readback mismatch: ${k}`);
    const verifiedRaw=await host.sendCommand('storage'),verified=parseStorage(verifiedRaw);if(token!==epoch.current)return;setStorageRaw(verifiedRaw);
    if(verified.backend!=='flash'||verified.state!=='saved'||verified.dirty)throw Error('Final flash-save verification failed');
-   setValues(after.values);loadedRef.current=after.values;setStorage(verified);setSavedRev(r=>r+1);setMessage('Saved to controller flash and read back.');
+   setValues(after.values);loadedRef.current=after.values;setStorage(verified);setSavedRev(r=>r+1);setMessage('Saved to controller flash and read back.');void refreshStatus?.().catch(()=>{});/* F2: re-read status after a verified Save (settings_ok) */
   }catch(e){if(token===epoch.current){setError(`${errorText(e)}. Some values may already be applied in RAM or saved. Reload before retrying.`);setReady(false);}}
   finally{if(token===epoch.current)setBusy(false);}
  }
