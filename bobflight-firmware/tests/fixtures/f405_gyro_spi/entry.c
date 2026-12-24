@@ -103,7 +103,13 @@ void bf_f4_component_entry(void)
  fixture_phase=2;ms++;
  bool ok=gyro_sample(fixture_gyro);
  if(fixture_case==3) {
-  CHECK(!ok && !fixture_health && !gyro_is_healthy());CHECK(spi.in_error && !fixture_cs);fixture_done();
+   /* F7: one transport fault is transient and no longer invalidates health;
+    * GYRO_SPI_FAIL_LATCH_READS consecutive faulted reads latch unhealthy.
+    * This line used to require the first faulted read to invalidate health. */
+   CHECK(fixture_health && gyro_is_healthy());
+   for(unsigned k=2;k<GYRO_SPI_FAIL_LATCH_READS;k++){ms++;(void)gyro_sample(fixture_gyro);CHECK(gyro_is_healthy());}
+   ms++;ok=gyro_sample(fixture_gyro);
+   CHECK(!ok && !fixture_health && !gyro_is_healthy());CHECK(spi.in_error && !fixture_cs);fixture_done();
  }
  CHECK(ok);
  memcpy(fixture_acc,gyro_accel_g(),sizeof(fixture_acc));

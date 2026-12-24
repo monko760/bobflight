@@ -62,6 +62,26 @@ static uint32_t g_stuck_since_ms;
 static bool g_health_polled;
 static uint32_t g_health_last_ms;
 static unsigned g_health_step;
+/* F7: consecutive failed SPI sample reads (a clean read resets it). Below
+ * GYRO_SPI_FAIL_LATCH_READS the last good sample is reused and the gyro stays
+ * healthy, so a transient glitch neither latches nor disarms. At the limit the
+ * gyro latches unhealthy until reboot (existing invalid-gyro disarm path). */
+static unsigned g_spi_fail_run;
+static bool g_have_latest;
+static bool gyro_spi_read_failed(float dps[3])
+{
+    if (g_spi_fail_run < GYRO_SPI_FAIL_LATCH_READS) g_spi_fail_run++;
+    if (g_spi_fail_run >= GYRO_SPI_FAIL_LATCH_READS) {
+        g_healthy = false;
+        arming_set_gyro_healthy(false);
+        return false;
+    }
+    if (!g_have_latest) {
+        return false; /* no good sample yet to reuse; existing invalid-sample path */
+    }
+    memcpy(dps, g_latest, sizeof(g_latest)); /* ride through: reuse last good sample */
+    return true;
+}
 
 #if BOBFLIGHT_HOST
 static bool g_host_inject;
@@ -447,6 +467,8 @@ static imu_orientation_t g_orientation = IMU_CW0;
 void gyro_init(void)
 {
     g_orientation = IMU_CW0;
+    g_spi_fail_run = 0;
+    g_have_latest = false;
     const board_t *b = board_get();
     memset(&g_diag,0,sizeof(g_diag));
     g_diag.chip="unavailable";
@@ -556,7 +578,7 @@ bool gyro_sample(float dps[3])
          * INT_STATUS.DATA_RDY (MPU register map RM-MPU-6000A-00, 0x3A). */
         uint8_t ready=0;
         if(!gyro_spi_read_regs(0x3A,&ready,1)) {
-            g_healthy=false; arming_set_gyro_healthy(false); return false;
+            return gyro_spi_read_failed(dps); /* F7: transient unless sustained */
         }
         if(!(ready & 1u)) {
             if(g_diag.sample_seq && (uint32_t)(hal_millis()-g_diag.sample_ms)<=20u) {
@@ -566,7 +588,7 @@ bool gyro_sample(float dps[3])
         }
         /* GYRO_XOUT_H @ 0x43 — big-endian. */
         if (!gyro_spi_read_regs(0x3Bu, raw, 14)) {
-            g_healthy=false; arming_set_gyro_healthy(false); return false;
+            return gyro_spi_read_failed(dps); /* F7: transient unless sustained */
         }
         memcpy(g_diag.accel_register_bytes,raw,6);
         for(unsigned axis=0;axis<3;axis++) {
@@ -579,7 +601,7 @@ bool gyro_sample(float dps[3])
     case GYRO_CHIP_ICM42688:
         /* GYRO_DATA_X1 @ 0x25 — big-endian. */
         if (!gyro_spi_read_regs(0x25u, raw, 6)) {
-            return false;
+            return gyro_spi_read_failed(dps); /* F7 */
         }
         x = be16(&raw[0]);
         y = be16(&raw[2]);
@@ -588,7 +610,7 @@ bool gyro_sample(float dps[3])
     case GYRO_CHIP_BMI270:
         /* DATA_8..DATA_13 (0x0C) gyr — little-endian. */
         if (!bmi_spi_read_regs(0x0Cu, raw, 6)) {
-            return false;
+            return gyro_spi_read_failed(dps); /* F7 */
         }
         x = le16(&raw[0]);
         y = le16(&raw[2]);
@@ -598,6 +620,7 @@ bool gyro_sample(float dps[3])
         return false;
     }
 
+    g_spi_fail_run = 0; /* clean SPI read ends a transient error run */
     gyro_health_raw(x, y, z);
     if (!g_healthy) {
         dps[0] = dps[1] = dps[2] = 0.f;
@@ -626,6 +649,7 @@ bool gyro_sample(float dps[3])
         sc_correct_accel(&g_cal,g_diag.raw_acc_g,g_acc);
     }
     for(unsigned i=0;i<3;i++){dps[i]-=g_cal.gyro_bias[i];g_latest[i]=dps[i];}
+    g_have_latest = true;
     return true;
 }
 
