@@ -18,6 +18,7 @@ import { ModesPage } from "./pages/ModesPage";
 import { MotorsPage } from "./pages/MotorsPage";
 import { SensorsPage } from "./pages/SensorsPage";
 import { BlackboxPage } from "./pages/BlackboxPage";
+import { PresetsPage } from "./pages/PresetsPage";
 import { OlderFirmwareBanner } from "./components/OlderFirmwareBanner";
 
 type Tab =
@@ -38,6 +39,7 @@ type Tab =
   | "rates"
   | "pid"
   | "filters"
+  | "presets"
   | "cli";
 
 const GATED_TABS: ReadonlySet<Tab> = new Set([
@@ -56,6 +58,7 @@ const GATED_TABS: ReadonlySet<Tab> = new Set([
   "rates",
   "pid",
   "filters",
+  "presets",
   "cli",
 ]);
 
@@ -121,6 +124,7 @@ export function Shell() {
               ["rates", "Rates"],
               ["pid", "PID"],
               ["filters", "Filters"],
+              ["presets", "Presets"],
               ["cli", "CLI"],
             ] as const
           ).map(([id, label]) => {
@@ -168,6 +172,7 @@ export function Shell() {
           {tab === "rates" && <RatesPage />}
           {tab === "pid" && <PidPage />}
           {tab === "filters" && <FiltersPage />}
+          {tab === "presets" && <PresetsPage />}
           {tab === "cli" && <CliPage />}
         </main>
       </div>

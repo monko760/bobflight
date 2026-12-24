@@ -168,6 +168,7 @@ export { MockPortsModes } from "./ports-modes-mock";
 
 export * from "./storage";
 export * from "./backup-restore";
+export * from "./presets";
 export * from "./settings-diff";
 export * from "./older-firmware";
 

@@ -340,6 +340,10 @@ jobs:
         run: npm --prefix protocol run test:n9-crsf-telemetry
       - name: N9 CRSF telemetry Receiver section (toggle + counters, pre-N9 honestly disabled without N9 gets, verified Save refreshes status, failed Save does not, Power & Battery note)
         run: npm --prefix ui run test:n9-crsf-telemetry
+      - name: N10 presets protocol (built-in catalog vs parseConfigurationExport, compatibility, preview diff, RAM-only apply guards)
+        run: npm --prefix protocol run test:n10-presets
+      - name: N10 Presets tab (category/search, preview diff, incompatible disabled, Apply to RAM, backup reload, verified/failed Save honesty)
+        run: npm --prefix ui run test:n10-presets
       - name: Bootloader CLI parser, confirmation and transport
         run: npm --prefix protocol run test:bootloader
       - name: WebSerial smoke
