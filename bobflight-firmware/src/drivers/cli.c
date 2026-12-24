@@ -164,6 +164,8 @@ static void cmd_status(void)
               * arms). Configurators send `arm` only when they see this line. */
              "arm_cli: check\r\n"
              "failsafe: %s\r\n"
+             /* F2: no while the saved settings failed to load (arming blocked: settings-not-loaded). */
+             "settings_ok: %s\r\n"
              "loop: gyro=%lu Hz denom=%lu cascade=%lu bg=%lu\r\n"
              "%s"
              "flight_mode: %s\r\n"
@@ -189,6 +191,7 @@ static void cmd_status(void)
              board_mmio_permitted() ? (b && b->ir_bf_derived && !b->ir_verified ? "allowed (bf-derived)" : "allowed") : "denied",
              arming_state() == ARM_ARMED ? "armed" : "disarmed",
              failsafe_active() ? "ACTIVE" : "ok",
+             persist_load_failed() ? "no" : "yes",
              (unsigned long)(st ? st->gyro_hz : 0),
              (unsigned long)(st ? st->pid_process_denom : 0),
              (unsigned long)(st ? st->cascade_runs : 0),

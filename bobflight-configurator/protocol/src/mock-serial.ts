@@ -28,7 +28,7 @@ import { MockMotorDirection, type MotorDirectionMockScenario } from "./motor-dir
 import { isRpmFilterKey } from "./rpm-filter";
 import { DEFAULTS_GROUP_KEYS, isDefaultsGroup } from "./defaults-scoped";
 import { DEFAULTS_MOCK_ERROR_LINES, MOCK_BARE_DEFAULTS_REPLY, type DefaultsMockScenario } from "./defaults-scoped-mock";
-import { STORAGE_SCOPE_V13, isBoardAlignmentCommand } from "./storage";
+import { STORAGE_SCOPE_V14, isBoardAlignmentCommand } from "./storage";
 import { DEFAULT_SETTING_VALUES } from "./settings";
 import { restoreReplyFailed } from "./backup-restore";
 
@@ -65,6 +65,8 @@ export interface MockSerialOptions {
   armCli?: ArmCliMockScenario;
   /** MCU bench board with no receiver: `arm` replies receiver-stale before gyro/failsafe (default false = host order). */
   receiverStale?: boolean;
+  /** F2: saved settings failed to load (`settings_ok: no`, `arm` -> settings-not-loaded). Default false. */
+  settingsLoadError?: boolean;
   failsafeActive?: boolean;
   boardId?: string;
   /** Explicit simulation only; default output-unavailable mock stays fail closed. */
@@ -112,6 +114,7 @@ export class MockSerial extends EventEmitter {
   private armSwitchOn: boolean;
   private readonly armCli: ArmCliMockScenario;
   private readonly receiverStaleArm: boolean;
+  private readonly settingsLoadError: boolean;
   private rebootRequested = false;
   /** R0c RAM-only bidir flag (default off). */
   private dshotBidir = false;
@@ -155,6 +158,7 @@ export class MockSerial extends EventEmitter {
     this.armSwitchOn = opts.armSwitchOn ?? false;
     this.armCli = opts.armCli ?? "check";
     this.receiverStaleArm = opts.receiverStale ?? false;
+    this.settingsLoadError = opts.settingsLoadError ?? false;
     this.bench = new MockMotorBench(opts.benchReady ?? false);
     this.path = path;
     this.baudRate = baudRate;
@@ -187,10 +191,10 @@ export class MockSerial extends EventEmitter {
 
   private storageReply(): string {
     return [
-      "storage_api: 1", "backend: host_sim", "schema: 13", `state: ${this.storageState}`, `dirty: ${this.storageState === "dirty" ? 1 : 0}`,
-      `generation: ${this.storageGeneration}`, "last_error: none", `scope: ${STORAGE_SCOPE_V13}`,
+      "storage_api: 1", "backend: host_sim", "schema: 14", `state: ${this.storageState}`, `dirty: ${this.storageState === "dirty" ? 1 : 0}`,
+      `generation: ${this.storageGeneration}`, "last_error: none", `scope: ${STORAGE_SCOPE_V14}`,
       `armed: ${this.armed ? 1 : 0}`, `bench_active: ${this.bench.active ? 1 : 0}`, "calibration_active: 0",
-      "flight_enabled: 0", "accel_cal_saved: no", "storage_end: 1",
+      "flight_enabled: 0", "accel_cal_saved: no", "stored_schema: 14", "storage_end: 1",
     ].join("\r\n") + "\r\n";
   }
 
@@ -205,17 +209,17 @@ export class MockSerial extends EventEmitter {
     ].join("\r\n") + "\r\n";
   }
 
-  /** Schema 13 `diff all` / `dump all` in the firmware export shape. Mock has no RX UART, so receiver_uart is omitted. */
+  /** Schema 14 `diff all` / `dump all` in the firmware export shape. Mock has no RX UART, so receiver_uart is omitted. */
   private configExport(full: boolean): string {
     const board = this.opts.boardId;
     const lines = [
       "# bobflight_config: 1",
-      "# schema: 13",
+      "# schema: 14",
       `# board: ${board}`,
       `# firmware: ${VERSION}`,
       `# kind: ${full ? "dump" : "diff"}`,
       "# mode_count: 4",
-      `# scope: ${STORAGE_SCOPE_V13}`,
+      `# scope: ${STORAGE_SCOPE_V14}`,
       "# excludes: gyro_calibration",
       "# accel_calibrated: no",
       "# accel_bias: 0 0 0",
@@ -297,7 +301,7 @@ export class MockSerial extends EventEmitter {
   }
 
   private armGateState(): MockArmGateState {
-    return { armed: this.armed, benchActive: this.bench.active, gyroOk: this.gyroOk(), failsafeActive: this.opts.failsafeActive, armSwitchOn: this.armSwitchOn, receiverStale: this.receiverStaleArm };
+    return { armed: this.armed, benchActive: this.bench.active, gyroOk: this.gyroOk(), failsafeActive: this.opts.failsafeActive, armSwitchOn: this.armSwitchOn, receiverStale: this.receiverStaleArm, settingsLoadError: this.settingsLoadError };
   }
 
   /**
@@ -493,6 +497,7 @@ export class MockSerial extends EventEmitter {
           `arm: ${arm}\r\n` +
           (this.armCli === "check" ? "arm_cli: check\r\n" : "") +
           `failsafe: ${failsafe}\r\n` +
+          (this.armCli === "check" ? `settings_ok: ${this.settingsLoadError ? "no" : "yes"}\r\n` : "") +
           mockLoopStatusLines(this.loopRateScenario).map((l) => `${l}\r\n`).join("")
       );
     } else if (line === "arm") {

@@ -120,7 +120,7 @@ async function main() {
     assert.match(pageText(), /Kind: dump/);
     assert.match(pageText(), /Board: mock-board/);
     assert.match(pageText(), /Firmware: 0.1.0-skeleton/);
-    assert.match(pageText(), /Schema: 13/);
+    assert.match(pageText(), /Schema: 14/);
     assert.match(pageText(), new RegExp(`${parsed.commands.length} commands will be sent`));
     for (const line of parsed.commands) assert.ok(visibleText(byTestId("backup-restore-commands")!).includes(line), line);
     assert.match(pageText(), /calibration is not replayed/);
@@ -171,6 +171,14 @@ async function main() {
     assert.ok(await waitFor(() => /Applied .* RAM only/.test(pageText()), 8000), pageText());
     assert.equal(r.fw.count("save"), savesBefore);
     assert.match(pageText(), /unsaved changes/);
+    const carry = dump.replace("# schema: 14", "# schema: 13");
+    assert.equal(parseBackupFile(carry).schema, "13");
+    await r.host.sendBackupCommand!("set rate_max_roll 800");
+    await pick(carry, "schema13-carry.txt");
+    assert.match(pageText(), /Schema: 13/);
+    click("Apply backup to RAM");
+    assert.ok(await waitFor(() => /Applied .* RAM only/.test(pageText()), 8000), pageText());
+    assert.equal(r.fw.count("save"), savesBefore);
     await r.done();
   });
 

@@ -28,6 +28,7 @@ const KNOWN_KEYS = [
   "arm",
   "arm_cli",
   "failsafe",
+  "settings_ok",
   "loop",
 ] as const;
 
@@ -62,6 +63,8 @@ export function parseStatus(raw: string): ParsedStatus {
   if(map.rx_fresh === "no") failClosedReasons.push("receiver data stale");
   if (map.gyro_ok === "no") failClosedReasons.push("gyro_ok:no");
   if (map.failsafe === "ACTIVE") failClosedReasons.push("failsafe:ACTIVE");
+  // F2: only an explicit ~settings_ok: no~ blocks; absent (older firmware) never does.
+  if (map.settings_ok === "no") failClosedReasons.push("settings_ok:no");
 
   return {
     raw,
@@ -88,6 +91,7 @@ export function parseStatus(raw: string): ParsedStatus {
     // N2 capability: optional; a repeated line is not trusted (undefined).
     arm_cli: armCliLines === 1 ? map.arm_cli : undefined,
     failsafe: map.failsafe,
+    settings_ok: map.settings_ok,
     loop: map.loop,
     failClosed: failClosedReasons.length > 0,
     failClosedReasons,

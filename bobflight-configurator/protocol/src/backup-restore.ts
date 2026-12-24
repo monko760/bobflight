@@ -8,7 +8,7 @@
  */
 import {
   CONFIG_EXPORT_MAX_BYTES,
-  STORAGE_SCOPE_V13,
+  STORAGE_SCOPE_V14,
   parseConfigurationExport,
   type ConfigurationExport,
 } from "./storage";
@@ -88,12 +88,12 @@ const KIND_LINE = /^# kind: (diff|dump)$/;
 function commandExport(cmd: string): string {
   return [
     "# bobflight_config: 1",
-    "# schema: 13",
+    "# schema: 14",
     "# board: restore-check",
     "# firmware: restore-check",
     "# kind: dump",
     "# mode_count: 4",
-    `# scope: ${STORAGE_SCOPE_V13}`,
+    `# scope: ${STORAGE_SCOPE_V14}`,
     "# excludes: gyro_calibration",
     "# accel_calibrated: no",
     "# accel_bias: 0 0 0",

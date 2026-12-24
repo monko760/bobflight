@@ -12,11 +12,15 @@
 
 static arm_state_t g_arm = ARM_DISARMED;
 static bool g_gyro_ok = false;
+/* F2: false while persisted settings failed to load (persist.c). Starts true so
+ * builds/tests that never load settings keep their previous behaviour. */
+static bool g_settings_ok = true;
 
 void arming_init(void)
 {
     g_arm = ARM_DISARMED;
     g_gyro_ok = false;
+    g_settings_ok = true;
 }
 
 arm_state_t arming_state(void)
@@ -28,6 +32,14 @@ void arming_set_gyro_healthy(bool healthy)
 {
     g_gyro_ok = healthy;
     if (!healthy && g_arm == ARM_ARMED) {
+        g_arm = ARM_DISARMED;
+    }
+}
+
+void arming_set_settings_ok(bool ok)
+{
+    g_settings_ok = ok;
+    if (!ok && g_arm == ARM_ARMED) {
         g_arm = ARM_DISARMED;
     }
 }
@@ -47,6 +59,10 @@ const char *arming_block_reason(void)
 #if !defined(BOBFLIGHT_FLIGHT_ENABLE) || !BOBFLIGHT_FLIGHT_ENABLE
     return "no-motor-output";
 #endif
+#endif
+    /* F2: checked on MCU and host builds, after bench-build/no-motor-output. */
+    if (!g_settings_ok) return "settings-not-loaded";
+#if defined(BOBFLIGHT_MCU)
     if(!rx_frame_fresh())return "receiver-stale";
     /* Mode-aware readiness: Acro is rate-only and never needs the accelerometer.
      * Angle/Horizon still require qualified gravity for leveling. */

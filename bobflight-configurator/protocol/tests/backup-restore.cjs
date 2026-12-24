@@ -2,15 +2,15 @@
 const assert = require("node:assert/strict");
 const p = require("../dist");
 
-const fixture = (kind, extra = "", board = "kakute_f7_hdv") =>
+const fixture = (kind, extra = "", board = "kakute_f7_hdv", schema = "14") =>
   [
     "# bobflight_config: 1",
-    "# schema: 13",
+    `# schema: ${schema}`,
     `# board: ${board}`,
     "# firmware: test-fw",
     `# kind: ${kind}`,
     "# mode_count: 4",
-    `# scope: ${p.STORAGE_SCOPE_V13}`,
+    `# scope: ${schema === "13" ? p.STORAGE_SCOPE_V13 : p.STORAGE_SCOPE_V14}`,
     "# excludes: gyro_calibration",
     "# accel_calibrated: no",
     "# accel_bias: 0 0 0",
@@ -64,7 +64,7 @@ async function withMock(fn) {
     assert.ok(dump.commands.indexOf("set gyro_notch1_hz 0") < dump.commands.findIndex((c) => c.startsWith("set gyro_notch1_cutoff_hz ")));
     const offThenCut = dump.commands.filter((c, i, all) => c === "set gyro_notch1_hz 0" && all[i + 1]?.startsWith("set gyro_notch1_cutoff_hz "));
     assert.equal(offThenCut.length, 1, "do not duplicate an immediately preceding notch-off");
-    assert.equal(diff.schema, "13");
+    assert.equal(diff.schema, "14");
     assert.equal(diff.accelCalibrated, "no");
 
     await client.setSetting("rate_max_roll", "800");
@@ -112,7 +112,21 @@ async function withMock(fn) {
   assert.ok(new TextEncoder().encode(over).length > p.CONFIG_EXPORT_MAX_BYTES);
   assert.throws(() => p.parseBackupFile(over), /bytes/);
   assert.throws(() => p.parseBackupFile(good.replace("# config_end: 1\n", "")), /Incomplete|kind|export/i);
-  assert.throws(() => p.parseBackupFile(good.replace("# schema: 13", "# schema: 12")), /schema|Unsupported|Fresh/i);
+  assert.throws(() => p.parseBackupFile(good.replace("# schema: 14", "# schema: 12")), /schema|Unsupported|Fresh/i);
+  const carry = p.parseBackupFile(fixture("dump", "set rate_max_roll 880", "mock-board", "13"));
+  assert.equal(carry.schema, "13");
+  assert.ok(carry.commands.includes("set rate_max_roll 880"));
+  await withMock(async (client) => {
+    await client.setSetting("rate_max_roll", "800");
+    const restored = await p.runRestoreSequence({
+      send: async (cmd) => client.sendRaw(cmd),
+      commands: carry.commands,
+      guards: guards({ backupBoard: carry.board, connectedBoard: "mock-board", commandCount: carry.commands.length }),
+    });
+    assert.equal(restored.status, "ok", restored.reason);
+    assert.equal((await client.getSetting("rate_max_roll")).value, "880");
+  });
+  console.log("PASS schema 13 carry-over backup imports and restores onto schema 14 mock storage");
   assert.throws(() => p.parseBackupFile(good.replace("# kind: diff\n", "")), /kind/);
   assert.throws(() => p.parseBackupFile(good.replace("# kind: diff", "# kind: DIFF")), /kind/);
   assert.throws(() => p.parseBackupFile(good.replace("# kind: diff", "# kind: both")), /kind/);

@@ -69,7 +69,7 @@ export function CliPage() {
       if (isBootloaderCommand(cmd) && isBootloaderResetAck(reply)) {
         appendCli(`[bootloader] ${BOOTLOADER_RESET_NOTE}`);
       }
-      if (cmd === "status" || cmd === "arm" || cmd === "disarm") {
+      if (cmd === "status" || cmd === "arm" || cmd === "disarm" || cmd === "save") {
         if (host.getConnectionStatus() === "connected") {
           await refreshStatus();
         }

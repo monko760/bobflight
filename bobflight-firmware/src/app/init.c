@@ -275,6 +275,8 @@ bool app_init(void)
     arming_set_gyro_healthy(gyro_is_healthy());
     /* Defaults and subsystem init must finish before restoring persistent settings. */
     (void)persist_load();
+    /* F2: a failed settings load boots defaults but must not arm (settings-not-loaded). */
+    arming_set_settings_ok(!persist_load_failed());
     config_board_alignment_activate(); /* boot only: before any IMU/control sample */
 
     /* Persisted loop_rate_hz (default 4000 on Kakute F7 HDV, 1000 elsewhere)

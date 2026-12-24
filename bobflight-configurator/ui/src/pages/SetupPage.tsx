@@ -15,6 +15,7 @@ import { LoopRatePoller, type LoopRatePollState } from "../setup/loopRatePoller"
 import { LoopRateReasonCard } from "../setup/LoopRateReasonCard";
 import { GyroHealthCards, GyroHealthNote } from "../setup/GyroHealthCards";
 import {
+  LOOP_RATE_SAVED_MESSAGE,
   LOOP_RATE_SETTING_EMPTY,
   LoopTargetWatcher,
   readLoopRateSetting,
@@ -88,7 +89,11 @@ export function SetupPage() {
     setBusy(true);
     try {
       await pauseLoopPoll();
-      setLoopSetting(await action());
+      const next = await action();
+      setLoopSetting(next);
+      // F2 follow-up: a verified Save loop rate (LOOP_RATE_SAVED_MESSAGE; a failed save reports
+      // error instead) re-reads status so the settings-not-loaded banner follows settings_ok.
+      if (!next.error && next.message === LOOP_RATE_SAVED_MESSAGE) void refreshStatus?.().catch(() => {});
     } catch (err) {
       const msg = err instanceof Error ? err.message : String(err);
       setLoopSetting((prev) => ({ ...prev, message: "", error: msg }));
@@ -336,11 +341,11 @@ export function SetupPage() {
         </p>
       </section>
 
-      {/* Arming blockers — gyro_ok:no and/or failsafe:ACTIVE only */}
+      {/* Arming blockers — gyro_ok:no, failsafe:ACTIVE and/or settings_ok:no */}
       <section style={{ marginTop: "1.25rem" }}>
         <h3>Arming blockers</h3>
         <p className="muted">
-          Fail-closed (gyro_ok:no or failsafe:ACTIVE only) via{" "}
+          Fail-closed (gyro_ok:no, failsafe:ACTIVE or settings_ok:no) via{" "}
           <code>shouldDisableArm</code> / <code>failClosedReasons</code> —
           shown even when not arming.
         </p>
@@ -367,7 +372,7 @@ export function SetupPage() {
               ))}
             </ul>
             {armBlocked && (
-              <p>Arm is refused while gyro_ok:no or failsafe:ACTIVE.</p>
+              <p>Arm is refused while gyro_ok:no, failsafe:ACTIVE or settings_ok:no.</p>
             )}
           </div>
         )}
