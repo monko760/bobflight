@@ -252,6 +252,8 @@ jobs:
         run: npm --prefix ui run test:receiver-link
       - name: Status Arm check (CLI arm never arms; firmware refusal tokens, verbatim reply, disabled reason, honest mock ARM switch)
         run: npm --prefix ui run test:status-arm
+      - name: F5 Status Disarm always available while connected and idle (status null / stale disarmed), disabled when disconnected or busy
+        run: npm --prefix ui run test:status-disarm
       - name: F2 settings-not-loaded (settings_ok parsing, token order and text, Status card, App banner)
         run: npm --prefix ui run test:settings-not-loaded
       - name: F2 post-Save status refresh (verified Save re-reads status; settings-not-loaded banner clears)
