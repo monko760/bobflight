@@ -124,3 +124,20 @@ bool mode_range_is_active(mode_id_t mode)
     if (mode == MODE_ARM && arming_state() != ARM_ARMED && bench_motor_active()) return false;
     return range_input(mode, &active) && active;
 }
+
+/* F3: true when the ARM mode itself is usable (enabled, valid AUX and range),
+ * independent of whether the receiver frame is fresh. Lets loop_pid tell a
+ * stale link (failsafe owns disarm timing) from a missing/unconfigured ARM
+ * mode (must disarm at once). Mirrors the configuration checks in range_input. */
+bool mode_range_arm_configured(void)
+{
+    const mode_config_t *cfg = &g_modes[MODE_ARM];
+    if (!cfg->enabled || cfg->min_us < 900 || cfg->max_us > 2100 ||
+        cfg->min_us >= cfg->max_us) {
+        return false;
+    }
+    if (cfg->aux_channel < 1 || cfg->aux_channel > 12) {
+        return false;
+    }
+    return 3u + cfg->aux_channel < 16u;
+}

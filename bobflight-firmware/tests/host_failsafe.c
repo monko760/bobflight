@@ -96,7 +96,8 @@ int main(void)
     if (failsafe_stage() != FAILSAFE_STAGE_PROCEDURE) return fail("window out → PROCEDURE");
     if (arming_state() != ARM_DISARMED) return fail("expiry + DROP → disarm");
 
-    /* 6. HOLD action: level commands with held throttle, never auto-disarm. */
+    /* 6. HOLD action: level commands with held throttle, bounded by the
+     *    F6 hold cap (FAILSAFE_HOLD_MAX_MS = 3000 ms in PROCEDURE). */
     arming_init();
     failsafe_init();
     failsafe_set_action(FAILSAFE_ACTION_HOLD);
@@ -110,9 +111,25 @@ int main(void)
     if (!failsafe_command_override(st)) return fail("override during HOLD");
     if (st[0] != 0.f || st[1] != 0.f || st[2] != 0.f) return fail("level commands");
     if (st[3] < 0.699f || st[3] > 0.701f) return fail("held throttle");
-    failsafe_tick(99999u);
-    if (arming_state() != ARM_ARMED) return fail("HOLD never disarms");
-    failsafe_note_rx_frame(100000u);
+    failsafe_tick(3251u + 2999u);
+    if (arming_state() != ARM_ARMED) return fail("HOLD stays armed before the cap");
+    failsafe_tick(3251u + 3000u);
+    if (arming_state() != ARM_DISARMED) return fail("HOLD cap out -> disarm");
+    if (!failsafe_active()) return fail("failsafe stays active after HOLD cap");
+    failsafe_note_rx_frame(7000u);
+    if (failsafe_active() || arming_state() != ARM_DISARMED) return fail("HOLD cap recovery stays disarmed");
+
+    /* 6b. HOLD recovery before the cap keeps the craft armed. */
+    arming_init();
+    failsafe_init();
+    failsafe_set_action(FAILSAFE_ACTION_HOLD);
+    arm_ok(10000u);
+    failsafe_tick(10251u);
+    failsafe_tick(10252u);
+    if (failsafe_stage() != FAILSAFE_STAGE_PROCEDURE) return fail("hold 0 -> PROCEDURE");
+    failsafe_tick(12000u);
+    if (arming_state() != ARM_ARMED) return fail("HOLD armed before cap");
+    failsafe_note_rx_frame(12001u);
     if (failsafe_active() || arming_state() != ARM_ARMED) return fail("HOLD recovery");
 
     /* 7. LAND action: descent throttle, disarm on land timer. */
@@ -166,6 +183,6 @@ int main(void)
     if (failsafe_stage()!=FAILSAFE_STAGE_HOLD) return fail("receiver reset preserves hold time");
     failsafe_tick(8352u);
     if (arming_state()!=ARM_ARMED) return fail("receiver reset preserves HOLD action");
-    puts("PASS: staged failsafe (recovery, drop, hold, land)");
+    puts("PASS: staged failsafe (recovery, drop, hold + cap, land)");
     return 0;
 }

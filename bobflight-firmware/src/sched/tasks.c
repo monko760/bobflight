@@ -300,7 +300,20 @@ void loop_pid(void)
      * not create the inactive witness needed for a later arm request. */
     else if(!arm_input_valid || gyro_manual_calibration_active() ||
             (arming_state()!=ARM_ARMED && bench_motor_active())) {
-        arming_disarm();arm_low_seen=false;
+        /* F3: an armed craft whose ARM switch input is invalid only because the
+         * receiver frame went stale (age > 250 ms) has not seen the pilot turn
+         * ARM off. rx_frame_fresh() and the failsafe tick read the clock at
+         * different instants, so a PID cycle can see a stale frame while the
+         * failsafe stage is still IDLE; disarming here skipped the staged
+         * HOLD/LAND window. Keep flying and let failsafe own RX-loss disarm
+         * timing. Stale input is never an inactive-switch witness. While
+         * disarmed, or when the ARM mode is missing/unconfigured, calibration
+         * runs, or bench output is active, invalid input still disarms. */
+        const bool stale_link_armed = !arm_input_valid &&
+            arming_state()==ARM_ARMED && !rx_frame_fresh() &&
+            mode_range_arm_configured() && !gyro_manual_calibration_active();
+        if(!stale_link_armed) arming_disarm();
+        arm_low_seen=false;
     }
     else if(!arm_requested) {arming_disarm();arm_low_seen=true;}
     else if(arm_low_seen && arming_state()!=ARM_ARMED) {

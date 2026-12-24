@@ -233,6 +233,24 @@ if(BOBFLIGHT_HOST_SMOKE AND NOT CMAKE_CROSSCOMPILING)
     add_test(NAME failsafe_integration_${fs_case}
       COMMAND bobflight_failsafe_integration_test ${fs_case})
   endforeach()
+  # F3 + F6 repro: stale ARM switch input vs staged failsafe, bounded HOLD action.
+  add_executable(bobflight_f3_f6_failsafe_test
+    tests/host_f3_f6_failsafe.c
+    src/sched/scheduler.c src/sched/tasks.c
+    src/drivers/rx.c src/drivers/crsf.c src/drivers/dshot.c
+    src/flight/arming.c src/flight/failsafe.c src/flight/attitude.c
+    src/flight/config.c src/flight/pid.c src/flight/filter.c src/flight/rates.c
+    src/flight/horizon.c src/flight/mode_range.c src/flight/mixer.c tests/scheduler_profile_hal_stub.c)
+  target_compile_definitions(bobflight_f3_f6_failsafe_test PRIVATE BOBFLIGHT_HOST=1)
+  target_link_libraries(bobflight_f3_f6_failsafe_test m)
+  foreach(f36_case f3-race-phase f3-land-window f3-default-drop f3-pilot-disarm f3-pilot-disarm-hold-window
+      f3-pilot-disarm-hold-procedure
+      f3-arm-mode-missing f3-stale-no-witness f6-hold-cap f6-hold-recovery
+      f6-hold-window-then-cap
+      f6-healthy-hold-boot f6-healthy-hold-arm-late f6-healthy-hold-recovery
+      f6-healthy-land-boot f6-healthy-land-arm-late f6-healthy-land-recovery)
+    add_test(NAME f3_f6_${f36_case} COMMAND bobflight_f3_f6_failsafe_test ${f36_case})
+  endforeach()
   add_executable(bobflight_pid_diag_task_test tests/host_pid_diag_task.c
     src/sched/scheduler.c src/sched/tasks.c src/flight/pid_diag.c src/flight/pid_diag_core.c src/flight/pid.c src/flight/filter.c
     src/flight/mixer.c src/flight/attitude.c src/flight/config.c src/flight/rates.c
@@ -704,7 +722,7 @@ if(BOBFLIGHT_HOST_SMOKE AND NOT CMAKE_CROSSCOMPILING)
   endforeach()
   # Filters R0: loop_filter() needs gyro_filter_set_dt; these targets stub gyro_filter
   # and cannot link drivers/gyro.c, so provide a host-only no-op.
-  foreach(task_test failsafe_integration pid_diag_task pid_elapsed bench_safety control_mode)
+  foreach(task_test failsafe_integration f3_f6_failsafe pid_diag_task pid_elapsed bench_safety control_mode)
     target_sources(bobflight_${task_test}_test PRIVATE tests/gyro_filter_dt_stub.c)
   endforeach()
   get_target_property(BB_TASK_SOURCES bobflight_control_mode_test SOURCES)
