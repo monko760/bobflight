@@ -125,6 +125,15 @@ typedef struct {
 hal_tim_dma_t *hal_tim_dma_open(unsigned tim, unsigned channel);
 hal_tim_dma_t *hal_tim_dma_open_cfg(const hal_tim_dma_cfg_t *cfg);
 bool hal_tim_dma_start_burst(hal_tim_dma_t *t, const uint16_t *words, size_t n);
+/* F1: optional. True if the last failed start_burst only dropped the frame
+ * because the previous burst was still running. Backends without it (weak
+ * default in dshot.c) report false: every failure counts as a hard failure. */
+bool hal_tim_dma_last_failure_busy(void);
+/* F1: optional. Drive the motor outputs idle: disable the TX DMA streams and
+ * the motor timers, clear the compare registers and load them (UG), and reset
+ * the busy-drop/pending state. Backends without DMA (weak default in dshot.c)
+ * do nothing. Called by dshot.c when a sustained busy-drop run latches. */
+void hal_tim_dma_stop(void);
 /** Re-time the DShot bit clock (300000 or 600000 Hz); false if invalid. */
 bool hal_tim_dma_set_bit_rate(uint32_t hz);
 
