@@ -85,6 +85,8 @@ export class MockBobFlightHost implements BobFlightHost {
   private armCli: ArmCliMockScenario = "check";
   /** MCU-order receiver-stale check for `arm` (no receiver frames on a USB bench board); off = host build order. */
   private receiverStale = false;
+  /** F2: saved settings failed to load (settings_ok: no). */
+  private settingsLoadError = false;
   /** Every CLI line this mock received, in order (tests assert `arm` is never sent to old-fc). */
   readonly commandLog: string[] = [];
   private bench = new MockMotorBench();
@@ -427,6 +429,7 @@ export class MockBobFlightHost implements BobFlightHost {
           `arm: ${arm}`,
           ...(this.armCli === "check" ? ["arm_cli: check"] : []),
           `failsafe: ${failsafe}`,
+          ...(this.armCli === "check" ? [`settings_ok: ${this.settingsLoadError ? "no" : "yes"}`] : []),
           ...mockLoopStatusLines(this.loopRateScenario),
         ].join("\r\n");
       }
@@ -454,7 +457,7 @@ export class MockBobFlightHost implements BobFlightHost {
   }
 
   private armGateState(): MockArmGateState {
-    return { armed: this.armed, benchActive: this.bench.active, gyroOk: this.gyroOk(), failsafeActive: this.failsafeActive, armSwitchOn: this.armSwitchOn, receiverStale: this.receiverStale };
+    return { armed: this.armed, benchActive: this.bench.active, gyroOk: this.gyroOk(), failsafeActive: this.failsafeActive, armSwitchOn: this.armSwitchOn, receiverStale: this.receiverStale, settingsLoadError: this.settingsLoadError };
   }
 
   /**
@@ -501,8 +504,11 @@ export class MockBobFlightHost implements BobFlightHost {
     gyroHealthScenario?: GyroHealthMockScenario;
     /** MCU bench board with no receiver: `arm` replies receiver-stale before gyro/failsafe. */
     receiverStale?: boolean;
+    /** F2: saved settings failed to load (status settings_ok: no, arm refused: settings-not-loaded). */
+    settingsLoadError?: boolean;
   }): void {
     if (opts.receiverStale !== undefined) this.receiverStale = opts.receiverStale;
+    if (opts.settingsLoadError !== undefined) this.settingsLoadError = opts.settingsLoadError;
     if (opts.gyroHealthScenario !== undefined) this.gyroHealthScenario = opts.gyroHealthScenario;
     if (opts.receiverLinkScenario !== undefined) {
       this.receiver.setScenario(opts.receiverLinkScenario);

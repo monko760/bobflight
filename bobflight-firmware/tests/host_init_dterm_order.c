@@ -49,6 +49,8 @@ void mode_range_init(void){}
 void arming_init(void){}
 void failsafe_init(void){}
 void arming_set_gyro_healthy(bool h){(void)h;}
+void arming_set_settings_ok(bool ok){(void)ok;} /* F2 */
+bool persist_load_failed(void){return false;} /* F2 */
 bool gyro_is_healthy(void){return true;}
 bool persist_load(void){if(saved_loop_rate)REQUIRE(loop_rate_setting_set(saved_loop_rate));return true;}
 void loop_rate_init(void){}
