@@ -28,6 +28,9 @@ coverage/
 *.obj
 *.elf
 *.hex
+# Safer-flashing Intel HEX rejection fixtures (not firmware images).
+!/bobflight-configurator/ui/scripts/fixtures/hex-rejects/
+!/bobflight-configurator/ui/scripts/fixtures/hex-rejects/*.hex
 *.bin
 *.map
 *.log

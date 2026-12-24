@@ -35,6 +35,39 @@ reports them. Blackbox is in the UI: a low-rate USB snapshot recorder
 onboard `.BBL` files the firmware exposes. None of that is a flight-qualified
 logger.
 
+## Flashing
+
+Use the Configurator **Flasher** tab. Firmware is written only through ST ROM
+USB DFU (`0483:DF11`), not through the CLI. Props off, battery disconnected,
+and a `diff all` backup first.
+
+1. Connect the flight controller over CDC if it still enumerates. **Reboot to
+   bootloader…** sends the same confirmed `bl` command as the CLI page.
+   `bl discard` is never sent automatically; it has its own confirm. A
+   `bl refused: …` reply is shown word for word. Mock CDC keeps the existing
+   `mock transport has no ROM bootloader` refusal and does not fake DFU.
+2. A USB serial disconnect is **not** proof of DFU. After it, select
+   **STM32 BOOTLOADER (0483:DF11)** in WebUSB. DFU is ready only when that
+   device is actually opened. If software entry fails, use the board BOOT
+   button or BOOT bridge while plugging USB.
+3. Load an Intel HEX. The flasher checks file integrity, address range and
+   MCU family **before any erase**. It rejects parse errors, bad checksums, a
+   missing EOF, unsupported record types, an empty image, overlapping records,
+   data below `0x08000000`, data outside the selected board flash range, and
+   an image too big for the board. The existing F745/F722 MCU gate still
+   applies. If the opened DFU device flash size or MCU-family geometry does
+   not match the selected board, flashing is refused. The HEX has no
+   board-identity marker; a successful check is not proof the file was built
+   for this exact board.
+4. If erase, write or verify fails, or the device disconnects, the page shows
+   the stage that failed and explains that the board stays in, or can
+   re-enter, the ROM bootloader. **Flash again** reuses the same validated
+   HEX after DFU is selected again if the device was lost. Nothing retries
+   automatically. After a successful write, reconnect CDC and verify identity
+   with `status` `board:`.
+
+Details: [bobflight-configurator/protocol/src/flasher/FLASHER.md](bobflight-configurator/protocol/src/flasher/FLASHER.md).
+
 Honest limits that are still true on main:
 
 - GPS, MSP, VTX, and telemetry port roles are not implemented. Ports edits the
