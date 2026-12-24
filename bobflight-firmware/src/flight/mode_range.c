@@ -7,8 +7,12 @@
 #include "drivers/rx.h"
 #include "drivers/gyro.h"
 #include "sched/tasks.h"
+#include "flight/config.h"
 
 #include <math.h>
+
+/* Weak: mode_range-only unit tests link without config.c (then no airmode setting). */
+__attribute__((weak)) const bf_config_t *config_get(void);
 #include <string.h>
 
 static mode_config_t g_modes[MODE_COUNT];
@@ -22,7 +26,20 @@ static const mode_config_t g_mode_defaults[MODE_COUNT]={
     [MODE_ANGLE]={true,2,900,2100},
     [MODE_ACRO]={false,2,900,2100},
     [MODE_HORIZON]={false,2,900,2100},
+    /* N6: BEEPER, PREARM, AIRMODE, FAILSAFE disabled by default. */
+    [MODE_BEEPER]={false,1,1700,2100},
+    [MODE_PREARM]={false,1,1700,2100},
+    [MODE_AIRMODE]={false,1,1700,2100},
+    [MODE_FAILSAFE]={false,1,1700,2100},
 };
+static const char *const g_mode_names[MODE_COUNT]={
+    "ARM","ANGLE","ACRO","HORIZON","BEEPER","PREARM","AIRMODE","FAILSAFE"
+};
+const char *mode_range_name(mode_id_t mode)
+{
+    if ((int)mode < 0 || mode >= MODE_COUNT) return NULL;
+    return g_mode_names[mode];
+}
 const mode_config_t *mode_range_default(mode_id_t mode)
 {
     if ((int)mode < 0 || mode >= MODE_COUNT) return NULL;
@@ -140,4 +157,21 @@ bool mode_range_arm_configured(void)
         return false;
     }
     return 3u + cfg->aux_channel < 16u;
+}
+
+bool mode_range_prearm_required(void)
+{
+    return g_modes[MODE_PREARM].enabled;
+}
+
+bool mode_range_airmode_effective(void)
+{
+    const bf_config_t *cfg = config_get ? config_get() : NULL;
+    if (cfg && cfg->airmode) return true;
+    return rx_frame_fresh() && mode_range_is_active(MODE_AIRMODE);
+}
+
+bool mode_range_failsafe_switch_active(void)
+{
+    return rx_frame_fresh() && mode_range_is_active(MODE_FAILSAFE);
 }

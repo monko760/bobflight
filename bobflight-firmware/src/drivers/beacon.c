@@ -10,6 +10,7 @@
 #include "flight/arming.h"
 #include "flight/config.h"
 #include "sched/tasks.h"
+#include "flight/mode_range.h"
 #include "hal/hal.h"
 
 static unsigned g_pending;
@@ -17,10 +18,16 @@ static bool g_have_last;
 static uint32_t g_last_ms;
 static uint32_t g_last_rx_lost_ms;
 static bool g_rx_lost_active;
+/* N6: periodic RX_SET (AUX BEEPER mode) beacon cadence. */
+static uint32_t g_last_rx_set_ms;
+static bool g_rx_set_active;
 static bool g_rx_seen;
 static uint32_t g_emit_count;
 static unsigned g_last_tone;
 static uint16_t g_last_packet;
+
+/* Weak: absent when beacon.c is linked without mode_range.c (N8 unit test). */
+__attribute__((weak)) bool mode_range_is_active(mode_id_t mode);
 
 static bool beacon_safe(void)
 {
@@ -66,6 +73,22 @@ void beacon_tick(uint32_t now_ms)
                       tone >= DSHOT_CMD_BEACON1 && tone <= DSHOT_CMD_BEACON5 && beacon_safe();
     if (!lost) {
         g_rx_lost_active = false;
+        /* N6 BEEPER (RX_SET): periodic beacon while disarmed (no bench motor
+         * test), dshot_beacon_rx_set == 1, tone 1..5, RX fresh and the BEEPER
+         * switch active. Shares the 1000 ms cooldown; ~1200 ms cadence.
+         * mode_range_is_active() is weak-absent in beacon-only unit tests. */
+        const bool rx_set = fresh && beacon_safe() && config_beacon_rx_set() &&
+                            tone >= DSHOT_CMD_BEACON1 && tone <= DSHOT_CMD_BEACON5 &&
+                            mode_range_is_active && mode_range_is_active(MODE_BEEPER);
+        if (!rx_set) {
+            g_rx_set_active = false;
+            return;
+        }
+        if (g_rx_set_active && (uint32_t)(now_ms - g_last_rx_set_ms) < BEACON_RX_LOST_PERIOD_MS) return;
+        if (cooldown_active(now_ms)) return;
+        g_pending = tone;
+        g_rx_set_active = true;
+        g_last_rx_set_ms = now_ms;
         return;
     }
     if (g_rx_lost_active && (uint32_t)(now_ms - g_last_rx_lost_ms) < BEACON_RX_LOST_PERIOD_MS) return;

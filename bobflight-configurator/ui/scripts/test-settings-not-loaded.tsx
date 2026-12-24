@@ -75,7 +75,7 @@ async function main() {
     assert.ok(i > 0);
     assert.equal(ARM_REFUSAL_TOKENS[i - 1], "no-motor-output");
     assert.equal(ARM_REFUSAL_TOKENS[i + 1], "receiver-stale");
-    assert.equal(ARM_REFUSAL_TOKENS.length, 19);
+    assert.equal(ARM_REFUSAL_TOKENS.length, 20);
     assert.equal(ARM_REFUSAL_TEXT["settings-not-loaded"], REFUSAL_TEXT);
   });
 

@@ -180,6 +180,8 @@ static float nominal_pid_dt(void)
     return nominal_gyro_dt() * (float)denom;
 }
 
+/* Weak: tasks-only unit tests without failsafe.c (N6 manual FAILSAFE lock). */
+__attribute__((weak)) void failsafe_note_arm_attempt(void);
 /* Weak: tasks-only unit tests without the N8 beacon runtime. */
 __attribute__((weak)) void beacon_tick(uint32_t now_ms) { (void)now_ms; }
 
@@ -298,8 +300,11 @@ void loop_pid(void)
     if(!sample_ok || !dshot_is_healthy() || !pid_time_ok) {arming_disarm();arm_low_seen=false;}
     /* On the ground, leveled arming is still refused without attitude. */
     else if(fallback==LEVEL_FALLBACK_ATTITUDE && arming_state()!=ARM_ARMED) {arming_disarm();arm_low_seen=false;}
-    /* Failsafe's own stage timers (DROP / land timer) are what stop motors. */
-    else if(fs_flying) {arm_low_seen=false;}
+    /* Failsafe's own stage timers (DROP / land timer) are what stop motors on a
+     * lost link. N6: the FAILSAFE switch also starts LAND on a healthy link, so a
+     * fresh, valid ARM-off still disarms at once; stale input (RX loss) leaves
+     * arm_input_valid false and RX-loss HOLD/LAND timing unchanged. */
+    else if(fs_flying) {if(arm_input_valid && !arm_requested)arming_disarm();arm_low_seen=false;}
     /* HOLD/LAND above owns stale-link output. Otherwise an invalid input must
      * not create the inactive witness needed for a later arm request. */
     else if(!arm_input_valid || gyro_manual_calibration_active() ||
@@ -322,6 +327,9 @@ void loop_pid(void)
     else if(!arm_requested) {arming_disarm();arm_low_seen=true;}
     else if(arm_low_seen && arming_state()!=ARM_ARMED) {
         arm_low_seen=false; /* Every attempt requires a fresh valid inactive-to-active range edge. */
+        /* N6: this fresh ARM edge releases the manual FAILSAFE lock (only if
+         * the FAILSAFE switch is inactive); arming_block_reason() then decides. */
+        if(failsafe_note_arm_attempt)failsafe_note_arm_attempt();
         if(arm_gate_block()==NULL)(void)arming_try_arm();
     }
     /* Preserve the existing leveling override during staged failsafe; any
@@ -345,7 +353,8 @@ void loop_pid(void)
      * no re-prime when the stick crosses 5 %); only the I-term is held at 0 so
      * it cannot wind up on the ground or bounce on landing. */
     const bf_config_t *cfg = config_get();
-    const bool airmode_on = cfg && cfg->airmode;
+    (void)cfg;
+    const bool airmode_on = mode_range_airmode_effective(); /* N6: setting or AIRMODE switch */
     const bool idle_i_reset = arming_state()==ARM_ARMED && sticks[3]<0.05f && !airmode_on;
     if(arming_state()!=ARM_ARMED){
         pid_init();g_pid=(pid_axis_out_t){0};have_pid_time=false;

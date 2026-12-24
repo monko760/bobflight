@@ -28,7 +28,7 @@ export interface ParsedBackupFile {
   firmware: string;
   schema: string;
   kind: "diff" | "dump";
-  modeCount: 2 | 4;
+  modeCount: 2 | 4 | 8;
   accelCalibrated: "yes" | "no" | null;
   commands: string[];
   raw: string;

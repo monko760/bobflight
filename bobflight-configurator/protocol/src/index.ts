@@ -222,6 +222,7 @@ export {STORAGE_SCOPE_V14,STORAGE_SCOPE_V14_PRE_N4,STORAGE_SCOPE_V14_N4,FAILSAFE
 export type {FailsafeSettingKey} from "./storage";
 export {MockFailsafeSettings} from "./failsafe-mock";
 export {STORAGE_SCOPE_V14_N8,STORAGE_SCOPE_V14_ACCEPTED,isAcceptedV14Scope,BEACON_SETTING_KEYS,BEACON_DEFAULTS,scopeHasBeacon,beaconExportValueValid,isBeaconCliCommand} from "./storage";
+export {STORAGE_SCOPE_V14_N6,scopeHasModesAux,AUX_MODE_RANGE_NAMES} from "./storage";
 export type {BeaconSettingKey} from "./storage";
 export {MockBeaconSettings} from "./beacon-mock";
 

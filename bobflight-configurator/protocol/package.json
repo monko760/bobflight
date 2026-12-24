@@ -27,6 +27,7 @@
     "test:loop-rate": "tsc && node tests/loop-rate.cjs && node tests/loop-rate-setting.cjs",
     "test:ports-modes": "tsc && node tests/ports-modes.cjs",
     "test:flight-modes": "tsc && node tests/flight-modes.cjs",
+    "test:n6-modes": "tsc && node tests/n6-modes.cjs && node tests/n6-modes-page.cjs",
     "test:bootloader": "tsc && node tests/bootloader.cjs",
     "test:pid-diagnostics": "tsc && node tests/pid-diagnostics.cjs",
     "test:sd": "tsc && node tests/sd-probe.cjs && node tests/sd-read.cjs",

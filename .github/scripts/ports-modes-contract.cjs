@@ -14,7 +14,7 @@ const invalid=[
  'mode_range ARM 1 1 66636 68000','mode_range ARM 1 4294967297 1100 1450',
  'mode_range ARM 1 1 899 1450','mode_range ARM 1 1 1100 2101',
  'mode_range ARM 1 1 1500 1500','mode_range ARM 2 1 1100 1450',
- 'mode_range BEEPER 1 1 1100 1450','mode_range ARM 1 1 1100 1450 junk'
+ 'mode_range TURTLE 1 1 1100 1450','mode_range ARM 1 1 1100 1450 junk'
 ];
 const commands=['ports','receiver_uart 1','ports','modes','mode_range ARM 1 12 1100 1450','modes','mode_range ANGLE 1 1 1200 1800','modes',...invalid.flatMap(x=>[x,'modes'])];
 const run=spawnSync(binary,[],{input:commands.join('\n')+'\n',encoding:'utf8',maxBuffer:1024*1024});
@@ -41,7 +41,7 @@ assert.equal(flight.status,0,flight.stderr);
 const flightSnapshots=[...flight.stdout.matchAll(/modes_api: 2\r?\n[\s\S]*?modes_end: 1\r?\n/g)].map(m=>parseModes(m[0]));
 assert.match(flight.stdout,/control_source refused: manual only/);
 assert.equal(flightSnapshots.length,5);
-for(const m of flightSnapshots){assert.equal(m.modes.length,4);assert.equal(m.armed,false);assert.equal(m.flightEnabled,true);assert.match(m.raw,/arm_semantics: configured/);}
+for(const m of flightSnapshots){assert.equal(m.modes.length,8);assert.equal(m.armed,false);assert.equal(m.flightEnabled,true);assert.match(m.raw,/arm_semantics: configured/);}
 assert.equal(row(flightSnapshots[1],'ACRO').enabled,true);assert.equal(row(flightSnapshots[1],'HORIZON').enabled,true);
 assert.match(flightSnapshots[0].raw,/control_source: manual/);assert.match(flightSnapshots[0].raw,/requested_mode: angle/);
 assert.match(flightSnapshots[4].raw,/control_source: manual/);assert.match(flightSnapshots[4].raw,/requested_mode: horizon/);

@@ -345,6 +345,24 @@ if(BOBFLIGHT_HOST_SMOKE AND NOT CMAKE_CROSSCOMPILING)
   foreach(n5_case airmode-off airmode-on disarm)
     add_test(NAME n5_idle_pid_${n5_case} COMMAND bobflight_n5_idle_pid_test ${n5_case})
   endforeach()
+  # N6: radio-switch modes runtime (BEEPER/RX_SET beacon, PREARM gate, AIRMODE switch, manual FAILSAFE).
+  add_executable(bobflight_n6_modes_runtime_test
+    tests/host_n6_modes_runtime.c
+    src/sched/scheduler.c src/sched/tasks.c
+    src/drivers/rx.c src/drivers/crsf.c src/drivers/dshot.c src/drivers/beacon.c
+    src/flight/arming.c src/flight/failsafe.c src/flight/attitude.c
+    src/flight/config.c src/flight/pid.c src/flight/filter.c src/flight/rates.c
+    src/flight/horizon.c src/flight/mode_range.c src/flight/mixer.c tests/scheduler_profile_hal_stub.c tests/gyro_filter_dt_stub.c)
+  target_compile_definitions(bobflight_n6_modes_runtime_test PRIVATE BOBFLIGHT_HOST=1)
+  target_link_libraries(bobflight_n6_modes_runtime_test m)
+  foreach(n6_case prearm airmode failsafe beeper)
+    add_test(NAME n6_modes_runtime_${n6_case} COMMAND bobflight_n6_modes_runtime_test ${n6_case})
+  endforeach()
+  # N6: radio-switch modes persistence (schema 14 append-only, layout 288 -> 320).
+  add_executable(bobflight_n6_modes_persist_test tests/host_n6_modes_persist.c src/sched/loop_rate_setting.c src/flight/config.c src/flight/mode_range.c src/drivers/sensor_calibration.c src/drivers/power.c)
+  target_include_directories(bobflight_n6_modes_persist_test PRIVATE tests)
+  target_link_libraries(bobflight_n6_modes_persist_test m)
+  add_test(NAME n6_modes_persist COMMAND bobflight_n6_modes_persist_test)
   # N4: live failsafe runtime with custom failsafe_* settings.
   add_executable(bobflight_n4_failsafe_runtime_test tests/host_n4_failsafe_runtime.c src/flight/failsafe.c src/flight/arming.c src/flight/config.c)
   target_link_libraries(bobflight_n4_failsafe_runtime_test m)
@@ -757,6 +775,8 @@ if(BOBFLIGHT_HOST_SMOKE AND NOT CMAKE_CROSSCOMPILING)
     ${CMAKE_SOURCE_DIR}/tests/host_n4_failsafe_settings_cli.py $<TARGET_FILE:bobflight_host> ${BOBFLIGHT_BOARD})
   add_test(NAME n8_beacon_cli COMMAND ${Python3_EXECUTABLE}
     ${CMAKE_SOURCE_DIR}/tests/host_n8_beacon_cli.py $<TARGET_FILE:bobflight_host> ${BOBFLIGHT_BOARD})
+  add_test(NAME n6_modes_cli COMMAND ${Python3_EXECUTABLE}
+    ${CMAKE_SOURCE_DIR}/tests/host_n6_modes_cli.py $<TARGET_FILE:bobflight_host> ${BOBFLIGHT_BOARD})
   add_test(NAME defaults_scoped_cli COMMAND ${Python3_EXECUTABLE}
     ${CMAKE_SOURCE_DIR}/tests/host_defaults_cli.py $<TARGET_FILE:bobflight_host> ${BOBFLIGHT_BOARD})
 

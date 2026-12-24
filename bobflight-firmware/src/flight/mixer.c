@@ -12,8 +12,18 @@
  */
 #include "flight/mixer.h"
 #include "flight/config.h"
+#include "flight/mode_range.h"
 #include <math.h>
 
+
+/* N6: same effective AirMode as tasks.c (setting or AIRMODE switch). Weak fallback
+ * for mixer-only unit tests that link mixer.c without mode_range.c: setting only. */
+__attribute__((weak)) bool mode_range_airmode_effective(void);
+static bool mixer_airmode_effective(const bf_config_t *cfg)
+{
+    if (mode_range_airmode_effective) return mode_range_airmode_effective();
+    return cfg && cfg->airmode;
+}
 
 static float clampf(float v, float lo, float hi)
 {
@@ -124,7 +134,7 @@ void mixer_update(const pid_axis_out_t *pid, float throttle, float motor_out[MIX
     }
     float shift = 0.f;
     if (thr + scale * umin < mt) {
-        if (cfg && cfg->airmode) shift = mt - (thr + scale * umin);
+        if (mixer_airmode_effective(cfg)) shift = mt - (thr + scale * umin);
         else scale = (thr - mt) / -umin; /* umin < 0 here since thr >= mt */
     }
     if (thr + shift + scale * umax > 1.f) {
