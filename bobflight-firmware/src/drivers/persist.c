@@ -173,9 +173,18 @@ static bool safe_to_change(void){
  if(gyro_manual_calibration_active()){last_error="calibration_active";return false;}
  return true;
 }
-void persist_init(void){config_init();loop_rate_setting_defaults();mode_range_init();(void)crsf_set_map("AETR");have_saved=false;load_error=false;newer_layout=false;stored_schema=0;last_error="none";memset(saved,0,sizeof(saved));}
+/* F2: mirror the load state into arming (settings-not-loaded). */
+static void sync_settings_ok(void){arming_set_settings_ok(!load_error);}
+bool persist_load_failed(void){return load_error;}
+void persist_init(void){config_init();loop_rate_setting_defaults();mode_range_init();(void)crsf_set_map("AETR");have_saved=false;load_error=false;newer_layout=false;stored_schema=0;last_error="none";memset(saved,0,sizeof(saved));sync_settings_ok();}
+static bool persist_load_record(void);
 bool persist_load(void){
  if(!safe_to_change())return false;
+ bool ok=persist_load_record();
+ sync_settings_ok();
+ return ok;
+}
+static bool persist_load_record(void){
  newer_layout=false;stored_schema=0;
  uint8_t p[PAYLOAD_BYTES];config_store_result_t r=config_store_load(board_tag(),p,sizeof(p));
  if(r!=CONFIG_STORE_OK){last_error=store_error(r);load_error=r!=CONFIG_STORE_EMPTY&&r!=CONFIG_STORE_UNSUPPORTED;return false;}
@@ -234,7 +243,7 @@ bool persist_save(void){
  if(r!=CONFIG_STORE_OK){last_error=store_error(r);return false;}
  uint8_t check[PAYLOAD_BYTES];r=config_store_load(board_tag(),check,sizeof(check));
  if(r!=CONFIG_STORE_OK||memcmp(p,check,sizeof(p))){last_error="verify_failed";return false;}
- memcpy(saved,p,sizeof(saved));have_saved=true;load_error=false;stored_schema=config_store_loaded_schema();last_error="none";return true;
+ memcpy(saved,p,sizeof(saved));have_saved=true;load_error=false;stored_schema=config_store_loaded_schema();last_error="none";sync_settings_ok();return true;
 }
 const char *persist_stored_schema(void){return stored_schema==CONFIG_STORE_SCHEMA?"14":stored_schema==CONFIG_STORE_SCHEMA_V13?"13":"none";}
 bool persist_dirty(void){uint8_t now[PAYLOAD_BYTES];return !have_saved||!encode(now)||memcmp(now,saved,sizeof(saved))!=0;}

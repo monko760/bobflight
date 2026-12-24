@@ -43,7 +43,7 @@ export class FakeFc {
   }
   reply(cmd: string): string {
     if (cmd === "version") return "BobFlight 0.1.0-fakefc\r\n";
-    if (cmd === "status") return "board: kakute_f7_hdv\r\narm: disarmed\r\nmmio: allowed\r\ndshot_bound: 4/4\r\nmotor_output: DShot300 ready\r\ngyro_ok: yes\r\nfailsafe: ok\r\n";
+    if (cmd === "status") return "board: kakute_f7_hdv\r\narm: disarmed\r\nmmio: allowed\r\ndshot_bound: 4/4\r\nmotor_output: DShot300 ready\r\ngyro_ok: yes\r\nfailsafe: ok\r\nsettings_ok: yes\r\n";
     if (cmd === "help") return "  motor_pulse <1..4> <0..100>\r\n  motor_test <0..4>\r\n  motor_seq - sequence\r\n  dshot [300|600]\r\n";
     if (cmd === "dshot") return "dshot: 300 kbps\r\n";
     if (/^get erpm_m[1-4]$/.test(cmd)) return `${cmd.slice(4)}=none\r\n`;

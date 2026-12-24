@@ -48,6 +48,7 @@ export const ARM_REFUSAL_TOKENS = [
   "calibration-running",
   "bench-build",
   "no-motor-output",
+  "settings-not-loaded",
   "receiver-stale",
   "gravity-not-ready",
   "gyro-not-ready",
@@ -71,6 +72,7 @@ export const ARM_REFUSAL_TEXT: Record<ArmRefusalToken, string> = {
   "calibration-running": "Sensor calibration is running. Wait for it to finish.",
   "bench-build": "This is a bench build: it can never arm.",
   "no-motor-output": "This build has no motor output: it can never arm.",
+  "settings-not-loaded": "Saved settings failed to load at boot; controller is running defaults. Check Storage and Save (or update firmware) before arming.",
   "receiver-stale": "No fresh receiver frames.",
   "gravity-not-ready": "The accelerometer is not qualified for a leveled mode (Angle/Horizon).",
   "gyro-not-ready": "The gyro is not ready.",
@@ -130,6 +132,11 @@ export interface MockArmGateState {
    * A USB bench board with no receiver has this AND `failsafe: ACTIVE`.
    */
   receiverStale?: boolean;
+  /**
+   * F2: the saved settings failed to load at boot (status ~settings_ok: no~,
+   * ~arm~ replies settings-not-loaded). Default false.
+   */
+  settingsLoadError?: boolean;
 }
 
 /**
@@ -139,6 +146,7 @@ export interface MockArmGateState {
 export function mockArmRefusal(s: MockArmGateState): ArmRefusalToken {
   if (s.armed) return "already-armed";
   if (s.benchActive) return "motors-active";
+  if (s.settingsLoadError) return "settings-not-loaded";
   if (s.receiverStale) return "receiver-stale";
   if (!s.gyroOk) return "gyro-unhealthy";
   if (s.failsafeActive) return "failsafe";
@@ -166,5 +174,5 @@ export function mockArmSwitchEdge(s: MockArmGateState, on: boolean): boolean {
   const wasOn = s.armSwitchOn;
   if (!on) return false;
   if (wasOn || s.armed) return s.armed;
-  return !s.benchActive && !s.receiverStale && s.gyroOk && !s.failsafeActive;
+  return !s.benchActive && !s.settingsLoadError && !s.receiverStale && s.gyroOk && !s.failsafeActive;
 }

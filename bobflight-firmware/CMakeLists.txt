@@ -282,6 +282,16 @@ if(BOBFLIGHT_HOST_SMOKE AND NOT CMAKE_CROSSCOMPILING)
   target_include_directories(bobflight_settings_schema14_test PRIVATE tests)
   target_link_libraries(bobflight_settings_schema14_test m)
   add_test(NAME settings_schema14 COMMAND bobflight_settings_schema14_test)
+  # F2: failed settings load blocks arming (settings-not-loaded); real persist + arming + tasks.
+  add_executable(bobflight_settings_load_block_test tests/host_settings_load_block.c
+    src/flight/arming.c src/flight/failsafe.c src/sched/scheduler.c src/sched/tasks.c
+    src/flight/pid.c src/flight/filter.c src/flight/mixer.c src/flight/attitude.c src/flight/rates.c
+    src/flight/horizon.c src/flight/mode_range.c src/flight/config.c src/sched/loop_rate_setting.c
+    src/drivers/sensor_calibration.c src/drivers/power.c src/drivers/rx.c src/drivers/crsf.c src/drivers/dshot.c
+    tests/scheduler_profile_hal_stub.c)
+  target_compile_definitions(bobflight_settings_load_block_test PRIVATE BOBFLIGHT_HOST=1)
+  target_link_libraries(bobflight_settings_load_block_test m)
+  add_test(NAME settings_load_block COMMAND bobflight_settings_load_block_test)
   add_executable(bobflight_pid_aw_test src/flight/pid.c src/flight/filter.c src/flight/config.c tests/host_pid_aw.c)
   target_link_libraries(bobflight_pid_aw_test m)
   add_test(NAME pid_aw COMMAND bobflight_pid_aw_test)

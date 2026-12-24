@@ -18,6 +18,7 @@ const STATUS_FIELDS = [
   "arm",
   "arm_cli",
   "failsafe",
+  "settings_ok",
   "loop",
 ] as const;
 
@@ -134,7 +135,8 @@ export function StatusPage() {
           const val = status?.[key] ?? "—";
           const warn =
             (key === "gyro_ok" && val === "no") ||
-            (key === "failsafe" && val === "ACTIVE");
+            (key === "failsafe" && val === "ACTIVE") ||
+            (key === "settings_ok" && val === "no");
           return (
             <div
               key={key}

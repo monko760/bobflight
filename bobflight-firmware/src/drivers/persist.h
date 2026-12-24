@@ -9,6 +9,12 @@ extern "C" {
 void persist_init(void);
 bool persist_load(void);
 bool persist_save(void);
+/* F2: true only when persist_load() failed on a real error (invalid_record,
+ * fresh_install_required, storage_io, newer_settings, invalid_settings, ...).
+ * False on an empty store (fresh flash, defaults), unsupported storage, a clean
+ * load, or after a verified persist_save(). Arming is blocked
+ * (settings-not-loaded) and status reports settings_ok: no while true. */
+bool persist_load_failed(void);
 bool persist_dirty(void);
 const char *persist_accel_storage(void);
 /* True only when the last verified save (or boot load) record carries the

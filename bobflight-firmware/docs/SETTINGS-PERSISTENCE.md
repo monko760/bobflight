@@ -79,6 +79,30 @@ migrated in RAM and rewritten as 14 on the next Save; `none` means nothing was l
 unsupported backend or an unreadable/incompatible record). It is printed after `accel_cal_saved`, just
 before `storage_end: 1`.
 
+## F2 (Audit 2): arming blocked when saved settings fail to load
+
+Before F2, `app_init()` ignored a `persist_load()` failure, so a board whose saved
+settings could not be loaded booted on defaults and could still arm.
+
+- `persist_load_failed()` is true only when `persist_load()` failed on a real error
+  (`invalid_record`, `invalid_settings`, `fresh_install_required`, `storage_io`,
+  `newer_settings`, `dshot_restore_failed`, `invalid_uart`, `control_mode_failed`,
+  `control_source_failed`). It is false on an empty store (fresh flash, `state: defaults`),
+  on unsupported storage, after a clean load, and after a verified `persist_save()`.
+  `newer_settings` stays true because Save is refused there.
+- While it is true, `arming_block_reason()` returns `settings-not-loaded`, checked right
+  after `bench-build` / `no-motor-output` and right before `receiver-stale` (MCU and host
+  builds). The radio ARM switch and the CLI `arm` check share this gate.
+- `status` prints `settings_ok: yes|no` right after `failsafe:`. `no` means
+  `persist_load_failed()`. Older firmware omits the key.
+- Recovery: fix the cause shown by `storage` `last_error`, then `save` (verified). For
+  `newer_settings`, update the firmware; Save is refused so nothing is overwritten.
+- The Configurator shows a `role="alert"` banner on every tab while connected and
+  `settings_ok: no`: "Saved settings failed to load at boot. The controller is running defaults and arming is blocked (settings-not-loaded). Check Storage for last_error and Save verified settings, or update firmware if settings were written by newer firmware."
+  The Status page shows a `settings_ok` card (warned on `no`), and Arm check is disabled
+  with "Disabled while status shows settings_ok: no". The `arm refused: settings-not-loaded`
+  explanation is "Saved settings failed to load at boot; controller is running defaults. Check Storage and Save (or update firmware) before arming."
+
 ## One defaults source
 
 Every `set`/`get` key default lives in `CONFIG_DEFAULTS_INIT` in `src/flight/config.c`. Fresh boot (static

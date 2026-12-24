@@ -22,6 +22,11 @@ Allowed differences, nothing else:
     the line `arm_cli: check\r\n` inserted right after the golden's
     `arm: ...\r\n` line (CLI `arm` is check-only; the Configurator sends
     `arm` only when it sees this line). Every host build must print it.
+  * status (F2, Audit 2, frozen by the Config Lead): exactly the line
+    settings_ok: yes\r\n inserted right after the golden's
+    failsafe: ...\r\n line (yes on a fresh host store; no only while the
+    saved settings failed to load). The position is checked here; the
+    settings-not-loaded behaviour is checked by settings_load_block.
 Golden: tests/golden/report_bytes_b77b845.json, captured from b77b845 host
 builds with:  python3 host_report_bytes_contract.py --capture <bobflight_host> <board>
 Usage (ctest):  python3 host_report_bytes_contract.py <bobflight_host> <board>"""
@@ -72,6 +77,14 @@ def n2_expected_status(golden_status):
     assert 'arm_cli: ' not in golden_status, 'golden already has arm_cli'
     return golden_status[:m.end()] + N2_ARM_CLI_LINE + golden_status[m.end():]
 
+F2_SETTINGS_OK_LINE = 'settings_ok: yes\r\n'
+
+def f2_expected_status(golden_status):
+    m = re.search(r'(?:^|\r\n)failsafe: (?:ok|ACTIVE)\r\n', golden_status)
+    assert m and golden_status.count('\r\nfailsafe: ') == 1, 'golden: one status failsafe line'
+    assert 'settings_ok: ' not in golden_status, 'golden already has settings_ok'
+    return golden_status[:m.end()] + F2_SETTINGS_OK_LINE + golden_status[m.end():]
+
 def first_diff(a, b):
     for i, (x, y) in enumerate(zip(a, b)):
         if x != y:
@@ -87,7 +100,7 @@ def main():
     golden = json.load(open(GOLDEN))['tmotor_f7_v2' if board=='matek_f722_px' else board]
     if board=='matek_f722_px': golden={k:v.replace('tmotor_f7_v2','matek_f722_px') for k,v in golden.items()}
     got = capture(exe)
-    gs, ls = mask_counters(n2_expected_status(s3_expected_status(golden['status']))), mask_counters(got['status'])
+    gs, ls = mask_counters(f2_expected_status(n2_expected_status(s3_expected_status(golden['status'])))), mask_counters(got['status'])
     if gs != ls:
         i = first_diff(gs, ls)
         raise AssertionError(f'{board} status differs from b77b845 at byte {i}:\n golden {gs[max(0,i-40):i+40]!r}\n got    {ls[max(0,i-40):i+40]!r}')
@@ -101,7 +114,7 @@ def main():
     if gf != lf:
         i = first_diff(gf, lf)
         raise AssertionError(f'{board} filters differs from b77b845 at byte {i}:\n golden {gf[max(0,i-40):i+40]!r}\n got    {lf[max(0,i-40):i+40]!r}')
-    print(f'PASS report bytes ({board}): status byte-identical to b77b845 + exactly the S3 gyro_health/gyro_sat_count lines after gyro_ok + the N2 arm_cli: check line after arm (timing counters digits-only); {note}')
+    print(f'PASS report bytes ({board}): status byte-identical to b77b845 + exactly the S3 gyro_health/gyro_sat_count lines after gyro_ok + the N2 arm_cli: check line after arm + the F2 settings_ok: yes line after failsafe (timing counters digits-only); {note}')
 
 if __name__ == '__main__':
     main()

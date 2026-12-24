@@ -17,6 +17,8 @@ static uint8_t image[CONFIG_STORE_PAYLOAD_BYTES];static size_t image_len;static 
 const board_t *board_get(void){return &board;}
 bool board_select_rx_uart(unsigned u){if(!(u==1||u==2||u==3||u==4||u==6||u==7))return false;board.rx_uart=u;return true;}
 arm_state_t arming_state(void){return armed?ARM_ARMED:ARM_DISARMED;}
+/* F2: persist.c reports its load state to arming; arming.c is not linked here. */
+void arming_set_settings_ok(bool ok){(void)ok;}
 bool bench_motor_active(void){return bench;}
 bool gyro_manual_calibration_active(void){return calibrating;}
 static control_mode_t manual_mode=CONTROL_MODE_ANGLE;
