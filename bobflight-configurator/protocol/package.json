@@ -45,7 +45,8 @@
     "test:beacon-settings": "tsc && node tests/beacon-settings.cjs",
     "test:settings-diff": "tsc && node tests/settings-diff.cjs",
     "test:older-firmware": "tsc && node tests/older-firmware.cjs",
-    "test:f4-min-throttle": "tsc && node tests/f4-min-throttle.cjs"
+    "test:f4-min-throttle": "tsc && node tests/f4-min-throttle.cjs",
+    "test:n7-level-tuning": "tsc && node tests/n7-level-tuning.cjs"
   },
   "engines": {
     "node": ">=18"

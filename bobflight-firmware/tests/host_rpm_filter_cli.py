@@ -72,9 +72,9 @@ assert sets==['set rpm_filter_harmonics 3','set motor_poles 12',
               'set motor_poles 12'],sets
 assert [l for l in lines if l.split('=')[0] in KEYS][-4:]==[f'{k}={v}' for k,v in zip(KEYS,DEF[:3]+['12'])],lines
 assert values(lines,'schema')==['14'] and values(lines,'# schema')==['14']*4,lines
-assert all(s.endswith(',rpm_filter_harmonics,rpm_filter_min_hz,rpm_filter_q_x100,motor_poles,motor_direction,align_board_roll,align_board_pitch,align_board_yaw,actual_rates,failsafe,beacon,modes_aux') for s in values(lines,'scope')+values(lines,'# scope')),lines
+assert all(s.endswith(',rpm_filter_harmonics,rpm_filter_min_hz,rpm_filter_q_x100,motor_poles,motor_direction,align_board_roll,align_board_pitch,align_board_yaw,actual_rates,failsafe,beacon,modes_aux,level_tuning') for s in values(lines,'scope')+values(lines,'# scope')),lines
 
-# Worst-case full dump (every key non-default, longest values) fits the 2560-byte export buffer (<= 2047).
+# Worst-case full dump (every key non-default, longest values) fits CONFIG_EXPORT_MAX_BYTES = 3072 (N7 adds the scope token and four dump lines).
 big=['set rate_max_roll 1234.57','set rate_max_pitch 1234.57','set rate_max_yaw 1234.57','set rate_expo 0.123457',
      'set pid_roll_p 0.00123457','set pid_roll_i 0.00123457','set pid_roll_d 0.00123457','set pid_pitch_p 0.00123457',
      'set pid_pitch_i 0.00123457','set pid_pitch_d 0.00123457','set pid_yaw_p 0.00123457','set pid_yaw_i 0.00123457',
@@ -86,7 +86,7 @@ out=subprocess.run([exe],input=('\n'.join(big)+'\n').encode(),stdout=subprocess.
 s=out.index('# bobflight_config: 1');e=out.index('# config_end: 1\r\n',s)+len('# config_end: 1\r\n')
 assert 'config response failed' not in out and 'set motor_poles 36' in out[s:e],out
 print(f'worst-case dump {e-s} bytes')
-assert e-s<2560,e-s
+assert e-s<=3072,e-s
 
 # Save + reboot keeps the settings (storage saved, not dirty).
 PAD=' '*64

@@ -4,13 +4,18 @@
 #include "flight/horizon.h"
 #include "flight/attitude.h"
 #include "flight/rates.h"
+#include "flight/config.h"
 #include <math.h>
+/* Weak default for host tests that link horizon.c without config.c. */
+__attribute__((weak)) float config_horizon_transition_pct(void){return CONFIG_HORIZON_TRANSITION_DEFAULT_PCT;}
 float horizon_rate_weight(const float sticks[4]) {
     if(!sticks || !isfinite(sticks[0]) || !isfinite(sticks[1]))return 0.f;
     float d=fmaxf(fabsf(sticks[0]),fabsf(sticks[1]));
-    if(d<=0.1f)return 0.f;
+    /* N7: horizon_transition_pct (default 10 -> t = 0.1f, bit-identical to before). */
+    const float t=config_horizon_transition_pct()/100.f;
+    if(d<=t)return 0.f;
     if(d>=1.f)return 1.f;
-    return (d-0.1f)/0.9f;
+    return (d-t)/(1.f-t);
 }
 void horizon_setpoint(const float sticks[4],float out[3]) {
     if(!out)return;

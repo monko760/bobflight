@@ -58,6 +58,7 @@ static void cli_write_str(const char *s)
 #include "drivers/motor_direction_cli.h"
 #include "drivers/failsafe_cli.h"
 #include "drivers/beacon_cli.h"
+#include "drivers/level_cli.h"
 #include "drivers/defaults_cli.h"
 
 static void cmd_control_mode(void)
@@ -326,6 +327,10 @@ static void cmd_get(const char *key)
     if (cmd_get_beacon(key)) {
         return;
     }
+    /* N7 Angle/Horizon tuning keys. */
+    if (cmd_get_level(key)) {
+        return;
+    }
     if (strcmp(key, "loop_rate_hz") == 0) {
         snprintf(buf, sizeof(buf), "loop_rate_hz=%lu\r\n", (unsigned long)loop_rate_setting_get());
         cli_write_str(buf);
@@ -365,6 +370,10 @@ static void cmd_set(const char *key, const char *valstr)
     }
     /* N8 DShot beacon settings: strict integer checks, disarmed only. */
     if (cmd_set_beacon(key, valstr)) {
+        return;
+    }
+    /* N7 Angle/Horizon tuning: integer/float bounds, disarmed, no bench test, no gyro calibration. */
+    if (cmd_set_level(key, valstr)) {
         return;
     }
     /* motor_direction (schema 10): motor-test refusal and token check. */

@@ -156,6 +156,30 @@ void config_failsafe_defaults(void);
 /** Increments on every accepted change of a failsafe setting or defaults reset. */
 uint32_t config_failsafe_revision(void);
 
+/* N7 Angle/Horizon tuning (schema 14, append-only; LAYOUT_BYTES 320 -> 336).
+ * Defaults reproduce the pre-N7 hardcoded attitude_setpoint / horizon_rate_weight.
+ *   angle_limit_deg         10..65   default 25   integer; max commanded roll/pitch tilt at full stick
+ *   angle_strength          1..10    default 4    float; deg/s per deg of tilt error
+ *   angle_max_rate_dps      50..500  default 200  integer; roll/pitch rate-demand clamp (yaw stays +/-200)
+ *   horizon_transition_pct  0..90    default 10   integer; % roll/pitch stick deflection kept 100% Angle
+ * Outside any defaults pid|rates|filters group. */
+#define CONFIG_ANGLE_LIMIT_DEFAULT_DEG 25.f
+#define CONFIG_ANGLE_STRENGTH_DEFAULT 4.f
+#define CONFIG_ANGLE_MAX_RATE_DEFAULT_DPS 200.f
+#define CONFIG_HORIZON_TRANSITION_DEFAULT_PCT 10.f
+bool config_is_level_key(const char *key);
+/** True for the three whole-number N7 keys (not angle_strength). */
+bool config_level_key_is_integer(const char *key);
+bool config_level_get(const char *key, float *out);
+bool config_level_default(const char *key, float *out);
+bool config_level_value_valid(const char *key, float value);
+bool config_level_set(const char *key, float value);
+void config_level_defaults(void);
+float config_angle_limit_deg(void);
+float config_angle_strength(void);
+float config_angle_max_rate_dps(void);
+float config_horizon_transition_pct(void);
+
 #ifdef __cplusplus
 }
 #endif

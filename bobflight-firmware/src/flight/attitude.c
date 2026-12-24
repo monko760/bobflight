@@ -5,6 +5,7 @@
  * Gyro-relative yaw is telemetry only, not an absolute heading or heading hold.
  * Limited-tilt prototype; no altitude hold or yaw heading hold. */
 #include "flight/attitude.h"
+#include "flight/config.h"
 #include <math.h>
 static float q[4]={1.f,0.f,0.f,0.f}; /* w x y z, body to earth (x fwd, y right, z down) */
 static float angle[3];
@@ -97,7 +98,16 @@ bool attitude_update(const float gyro[3],const float acc[3],float dt){
     euler_from_q();
     return state==ATTITUDE_VALID;
 }
+/* Weak defaults (pre-N7 constants) for host tests that link attitude.c without config.c. */
+__attribute__((weak)) float config_angle_limit_deg(void){return CONFIG_ANGLE_LIMIT_DEFAULT_DEG;}
+__attribute__((weak)) float config_angle_strength(void){return CONFIG_ANGLE_STRENGTH_DEFAULT;}
+__attribute__((weak)) float config_angle_max_rate_dps(void){return CONFIG_ANGLE_MAX_RATE_DEFAULT_DPS;}
+/* N7: angle_limit_deg / angle_strength / angle_max_rate_dps (defaults 25 / 4 / 200 are
+ * bit-identical to the previous constants). The roll/pitch clamp uses
+ * angle_max_rate_dps; yaw stays sticks[2]*200 clamped to +/-200. */
 void attitude_setpoint(const float sticks[4],float out[3]){
-    out[0]=4.f*(sticks[0]*25.f-angle[0]);out[1]=4.f*(sticks[1]*25.f-angle[1]);out[2]=sticks[2]*200.f;
-    for(unsigned i=0;i<3;i++){if(out[i]>200)out[i]=200;if(out[i]< -200)out[i]=-200;}
+    const float limit=config_angle_limit_deg(),strength=config_angle_strength(),max_rate=config_angle_max_rate_dps();
+    out[0]=strength*(sticks[0]*limit-angle[0]);out[1]=strength*(sticks[1]*limit-angle[1]);out[2]=sticks[2]*200.f;
+    for(unsigned i=0;i<2;i++){if(out[i]>max_rate)out[i]=max_rate;if(out[i]< -max_rate)out[i]=-max_rate;}
+    if(out[2]>200.f)out[2]=200.f;if(out[2]< -200.f)out[2]=-200.f;
 }

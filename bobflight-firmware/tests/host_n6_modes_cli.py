@@ -4,7 +4,7 @@ modes keeps modes_api: 2 and lists 8 rows (BEEPER, PREARM, AIRMODE, FAILSAFE dis
 0,1,1700,2100 by default); mode_range accepts the four new names with the unchanged
 syntax and bounds; unknown names refused; dump all / diff all emit '# mode_count: 8'
 and the new rows (diff only non-default rows); storage + export scope end in
-,failsafe,beacon,modes_aux; save + reboot round trip of the new modes."""
+,failsafe,beacon,modes_aux,level_tuning; save + reboot round trip of the new modes."""
 import os, subprocess, sys
 exe, board = sys.argv[1], sys.argv[2]
 def run(cmds, reinit=False):
@@ -57,8 +57,8 @@ lines = run(['mode_range PREARM 1 4 1500 1900', 'diff all'])
 assert [l for l in lines if l.startswith('mode_range ')] == ['mode_range PREARM 1 4 1500 1900'], lines
 lines = run(['storage', 'dump all'])
 scopes = values(lines, 'scope') + values(lines, '# scope')
-assert len(scopes) == 2 and all(s.endswith(',actual_rates,failsafe,beacon,modes_aux') for s in scopes), scopes
-assert scopes[0].count(',') == 29, scopes
+assert len(scopes) == 2 and all(s.endswith(',actual_rates,failsafe,beacon,modes_aux,level_tuning') for s in scopes), scopes
+assert scopes[0].count(',') == 30, scopes
 
 # Save + reboot keeps the new modes; base modes unchanged.
 PAD = ' ' * 64
