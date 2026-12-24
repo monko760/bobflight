@@ -5,6 +5,7 @@ import {canSaveStorage,type StorageSnapshot} from '../protocol';
 import {runStorageGated,readStorage,saveSequence,exportSequence,describeStorageError,StorageCancelledError,type StorageAction,type StorageProblem,type StorageResult} from './storageSequence';
 import {requestRefresh,storageDirty,browserConfirm} from './storageRefresh';
 import {AccelCalSavedNote} from './AccelCalSavedNote';
+import {BackupRestoreSection} from './BackupRestoreSection';
 /**
  * Load, Save and Export each run as ONE gated storage sequence with a bounded
  * busy-only retry (storageSequence.ts). The panel reloads only on connect,
@@ -88,5 +89,6 @@ export function StoragePanel({revision=0,blocked=false,requiredScope,onPending}:
   {error&&<p role="alert" data-testid="storage-error">{error.text}</p>}
   {error?.detail&&<p className="muted" data-testid="storage-error-detail">{error.detail}</p>}
   {message&&<p role="status" data-testid="storage-message">{message}</p>}
+  <BackupRestoreSection blocked={blocked||pending} storage={state} onStorageChanged={()=>void run('refresh','quiet')}/>
  </section>;
 }

@@ -243,6 +243,20 @@ export class MockBobFlightHost implements BobFlightHost {
     return response;
   }
 
+  async sendBackupCommand(cmd: string): Promise<string> {
+    if (/[\r\n]/.test(cmd) || cmd === "save" || /^(?:save|reboot|arm|motor(?:_|$)|bench|bl)(?:\s|$)/.test(cmd)) {
+      throw new Error(`refused backup command: ${String(cmd)}`);
+    }
+    if (this.status !== "connected") throw new Error("not connected");
+    this.commandLog.push(cmd);
+    this.emitLine(`> ${cmd}`);
+    const response = this.handle(cmd as CliCommand);
+    for (const line of response.split(/\r?\n/)) {
+      if (line.length) this.emitLine(line);
+    }
+    return response;
+  }
+
   async getVersion(): Promise<string> {
     const raw = await this.sendCommand("version");
     return parseVersionLine(raw);

@@ -6,6 +6,8 @@ export class MockPortsModes {
  private mode:'angle'|'acro'|'horizon'='angle';
  constructor(){this.reset();}
  reset():void{this.mode='angle';this.rows=['ARM,1,1,1751,2100,0','ANGLE,1,2,900,2100,0','ACRO,0,2,900,2100,0','HORIZON,0,2,900,2100,0'];}
+ /** Current RAM mode ranges and requested mode, for mock `diff all` / `dump all`. */
+ snapshot():{mode:'angle'|'acro'|'horizon';rows:string[]}{return {mode:this.mode,rows:[...this.rows]};}
  handle(s:string,armed:boolean,bench:boolean):string|null{
   if(s==='reboot'){this.reset();return null;}
   const state=[`armed: ${+armed}`,`bench_active: ${+bench}`];

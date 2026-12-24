@@ -389,6 +389,18 @@ class ProtocolHostAdapter implements BobFlightHost {
       throw err;
     }
   }
+
+  async sendBackupCommand(cmd: string, opts?: HostCallOptions): Promise<string> {
+    if (/[\r\n]/.test(cmd) || cmd === "save" || /^(?:save|reboot|arm|motor(?:_|$)|bench|bl)(?:\s|$)/.test(cmd)) {
+      throw new Error(`refused backup command: ${String(cmd)}`);
+    }
+    try {
+      return await this.commands.run(() => this.client.sendRaw(cmd), { ...commandGateOptions(cmd), signal: opts?.signal });
+    } catch (err) {
+      this.lastError = err instanceof Error ? err.message : String(err);
+      throw err;
+    }
+  }
 }
 
 /**

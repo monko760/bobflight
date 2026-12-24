@@ -1,0 +1,254 @@
+/* Copyright 2026 Robert Leclercq — SPDX-License-Identifier: Apache-2.0 */
+/**
+ * Backup / restore UI: preview card, board-match gate, mock export→restore
+ * dirty storage, mid-restore error, cancel, and disabled states.
+ */
+import assert from "node:assert/strict";
+import { flushSync } from "react-dom";
+import { createRoot, type Root } from "react-dom/client";
+import { installFakeDom, type FakeElement } from "./fixtures/fakeDom";
+import { StoragePanel } from "../src/components/StoragePanel";
+import { createHostWithTransport } from "../src/protocol/createHost";
+import { parseStatus } from "@bobflight/protocol";
+import { MockStorageFirmware, StorageSimTransportFactory, type StorageSimOptions } from "../../protocol/src/storage-sim";
+import { parseBackupFile } from "../../protocol/src/backup-restore";
+
+const { document, container } = installFakeDom();
+const create = document.createElement.bind(document);
+document.createElement = (tag: string) => {
+  const el = create(tag);
+  (el as unknown as { click: () => void }).click = () => {};
+  return el;
+};
+(globalThis as Record<string, unknown>).document = document;
+if (typeof URL.createObjectURL !== "function") {
+  URL.createObjectURL = () => "blob:backup-restore";
+  URL.revokeObjectURL = () => {};
+}
+const sleep = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
+async function waitFor(pred: () => boolean, ms = 6000): Promise<boolean> {
+  const end = Date.now() + ms;
+  while (Date.now() < end) { if (pred()) return true; await sleep(10); }
+  return pred();
+}
+let passed = 0;
+async function test(name: string, fn: () => Promise<void>) { await fn(); passed++; console.log(`PASS ${name}`); }
+
+const isEl = (n: unknown): n is FakeElement => !!n && (n as FakeElement).nodeType === 1;
+function visibleText(n: FakeElement): string {
+  return n.childNodes.map((c) => (isEl(c) ? visibleText(c) : c.textContent)).join("");
+}
+const pageText = () => visibleText(container);
+const byTestId = (id: string) => container.findAll((e) => e.getAttribute("data-testid") === id)[0] ?? null;
+const isDisabled = (e: FakeElement) => e.disabled || e.hasAttribute("disabled");
+function button(text: string): FakeElement {
+  const b = container.findAll((e) => e.tagName === "BUTTON" && visibleText(e).trim() === text)[0];
+  assert.ok(b, `button "${text}"`);
+  return b;
+}
+function reactProps(e: FakeElement): Record<string, (ev: unknown) => void> {
+  const k = Object.keys(e).find((x) => x.startsWith("__reactProps$"));
+  assert.ok(k, "React props");
+  return (e as unknown as Record<string, Record<string, (ev: unknown) => void>>)[k];
+}
+function click(text: string) {
+  const b = button(text);
+  assert.ok(!isDisabled(b), `button "${text}" enabled`);
+  flushSync(() => reactProps(b).onClick({}));
+}
+
+interface Rig {
+  fw: MockStorageFirmware;
+  host: ReturnType<typeof createHostWithTransport>;
+  ctx: Record<string, unknown>;
+  render(): void;
+  done(): Promise<void>;
+}
+
+async function rig(o: StorageSimOptions = {}, ctxOver: Record<string, unknown> = {}): Promise<Rig> {
+  const fw = new MockStorageFirmware(o);
+  const host = createHostWithTransport(new StorageSimTransportFactory(fw));
+  await host.connect({ path: "sim://bobflight-storage", transport: "serial" });
+  let root: Root | null = createRoot(container as never);
+  const ctx: Record<string, unknown> = {
+    host, connectionStatus: "connected", lastError: null, setLastError: () => {}, version: "BobFlight sim",
+    status: parseStatus(await host.sendCommand("status")),
+    cliLines: [], appendCli: () => {}, clearCli: () => {}, postFlashGate: false, setPostFlashGate: () => {},
+    refreshStatus: async () => {}, pollAfterConnect: async () => {}, clearPostFlashGateAfterReconnect: async () => true,
+    ...ctxOver,
+  };
+  (globalThis as Record<string, unknown>).__setupTestHost = ctx;
+  return {
+    fw, host, ctx,
+    render() { flushSync(() => root!.render(<StoragePanel />)); },
+    async done() { if (root) root.unmount(); root = null; await host.disconnect(); await sleep(10); },
+  };
+}
+
+async function pick(raw: string, name = "backup.txt") {
+  const input = byTestId("backup-restore-file");
+  assert.ok(input, "file picker");
+  const file = { name, text: async () => raw };
+  flushSync(() => reactProps(input).onChange({ target: { files: [file] }, currentTarget: { files: [file] } }));
+  await waitFor(() => !!byTestId("backup-restore-preview") || !!byTestId("backup-restore-parse-error"));
+  await waitFor(() => !!byTestId("backup-restore-board") || !!byTestId("backup-restore-block") || !!byTestId("backup-restore-parse-error"));
+}
+
+const emptyDiff = [
+  "# bobflight_config: 1", "# schema: 13", "# board: mock-board", "# firmware: 0.1.0-skeleton",
+  "# kind: diff", "# mode_count: 4",
+  "# scope: pid_rates,receiver_uart,receiver_map,mode_ranges,control_selection,accel_calibration,power,dshot,min_throttle,airmode,gyro_lpf_hz,dterm_lpf_hz,pid_yaw_d,loop_rate_hz,gyro_notch1_hz,gyro_notch1_cutoff_hz,gyro_notch2_hz,gyro_notch2_cutoff_hz,rpm_filter_harmonics,rpm_filter_min_hz,rpm_filter_q_x100,motor_poles,motor_direction,align_board_roll,align_board_pitch,align_board_yaw,actual_rates",
+  "# excludes: gyro_calibration", "# accel_calibrated: no", "# accel_bias: 0 0 0", "# accel_scale: 1 1 1",
+  "# accel_storage: not-calibrated", "# calibration_restore: metadata-only-recalibrate-if-flash-lost",
+  "# config_end: 1", "",
+].join("\n");
+
+async function main() {
+  await test("preview card shows filename, kind, identity, commands, and honest notes; empty diff disables Apply", async () => {
+    const r = await rig();
+    r.render();
+    assert.ok(await waitFor(() => /Controller flash/.test(pageText())));
+    const dump = await r.host.sendCommand("dump all");
+    const parsed = parseBackupFile(dump);
+    await pick(dump, "kakute-dump.txt");
+    assert.equal(byTestId("backup-restore-filename") && visibleText(byTestId("backup-restore-filename")!), "File: kakute-dump.txt");
+    assert.match(pageText(), /Kind: dump/);
+    assert.match(pageText(), /Board: mock-board/);
+    assert.match(pageText(), /Firmware: 0.1.0-skeleton/);
+    assert.match(pageText(), /Schema: 13/);
+    assert.match(pageText(), new RegExp(`${parsed.commands.length} commands will be sent`));
+    for (const line of parsed.commands) assert.ok(visibleText(byTestId("backup-restore-commands")!).includes(line), line);
+    assert.match(pageText(), /calibration is not replayed/);
+    assert.match(pageText(), /diff backup only overwrites settings that differed from defaults/);
+    assert.match(pageText(), /RAM only/);
+    assert.match(pageText(), /Save to controller/);
+    await pick(emptyDiff, "empty-diff.txt");
+    assert.match(pageText(), /0 commands/);
+    assert.ok(isDisabled(button("Apply backup to RAM")));
+    await r.done();
+  });
+
+  await test("board mismatch names both boards and disables Apply", async () => {
+    const r = await rig();
+    r.render();
+    assert.ok(await waitFor(() => /Controller flash/.test(pageText())));
+    const dump = (await r.host.sendCommand("dump all")).replace("# board: mock-board", "# board: kakute_f7_hdv");
+    await pick(dump, "foreign.txt");
+    assert.match(pageText(), /kakute_f7_hdv/);
+    assert.match(pageText(), /mock-board/);
+    assert.ok(isDisabled(button("Apply backup to RAM")));
+    await r.done();
+  });
+
+  await test("mock export diff and dump restore marks unsaved changes and never auto-saves", async () => {
+    const r = await rig();
+    r.render();
+    assert.ok(await waitFor(() => /no unsaved changes/.test(pageText())));
+    await r.host.sendBackupCommand!("set rate_max_roll 910");
+    r.fw.markDirty();
+    const diff = await r.host.sendCommand("diff all");
+    const dump = await r.host.sendCommand("dump all");
+    click("Export changes");
+    assert.ok(await waitFor(() => /Exported runtime configuration/.test(pageText()) && !isDisabled(button("Export full configuration"))), pageText());
+    click("Export full configuration");
+    assert.ok(await waitFor(() => /Exported runtime configuration/.test(pageText()) && !isDisabled(button("Export changes"))), pageText());
+    await r.host.sendBackupCommand!("set rate_max_roll 800");
+    const savesBefore = r.fw.count("save");
+    await pick(diff, "round-diff.txt");
+    assert.ok(!isDisabled(button("Apply backup to RAM")), pageText());
+    click("Apply backup to RAM");
+    assert.ok(await waitFor(() => /Applied .* RAM only/.test(pageText()), 8000), pageText());
+    assert.ok(await waitFor(() => /unsaved changes/.test(pageText())));
+    assert.equal(r.fw.count("save"), savesBefore);
+    await pick(dump, "round-dump.txt");
+    click("Apply backup to RAM");
+    assert.ok(await waitFor(() => /Applied .* RAM only/.test(pageText()), 8000), pageText());
+    assert.equal(r.fw.count("save"), savesBefore);
+    assert.match(pageText(), /unsaved changes/);
+    await r.done();
+  });
+
+  await test("mid-restore error stops immediately, shows index/command/reply/applied count, refreshes storage", async () => {
+    const r = await rig();
+    r.render();
+    assert.ok(await waitFor(() => /Controller flash/.test(pageText())));
+    const dump = await r.host.sendCommand("dump all");
+    const parsed = parseBackupFile(dump);
+    assert.ok(parsed.commands.length >= 2);
+    r.fw.replyOnce.set(parsed.commands[1], ["set failed: armed\r\n"]);
+    await pick(dump, "fail.txt");
+    click("Apply backup to RAM");
+    assert.ok(await waitFor(() => !!byTestId("backup-restore-error"), 8000), pageText());
+    const err = visibleText(byTestId("backup-restore-error")!);
+    assert.match(err, /command 2 of /);
+    assert.ok(err.includes(parsed.commands[1]));
+    assert.match(err, /set failed: armed/);
+    assert.match(err, /1 command already applied to RAM/);
+    assert.ok(r.fw.log.includes("storage"));
+    await r.done();
+  });
+
+  await test("cancel mid-restore shows a partial RAM notice and refreshes storage", async () => {
+    const r = await rig();
+    r.render();
+    assert.ok(await waitFor(() => /Controller flash/.test(pageText())));
+    const dump = await r.host.sendCommand("dump all");
+    const parsed = parseBackupFile(dump);
+    r.fw.storageMs = 1;
+    const orig = r.host.sendBackupCommand!.bind(r.host);
+    let n = 0;
+    r.host.sendBackupCommand = async (cmd, opts) => {
+      n++;
+      if (n === 1) {
+        const pending = orig(cmd, opts);
+        await sleep(20);
+        click("Cancel restore");
+        return pending;
+      }
+      return orig(cmd, opts);
+    };
+    await pick(dump, "cancel.txt");
+    click("Apply backup to RAM");
+    assert.ok(await waitFor(() => /cancelled after/.test(pageText()) || /Cancel/.test(pageText()), 8000), pageText());
+    assert.ok(await waitFor(() => /cancelled after \d+ of \d+ commands were applied to RAM/.test(pageText()), 8000), pageText());
+    assert.match(pageText(), /Nothing was saved to flash/);
+    await r.done();
+  });
+
+  await test("disabled states: disconnected, armed, postFlashGate, bench, calibration, blocked lastError, unsupported backend", async () => {
+    const cases: Array<{ name: string; sim?: StorageSimOptions; ctx?: Record<string, unknown>; lastError?: string; backend?: MockStorageFirmware["backend"] }> = [
+      { name: "disconnected", ctx: { connectionStatus: "disconnected" } },
+      { name: "armed", sim: { armed: true } },
+      { name: "postFlashGate", ctx: { postFlashGate: true } },
+      { name: "bench", sim: { benchActive: true } },
+      { name: "calibration", sim: { calibrationActive: true } },
+      { name: "fresh_install_required", lastError: "fresh_install_required" },
+      { name: "invalid_record", lastError: "invalid_record" },
+      { name: "newer_settings", lastError: "newer_settings" },
+      { name: "unsupported", backend: "unsupported" },
+    ];
+    for (const c of cases) {
+      const r = await rig(c.sim ?? {}, c.ctx ?? {});
+      if (c.lastError) r.fw.lastError = c.lastError;
+      if (c.backend) { r.fw.backend = c.backend; r.fw.state = "unsupported"; }
+      r.render();
+      await sleep(40);
+      let dump: string;
+      try { dump = await r.host.sendCommand("dump all"); }
+      catch { dump = emptyDiff.replace("# kind: diff", "# kind: dump") + ""; }
+      if (c.name === "disconnected" || c.name === "postFlashGate") {
+        await pick(emptyDiff.replace("# kind: diff", "# kind: dump").replace("# config_end: 1", "set rate_max_roll 900\n# config_end: 1"), `${c.name}.txt`);
+      } else {
+        try { await pick(dump.startsWith("# bobflight_config") ? dump : emptyDiff, `${c.name}.txt`); }
+        catch { await pick(emptyDiff.replace("# kind: diff", "# kind: dump").replace("# config_end: 1", "power_config 11 0 0 4 3.5 3.3 1300\n# config_end: 1"), `${c.name}.txt`); }
+      }
+      assert.ok(isDisabled(button("Apply backup to RAM")), `${c.name}: ${pageText()}`);
+      assert.ok(/Restore refused|not connected|0 commands|could not be verified|flashing|disarm|motor|calibration|unsupported|fresh_install|invalid_record|newer_settings/i.test(pageText()), `${c.name} reason: ${pageText()}`);
+      await r.done();
+    }
+  });
+
+  console.log(`PASS backup-restore UI: ${passed} tests`);
+}
+
+main().catch((e) => { console.error(e); process.exit(1); });
