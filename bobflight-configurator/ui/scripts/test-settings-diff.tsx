@@ -98,7 +98,9 @@ async function pick(raw: string, name = "backup.txt") {
   const input = byTestId("settings-diff-file");
   assert.ok(input, "file picker");
   const file = { name, text: async () => raw };
-  flushSync(() => reactProps(input).onChange({ target: { files: [file] }, currentTarget: { files: [file] } }));
+  const target = { files: [file], value: `C:\\fakepath\\${name}` };
+  flushSync(() => reactProps(input).onChange({ target, currentTarget: target }));
+  assert.equal(target.value, "", "file input value cleared so the same file can be re-picked");
 }
 
 function mutating(sent: string[]): string[] {
@@ -290,6 +292,94 @@ async function main() {
     assert.equal(mutating(r2.sent).length, 0, mutating(r2.sent).join(","));
     await r.done();
     await r2.done();
+  });
+
+  await test("disconnect or unmount while file.text is pending sends no dump all and does not update state", async () => {
+    const r = await rig();
+    r.render();
+    assert.ok(await waitFor(() => /Controller flash/.test(pageText())), pageText());
+    assert.ok(await waitFor(() => {
+      const file = byTestId("settings-diff-file");
+      return !!file && !isDisabled(file);
+    }, 4000), pageText());
+    const dump = await r.host.sendCommand("dump all");
+    r.sent.length = 0;
+    let release: (() => void) | null = null;
+    const hold = new Promise<void>((resolve) => { release = resolve; });
+    const input = byTestId("settings-diff-file");
+    assert.ok(input);
+    const slow = { name: "slow.txt", text: async () => { await hold; return dump; } };
+    const target = { files: [slow], value: "C:\\fakepath\\slow.txt" };
+    flushSync(() => reactProps(input).onChange({ target, currentTarget: target }));
+    assert.equal(target.value, "");
+    r.ctx.connectionStatus = "disconnected";
+    r.render();
+    release!();
+    await sleep(80);
+    assert.equal(r.sent.filter((c) => c === "dump all").length, 0, r.sent.join(","));
+    assert.ok(!byTestId("settings-diff-compared"), pageText());
+    assert.ok(!byTestId("settings-diff-error") || !/slow/.test(pageText()), pageText());
+    await r.done();
+
+    const r2 = await rig();
+    r2.render();
+    assert.ok(await waitFor(() => /Controller flash/.test(pageText())), pageText());
+    assert.ok(await waitFor(() => {
+      const file = byTestId("settings-diff-file");
+      return !!file && !isDisabled(file);
+    }, 4000), pageText());
+    const dump2 = await r2.host.sendCommand("dump all");
+    r2.sent.length = 0;
+    let release2: (() => void) | null = null;
+    const hold2 = new Promise<void>((resolve) => { release2 = resolve; });
+    const input2 = byTestId("settings-diff-file");
+    assert.ok(input2);
+    const slow2 = { name: "slow-unmount.txt", text: async () => { await hold2; return dump2; } };
+    flushSync(() => reactProps(input2).onChange({ target: { files: [slow2], value: "x" }, currentTarget: { files: [slow2] } }));
+    r2.unmount();
+    release2!();
+    await sleep(80);
+    assert.equal(r2.sent.filter((c) => c === "dump all").length, 0, r2.sent.join(","));
+    assert.equal(container.childNodes.length, 0);
+    await r2.done();
+
+    const r3 = await rig();
+    r3.render();
+    assert.ok(await waitFor(() => /Controller flash/.test(pageText())), pageText());
+    assert.ok(await waitFor(() => {
+      const file = byTestId("settings-diff-file");
+      return !!file && !isDisabled(file);
+    }, 4000), pageText());
+    r3.sent.length = 0;
+    let rejectRead: ((e: Error) => void) | null = null;
+    const pending = new Promise<string>((_resolve, reject) => { rejectRead = reject; });
+    const input3 = byTestId("settings-diff-file");
+    assert.ok(input3);
+    flushSync(() => reactProps(input3).onChange({
+      target: { files: [{ name: "reject.txt", text: () => pending }], value: "reject.txt" },
+      currentTarget: { files: [] },
+    }));
+    r3.unmount();
+    rejectRead!(new Error("file read failed after unmount"));
+    await sleep(80);
+    assert.equal(r3.sent.filter((c) => c === "dump all").length, 0, r3.sent.join(","));
+    assert.equal(container.childNodes.length, 0);
+    await r3.done();
+  });
+
+  await test("re-picking the same backup file re-runs the comparison after a controller change", async () => {
+    const r = await rig();
+    r.render();
+    assert.ok(await waitFor(() => /Controller flash/.test(pageText())));
+    const dump = await r.host.sendCommand("dump all");
+    await pick(dump, "same-again.txt");
+    assert.ok(await waitFor(() => !!byTestId("settings-diff-identical"), 4000), pageText());
+    await r.host.sendBackupCommand!("set rate_max_roll 910");
+    r.sent.length = 0;
+    await pick(dump, "same-again.txt");
+    assert.ok(await waitFor(() => !!byTestId("settings-diff-compared") && /Changed: 1/.test(pageText()), 4000), pageText());
+    assert.ok(r.sent.includes("dump all"));
+    await r.done();
   });
 
   await test("zero mutating commands from the settings diff UI", async () => {

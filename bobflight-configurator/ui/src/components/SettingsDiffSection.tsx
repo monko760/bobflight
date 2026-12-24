@@ -91,6 +91,7 @@ export function SettingsDiffSection({
   }
 
   async function onFile(file: File | undefined) {
+    const id = epoch.current;
     setError("");
     setCopyNote("");
     setCompared(null);
@@ -100,16 +101,18 @@ export function SettingsDiffSection({
     let backupRaw = "";
     try {
       backupRaw = await file.text();
+      if (!mounted.current || id !== epoch.current) return;
       parseBackupFile(backupRaw);
     } catch (e) {
+      if (!mounted.current || id !== epoch.current) return;
       setError(e instanceof Error ? e.message : String(e));
       return;
     }
+    if (!mounted.current || id !== epoch.current) return;
     if (!connected || blocked || running) {
       setError(connected ? "Comparison refused: storage is busy." : "Comparison refused: not connected.");
       return;
     }
-    const id = epoch.current;
     abort.current?.abort();
     abort.current = new AbortController();
     setRunning(true);
@@ -165,7 +168,18 @@ export function SettingsDiffSection({
           type="file"
           accept=".txt,text/plain"
           disabled={disabled}
-          onChange={(e) => void onFile(e.target.files?.[0])}
+          onChange={(e) => {
+            const file = e.target.files?.[0];
+            const target = e.target as { value?: string } | null;
+            if (target && typeof target === "object") {
+              try {
+                target.value = "";
+              } catch {
+                /* fakeDom or a frozen event target: ignore */
+              }
+            }
+            void onFile(file);
+          }}
         />
         {filename && (
           <p data-testid="settings-diff-filename">File: {filename}</p>
