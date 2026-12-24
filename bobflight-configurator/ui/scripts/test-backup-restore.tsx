@@ -10,6 +10,7 @@ import { installFakeDom, type FakeElement } from "./fixtures/fakeDom";
 import { StoragePanel } from "../src/components/StoragePanel";
 import { PowerBatteryPage } from "../src/pages/PowerBatteryPage";
 import { ModesPage } from "../src/pages/ModesPage";
+import { MotorsPage } from "../src/pages/MotorsPage";
 import { createHostWithTransport } from "../src/protocol/createHost";
 import { parseStatus, assertSafeBackupCommand } from "@bobflight/protocol";
 import { MockStorageFirmware, StorageSimTransportFactory, type StorageSimOptions } from "../../protocol/src/storage-sim";
@@ -423,6 +424,37 @@ async function main() {
     click("Apply backup to RAM");
     assert.ok(await waitFor(() => /Applied .* RAM only/.test(pageText()), 8000), pageText());
     assert.ok(await waitFor(() => /AUX3/.test(pageText()) && /1800/.test(pageText()), 4000), pageText());
+    root!.unmount();
+    root = null;
+    await r.done();
+  });
+
+  await test("Motors page re-reads restored direction, yaw signs, and pole count", async () => {
+    const r = await rig();
+    r.unmount();
+    let root: Root | null = createRoot(container as never);
+    const render = () => flushSync(() => root!.render(<MotorsPage />));
+    const held = (attr: string, value: string) => {
+      const nodes = container.findAll((e) => e.getAttribute(attr) === value);
+      return nodes.length === 1 ? nodes[0].textContent : "";
+    };
+    render();
+    assert.ok(await waitFor(() => /Controller flash/.test(pageText()) && held("data-motor-direction", "held") === "props-out" && held("data-rpm", "motor_poles") === "14", 8000), pageText());
+    await r.host.sendBackupCommand!("set motor_direction props-in");
+    await r.host.sendBackupCommand!("set motor_poles 12");
+    const dump = await r.host.sendCommand("dump all");
+    await r.host.sendBackupCommand!("set motor_direction props-out");
+    await r.host.sendBackupCommand!("set motor_poles 14");
+    render();
+    assert.ok(await waitFor(() => held("data-motor-direction", "held") === "props-out" && held("data-rpm", "motor_poles") === "14", 6000), pageText());
+    await pick(dump, "motors-props-in.txt");
+    click("Apply backup to RAM");
+    assert.ok(await waitFor(() => /Applied .* RAM only/.test(pageText()), 8000), pageText());
+    assert.ok(await waitFor(() => held("data-motor-direction", "held") === "props-in" && held("data-rpm", "motor_poles") === "12", 6000), pageText());
+    assert.equal(held("data-motor-direction", "yaw-m1"), "+1");
+    assert.equal(held("data-motor-direction", "yaw-m2"), "-1");
+    assert.equal(held("data-motor-direction", "yaw-m3"), "-1");
+    assert.equal(held("data-motor-direction", "yaw-m4"), "+1");
     root!.unmount();
     root = null;
     await r.done();

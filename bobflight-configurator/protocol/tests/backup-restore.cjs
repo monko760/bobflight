@@ -252,6 +252,21 @@ async function withMock(fn) {
     console.log("PASS timeout wording does not label a missing reply as a controller reply");
   }
 
+  {
+    const r = await p.runRestoreSequence({
+      send: async () => {
+        throw new Error("disconnected");
+      },
+      commands: ["set rate_max_roll 900"],
+      guards: guards({ commandCount: 1 }),
+    });
+    assert.equal(r.status, "error");
+    assert.match(r.reason, /Transport\/connection error/);
+    assert.match(r.reason, /may or may not have been applied to RAM/);
+    assert.doesNotMatch(r.reason, /Controller reply:/);
+    console.log("PASS disconnect wording reports a transport/connection error, not a controller reply");
+  }
+
   await withMock(async (client) => {
     async function setNotch(center, cutoff) {
       const off = await client.sendRaw("set gyro_notch1_hz 0");

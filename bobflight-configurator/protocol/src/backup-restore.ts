@@ -315,7 +315,8 @@ export async function runRestoreSequence(o: RestoreSequenceOptions): Promise<Res
       reply = await o.send(command);
     } catch (e) {
       const message = e instanceof Error ? e.message : String(e);
-      const noReply = /timed out|empty response|not connected/i.test(message);
+      const disconnected = /disconnected/i.test(message);
+      const noReply = disconnected || /timed out|empty response|not connected/i.test(message);
       return {
         status: "error",
         appliedCount,
@@ -324,7 +325,7 @@ export async function runRestoreSequence(o: RestoreSequenceOptions): Promise<Res
         command,
         reply: message,
         reason: noReply
-          ? `Restore stopped at command ${index} of ${total}: ${command}. No reply was received from the controller; the command may or may not have been applied to RAM. ${appliedCount} command${appliedCount === 1 ? "" : "s"} already applied to RAM; nothing was saved to flash.`
+          ? `Restore stopped at command ${index} of ${total}: ${command}. ${disconnected ? "Transport/connection error" : "No reply was received from the controller"}; the command may or may not have been applied to RAM. ${appliedCount} command${appliedCount === 1 ? "" : "s"} already applied to RAM; nothing was saved to flash.`
           : `Restore stopped at command ${index} of ${total}: ${command}. Controller reply: ${message}. ${appliedCount} command${appliedCount === 1 ? "" : "s"} already applied to RAM; nothing was saved to flash.`,
       };
     }
