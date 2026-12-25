@@ -503,5 +503,37 @@ await test("unreadable storage at Apply refuses and sends no preset commands", a
   await done(r);
 });
 
+
+// P1 (QA follow-up): the RAM-only banner clears after a verified Save via StoragePanel,
+// and stays visible when the Save fails.
+await test("verified Save to controller clears the Applied-to-RAM banner", async () => {
+  const r = await mount();
+  clickEl(byTestId("preset-rates-smooth-cinematic"));
+  assert.ok(await waitFor(() => !!byTestId("preset-preview-table") && !isDisabled(byTestId("preset-apply-ram"))), text());
+  clickEl(byTestId("preset-apply-ram"));
+  assert.ok(await waitFor(() => !!byTestId("preset-apply-message") && /Applied .* RAM only/.test(text())), text());
+  assert.ok(await waitFor(() => /Controller flash/.test(text()) && !!button("Save to controller") && !isDisabled(button("Save to controller")!), 4000), text());
+  click("Save to controller");
+  assert.ok(await waitFor(() => /Saved to controller flash and verified/.test(text()), 4000), text());
+  assert.ok(await waitFor(() => !byTestId("preset-apply-message"), 4000), "RAM-only banner cleared after verified Save: " + text());
+  assert.equal(/Changes stay in RAM until you click Save to controller/.test(text()), false, text());
+  await done(r);
+});
+
+await test("failed Save to controller keeps the Applied-to-RAM banner visible", async () => {
+  const r = await mount({ saveReply: "save failed: storage_io" });
+  clickEl(byTestId("preset-rates-smooth-cinematic"));
+  assert.ok(await waitFor(() => !!byTestId("preset-preview-table") && !isDisabled(byTestId("preset-apply-ram"))), text());
+  clickEl(byTestId("preset-apply-ram"));
+  assert.ok(await waitFor(() => !!byTestId("preset-apply-message") && /Applied .* RAM only/.test(text())), text());
+  assert.ok(await waitFor(() => /Controller flash/.test(text()) && !!button("Save to controller") && !isDisabled(button("Save to controller")!), 4000), text());
+  click("Save to controller");
+  assert.ok(await waitFor(() => /save failed: storage_io|did not confirm the save|storage_io/.test(text()), 4000), text());
+  await sleep(400);
+  assert.ok(byTestId("preset-apply-message"), "RAM-only banner still shown after failed Save: " + text());
+  assert.ok(/Applied .* RAM only/.test(visibleText(byTestId("preset-apply-message"))), text());
+  await done(r);
+});
+
 console.log("PASS N10 Presets tab: " + passed + " tests");
 process.exit(0);

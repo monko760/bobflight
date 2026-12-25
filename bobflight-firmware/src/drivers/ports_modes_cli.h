@@ -283,9 +283,19 @@ static void cmd_receiver_uart_handle(const char *line)
         return;
     }
 
-    if (arming_state() != ARM_ARMED && !bench_motor_active() && board_select_rx_uart((unsigned)uart_u32)) {
-        failsafe_reset_rx_link();
-        rx_init();
+    /* Boards whose definition has no runtime-selectable RX UART table (e.g.
+     * tmotor_f7_v2, fixed receiver UART) still export their current
+     * `receiver_uart N` in dump all. Replaying that same UART is a no-op and is
+     * accepted so a full dump restores; any other UART stays refused. */
+    const board_t *rx_board = board_get();
+    const bool fixed_same = rx_board && rx_board->rx_uart > 0 && (unsigned)rx_board->rx_uart == (unsigned)uart_u32;
+    const bool allowed = arming_state() != ARM_ARMED && !bench_motor_active();
+    const bool selected = allowed && board_select_rx_uart((unsigned)uart_u32);
+    if (allowed && (selected || fixed_same)) {
+        if (selected) {
+            failsafe_reset_rx_link();
+            rx_init();
+        }
         cli_write_str("receiver UART applied (explicit save required)\r\n");
     } else {
         cli_write_str("receiver UART refused\r\n");

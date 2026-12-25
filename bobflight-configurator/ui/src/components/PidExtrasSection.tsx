@@ -1,5 +1,6 @@
 // Copyright 2026 Robert Leclercq — SPDX-License-Identifier: Apache-2.0
 import { useCallback, useEffect, useRef, useState } from "react";
+import { storageSnapshotFromRaw } from "../tuning/saveHonesty";
 import type { BobFlightHost } from "../protocol";
 import {
   canSaveStorage,
@@ -79,6 +80,18 @@ export function PidExtrasSection({ storage, ready, usingFallback, host, connecti
   const [blocked, setBlocked] = useState(false);
   const epoch = useRef(0);
   const saveLock = useRef(false);
+  const prevConnection = useRef(connectionStatus);
+  /** P1: set synchronously during the render where the link comes back, so the load
+   * effect that follows a reconnect already re-checks the live storage scope. After a
+   * reconnect the PID page keeps its previous storage snapshot, which may still
+   * advertise pid_extras from the board connected before. */
+  const recheckScope = useRef(false);
+  if (prevConnection.current !== connectionStatus) {
+    if (connectionStatus === "connected" && prevConnection.current !== "connected") recheckScope.current = true;
+    prevConnection.current = connectionStatus;
+  }
+  const [liveUnsupported, setLiveUnsupported] = useState(false);
+  useEffect(() => { recheckScope.current = false; setLiveUnsupported(false); }, [storage]);
 
   const readAll = useCallback(async (): Promise<Draft> => {
     const next = {} as Draft;
@@ -92,6 +105,17 @@ export function PidExtrasSection({ storage, ready, usingFallback, host, connecti
     if (!supported || usingFallback || connectionStatus !== "connected") return;
     setBusy(true);
     try {
+      if (recheckScope.current) {
+        let live: StorageSnapshot | null = null;
+        try { live = storageSnapshotFromRaw(await host.sendCommand("storage")); } catch { live = null; }
+        if (token !== epoch.current) return;
+        if (!live || !scopeHasPidExtras(live.scope)) {
+          // Swapped to pre-N12 firmware (or scope unreadable): send no N12 get.
+          setLiveUnsupported(true);
+          return;
+        }
+        setLiveUnsupported(false);
+      }
       const next = await readAll();
       if (token !== epoch.current) return;
       setLoaded(next); setDraft({ ...next });
@@ -106,7 +130,7 @@ export function PidExtrasSection({ storage, ready, usingFallback, host, connecti
 
   if (!ready) return null;
 
-  if (!supported || usingFallback) {
+  if (!supported || usingFallback || liveUnsupported) {
     return (
       <fieldset className="tuning-axis" data-testid="pid-extras-unsupported" disabled>
         <legend>PID extras</legend>

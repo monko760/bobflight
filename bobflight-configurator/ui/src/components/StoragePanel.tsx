@@ -16,7 +16,7 @@ import {SettingsDiffSection} from './SettingsDiffSection';
  * not refused by the panel holding the gate.
  *
  * onPending: told whenever a save / refresh / export starts or settles (and false on unmount), so a page can lock its own setters; it never feeds `blocked`. */
-export function StoragePanel({revision=0,blocked=false,requiredScope,onPending,onRestored}:{revision?:number|string;blocked?:boolean;requiredScope?:string;onPending?:(pending:boolean)=>void;onRestored?:()=>void|Promise<void>}){
+export function StoragePanel({revision=0,blocked=false,requiredScope,onPending,onRestored,onSaved}:{revision?:number|string;blocked?:boolean;requiredScope?:string;onPending?:(pending:boolean)=>void;onRestored?:()=>void|Promise<void>;onSaved?:()=>void|Promise<void>}){
  const {host,connectionStatus,postFlashGate,refreshStatus}=useHost();
  const connected=connectionStatus==='connected'&&!postFlashGate;
  const [state,setState]=useState<StorageSnapshot|null>(null),[pending,setPending]=useState(false),[restoreRunning,setRestoreRunning]=useState(false),[diffRunning,setDiffRunning]=useState(false),[error,setError]=useState<StorageProblem|null>(null),[message,setMessage]=useState('');
@@ -42,7 +42,7 @@ export function StoragePanel({revision=0,blocked=false,requiredScope,onPending,o
     try{const a=document.createElement('a');a.href=url;a.download=`bobflight-${data.board}-${data.firmware}-${action}-config.txt`;a.click();}finally{setTimeout(()=>URL.revokeObjectURL(url),1000);}
     setMessage('Exported runtime configuration. Calibration metadata cannot be replayed; retain controller flash or recalibrate if it is lost. Export does not save to the controller.');
    }
-   setState(result.snapshot);setStorageRaw(result.raw);setError(null);if(action==='save'){setMessage('Saved to controller flash and verified. Confirm once with a complete power-cycle test.');/* F2: a verified Save clears the FC's load error (settings_ok: yes); re-read status so the settings-not-loaded banner and Status card follow. */void refreshStatus?.().catch(()=>{});}
+   setState(result.snapshot);setStorageRaw(result.raw);setError(null);if(action==='save'){/* P1: tell the page a verified Save completed (Presets clears its RAM-only banner). */void onSaved?.();setMessage('Saved to controller flash and verified. Confirm once with a complete power-cycle test.');/* F2: a verified Save clears the FC's load error (settings_ok: yes); re-read status so the settings-not-loaded banner and Status card follow. */void refreshStatus?.().catch(()=>{});}
   }catch(e){
    if(e instanceof StorageCancelledError||!live(id))return;
    const problem=describeStorageError(e);
