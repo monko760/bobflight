@@ -17,6 +17,7 @@ import {
   scopeHasThrottleShaping,
   isAntigravityDminKey,
   isThrottleShapingKey,
+  scopeHasMotorOutputLimit,
   type ConfigurationExport,
 } from "./storage";
 
@@ -219,6 +220,9 @@ export const RESTORE_NEEDS_ANTIGRAVITY_DMIN_TEXT =
 export const RESTORE_NEEDS_THROTTLE_SHAPING_TEXT =
   "Restore refused: this backup contains throttle shaping settings, and the connected firmware has none. Requires newer firmware. Nothing was sent.";
 
+export const RESTORE_NEEDS_MOTOR_OUTPUT_LIMIT_TEXT =
+  "Restore refused: this backup contains motor output limit settings, and the connected firmware has none. Requires newer firmware. Nothing was sent.";
+
 export const RESTORE_NEEDS_PROFILES_TEXT =
   "Restore refused: this backup selects PID or rate profiles, and the connected firmware has none. Requires newer firmware.";
 
@@ -237,6 +241,9 @@ export function planRestoreCommands(commands: readonly string[], liveScope: stri
   /* P3 / P4: refuse the whole restore up front when the backup carries keys the connected
    * firmware does not have, so no earlier command is applied before the unknown key fails. */
   const setKey = (line: string) => /^set (\S+) /.exec(line)?.[1] ?? "";
+  if (!scopeHasMotorOutputLimit(liveScope) && commands.some((line) => setKey(line) === "motor_output_limit")) {
+    return { commands: [...commands], refusal: RESTORE_NEEDS_MOTOR_OUTPUT_LIMIT_TEXT };
+  }
   if (!scopeHasThrottleShaping(liveScope) && commands.some((line) => isThrottleShapingKey(setKey(line)))) {
     return { commands: [...commands], refusal: RESTORE_NEEDS_THROTTLE_SHAPING_TEXT };
   }

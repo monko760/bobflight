@@ -102,7 +102,7 @@ int main(void){
   printf("calibrated worst-case schema 14 dump: %zu bytes (limit %u, headroom %zu bytes)\n",len,CONFIG_EXPORT_MAX_BYTES,(size_t)CONFIG_EXPORT_MAX_BYTES-len);
   if(strstr(output,"config export failed")||len<=4000||len+64>CONFIG_EXPORT_MAX_BYTES){fprintf(stderr,"FAIL: calibrated worst-case dump %zu bytes (need 4000 < len <= 8128: 64 B headroom under 8192, no 'config export failed')\n%s\n",len,output);return 1;}
   assert(CONFIG_EXPORT_MAX_BYTES==8192u);
-  assert(strstr(output,"set iterm_relax_cutoff_hz 50\r\nset antigravity_gain 9.87654305\r\n")&&strstr(output,"set d_min_advance 200\r\nset pid_profile 1\r\n")&&strstr(output,"set rate_profile 1\r\n# config_end: 1\r\n"));
+  assert(strstr(output,"set iterm_relax_cutoff_hz 50\r\nset antigravity_gain 9.87654305\r\n")&&strstr(output,"set d_min_advance 200\r\nset motor_output_limit 100\r\nset pid_profile 1\r\n")&&strstr(output,"set rate_profile 1\r\n# config_end: 1\r\n"));
   assert(strstr(output,"# schema: 14\r\n")&&strstr(output,"set motor_direction props-in\r\nset loop_rate_hz 8000\r\n"));
   assert(strstr(output,"# accel_calibrated: yes\r\n")&&strstr(output,"# accel_bias: -0.0012345")&&strstr(output,"# config_end: 1\r\n"));
   assert(strstr(output,"control_mode horizon\r\n")&&strstr(output,"mode_range ARM 1 12 1100 2100\r\n"));

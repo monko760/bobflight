@@ -384,6 +384,12 @@ jobs:
         run: npm --prefix protocol run test:p4-throttle-shaping
       - name: P4 throttle shaping UI
         run: npm --prefix ui run test:p4-throttle-shaping
+
+      - name: P5 motor output limit protocol
+        run: npm --prefix protocol run test:p5-motor-output-limit
+
+      - name: P5 motor output limit UI
+        run: npm --prefix ui run test:p5-motor-output-limit
       - name: Bootloader CLI parser, confirmation and transport
         run: npm --prefix protocol run test:bootloader
       - name: WebSerial smoke

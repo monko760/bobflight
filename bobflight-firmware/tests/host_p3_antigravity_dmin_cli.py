@@ -20,7 +20,7 @@ FLOATS = ['antigravity_gain', 'd_min_roll', 'd_min_pitch', 'd_min_yaw']
 INTS = ['antigravity_cutoff_hz', 'd_min_gain', 'd_min_advance']
 DEFAULTS = {'antigravity_gain': '1', 'antigravity_cutoff_hz': '5', 'd_min_roll': '0', 'd_min_pitch': '0',
             'd_min_yaw': '0', 'd_min_gain': '37', 'd_min_advance': '20'}
-SCOPE_END = ',pid_extras,profiles,antigravity_dmin,throttle_shaping'
+SCOPE_END = ',pid_extras,profiles,antigravity_dmin,throttle_shaping,motor_output_limit'
 
 
 def run(cmds, env=None):

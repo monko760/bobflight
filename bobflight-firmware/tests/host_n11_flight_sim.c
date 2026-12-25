@@ -166,6 +166,7 @@ static void boot(control_mode_t mode)
     config_pid_extras_defaults(); /* N12: no PID extras leak between scenarios or runs */
     config_antigravity_dmin_defaults(); /* P3: neutral Anti-Gravity / D-Min unless a scenario sets them */
     config_throttle_shaping_defaults(); /* P4: neutral throttle shaping unless a scenario sets it */
+    config_motor_output_limit_defaults(); /* P5: no motor output limit unless a scenario sets it */
     config_failsafe_defaults();
     mode_range_init();
     rx_init();
@@ -207,7 +208,7 @@ typedef struct {
     char metrics[900];
     bool pass;
 } result_t;
-static result_t results[11];
+static result_t results[12];
 static int nresults;
 
 static void record(const char *name, bool pass, const char *fmt, ...)
@@ -1488,8 +1489,160 @@ static void sc_p4(void)
            hold_before[0], hold_before[1], hold_before[2], hold_during[0], hold_during[1], hold_during[2], land_mean, drop_max);
 }
 
+/* ---------------- P5 motor output limit ---------------- */
+
+static float motor_max(void) { float m = motors_cmd[0]; for (int i = 1; i < 4; i++) if (motors_cmd[i] > m) m = motors_cmd[i]; return m; }
+
+/* Full throttle plus full roll/pitch/yaw stick demand (AirMode on), record the peak motor
+ * and the peak of the four-motor mean while armed. */
+static void p5_demand(unsigned limit, bool airmode, float *peak, float *peak_mean, float base[4])
+{
+    boot(CONTROL_MODE_ACRO);
+    CHECK(config_motor_output_limit_set((float)limit));
+    CHECK(config_set_key("airmode", airmode ? 1.f : 0.f));
+    takeoff_hover();
+    run_s(0.5f);
+    rc_cmd[3] = 1.0f;
+    rc_cmd[0] = 1.0f; rc_cmd[1] = -1.0f; rc_cmd[2] = 1.0f;
+    float p = 0.f, pm = 0.f;
+    for (int i = 0; i < (int)(0.5f * 4000); i++) {
+        sim_tick();
+        if (arming_state() != ARM_ARMED) continue;
+        if (motor_max() > p) p = motor_max();
+        if (motor_mean() > pm) pm = motor_mean();
+        if (base && i == (int)(0.5f * 4000) - 1) for (int m = 0; m < 4; m++) base[m] = motors_cmd[m];
+    }
+    *peak = p;
+    *peak_mean = pm;
+    rc_cmd[0] = rc_cmd[1] = rc_cmd[2] = 0.f;
+    disarm_end();
+}
+
+static void sc_p5(void)
+{
+    int before = g_fail;
+    /* Full demand: unlimited reaches near full output; limit 50 / 25 caps every motor. */
+    float p100 = 0.f, m100 = 0.f, p50 = 0.f, m50 = 0.f, p25 = 0.f, m25 = 0.f;
+    float p100a = 0.f, m100a = 0.f, p50a = 0.f, m50a = 0.f;
+    p5_demand(100, false, &p100, &m100, NULL);
+    p5_demand(50, false, &p50, &m50, NULL);
+    p5_demand(25, false, &p25, &m25, NULL);
+    p5_demand(100, true, &p100a, &m100a, NULL);
+    p5_demand(50, true, &p50a, &m50a, NULL);
+    CHECK(p100 > 0.9f);                       /* the demand really saturates the motors */
+    CHECK(p50 <= 0.5f + 1e-6f);
+    CHECK(p25 <= 0.25f + 1e-6f);
+    CHECK(p50 > 0.4f && p25 > 0.2f);          /* scaled, not cut to idle */
+    CHECK(fabsf(m50 - 0.5f * m100) < 0.02f);  /* proportional scaling */
+    CHECK(fabsf(m25 - 0.25f * m100) < 0.02f);
+    CHECK(p100a > 0.9f);
+    CHECK(p50a <= 0.5f + 1e-6f);
+
+    /* Per PID profile: profile 2 at 40 %, profile 1 stays 100 %. */
+    boot(CONTROL_MODE_ACRO);
+    CHECK(config_profile_set(2, "motor_output_limit", 40.f));
+    CHECK(config_pid_profile_select(2) && config_motor_output_limit() == 40u);
+    takeoff_hover();
+    rc_cmd[3] = 1.0f;
+    float p2 = 0.f;
+    for (int i = 0; i < (int)(0.4f * 4000); i++) { sim_tick(); if (motor_max() > p2) p2 = motor_max(); }
+    CHECK(p2 <= 0.4f + 1e-6f && p2 > 0.3f);
+    disarm_end();
+
+    /* Failsafe HOLD keeps the pilot throttle, limited. */
+    float hold_peak[2] = {0.f, 0.f};
+    for (unsigned k = 0; k < 2; k++) {
+        boot(CONTROL_MODE_ACRO);
+        CHECK(config_motor_output_limit_set(k ? 50.f : 100.f));
+        CHECK(config_set_failsafe_procedure(FAILSAFE_PROCEDURE_DROP));
+        CHECK(config_failsafe_set("failsafe_delay_ms", 1000.f));
+        takeoff_hover();
+        run_s(1.0f);
+        rc_cmd[3] = 0.9f;
+        run_s(0.8f);
+        link_up = false;
+        int saw_hold = 0;
+        for (int i = 0; i < (int)(0.9f * 4000); i++) {
+            sim_tick();
+            if (failsafe_stage() == FAILSAFE_STAGE_HOLD) {
+                saw_hold = 1;
+                if (i > (int)(0.3f * 4000) && motor_max() > hold_peak[k]) hold_peak[k] = motor_max();
+            }
+        }
+        CHECK(saw_hold);
+        CHECK(failsafe_stage() == FAILSAFE_STAGE_HOLD);
+        link_up = true;
+        disarm_end();
+    }
+    CHECK(hold_peak[0] > 0.6f);
+    CHECK(hold_peak[1] <= 0.5f + 1e-6f);
+    CHECK(fabsf(hold_peak[1] - 0.5f * hold_peak[0]) < 0.02f);
+
+    /* Failsafe LAND descent throttle is limited too (still armed). */
+    float land_peak[2] = {0.f, 0.f};
+    for (unsigned k = 0; k < 2; k++) {
+        boot(CONTROL_MODE_ACRO);
+        CHECK(config_motor_output_limit_set(k ? 50.f : 100.f));
+        CHECK(config_set_failsafe_procedure(FAILSAFE_PROCEDURE_LAND));
+        CHECK(config_failsafe_set("failsafe_delay_ms", 200.f));
+        CHECK(config_failsafe_set("failsafe_off_delay_ms", 3000.f));
+        CHECK(config_failsafe_set("failsafe_throttle", 0.60f));
+        takeoff_hover();
+        run_s(1.0f);
+        rc_cmd[3] = 0.9f;
+        run_s(0.6f);
+        link_up = false;
+        int land_n = 0;
+        for (int i = 0; i < (int)(1.6f * 4000); i++) {
+            sim_tick();
+            if (failsafe_stage() == FAILSAFE_STAGE_PROCEDURE && arming_state() == ARM_ARMED) {
+                land_n++;
+                if (land_n > 200 && motor_max() > land_peak[k]) land_peak[k] = motor_max();
+            }
+        }
+        CHECK(land_n > 300);
+        link_up = true;
+        disarm_end();
+    }
+    CHECK(land_peak[0] > 0.5f);
+    CHECK(land_peak[1] <= 0.5f + 1e-6f);
+    CHECK(fabsf(land_peak[1] - 0.5f * land_peak[0]) < 0.02f);
+
+    /* DROP cuts motors to 0 even with a limit set. */
+    boot(CONTROL_MODE_ACRO);
+    CHECK(config_motor_output_limit_set(50.f));
+    CHECK(config_set_failsafe_procedure(FAILSAFE_PROCEDURE_DROP));
+    CHECK(config_failsafe_set("failsafe_delay_ms", 300.f));
+    takeoff_hover();
+    run_s(1.0f);
+    rc_cmd[3] = 0.9f;
+    run_s(0.5f);
+    link_up = false;
+    float drop_max = 1.f;
+    int drop_cut = 0;
+    for (int i = 0; i < (int)(1.5f * 4000); i++) {
+        sim_tick();
+        if (arming_state() != ARM_ARMED) {
+            drop_cut = 1;
+            drop_max = 0.f;
+            for (int m = 0; m < 4; m++) if (motors_cmd[m] > drop_max) drop_max = motors_cmd[m];
+        }
+    }
+    CHECK(drop_cut);
+    CHECK(drop_max == 0.f);
+    link_up = true;
+    disarm_end();
+    /* Disarmed output stays 0. */
+    for (int m = 0; m < 4; m++) CHECK(motors_cmd[m] == 0.f);
+    /* No trailing pad: this scenario ends on the same millisecond phase the next run's drop window expects. */
+
+    record("p5_motor_output_limit", g_fail == before,
+           "full demand peak 100/50/25 %.4f/%.4f/%.4f, mean %.4f/%.4f/%.4f | airmode peak %.4f/%.4f | profile2 40%% peak %.4f | HOLD peak %.4f -> %.4f | LAND peak %.4f -> %.4f | DROP max %.4f",
+           p100, p50, p25, m100, m50, m25, p100a, p50a, p2, hold_peak[0], hold_peak[1], land_peak[0], land_peak[1], drop_max);
+}
+
 typedef void (*scenario_fn)(void);
-static const scenario_fn fns[11] = {sc_hover, sc_acro, sc_angle, sc_horizon, sc_airmode, sc_drop, sc_land, sc_disturb, sc_pid_extras, sc_p3, sc_p4};
+static const scenario_fn fns[12] = {sc_hover, sc_acro, sc_angle, sc_horizon, sc_airmode, sc_drop, sc_land, sc_disturb, sc_pid_extras, sc_p3, sc_p4, sc_p5};
 
 static uint32_t snapshot_hash(void)
 {
@@ -1504,7 +1657,7 @@ static uint32_t snapshot_hash(void)
 static uint32_t run_all(void)
 {
     nresults = 0;
-    for (int i = 0; i < 11; i++) fns[i]();
+    for (int i = 0; i < 12; i++) fns[i]();
     return snapshot_hash();
 }
 
@@ -1512,7 +1665,7 @@ int main(int argc, char **argv)
 {
     for (int i = 1; i < argc; i++) if (!strcmp(argv[i], "--verbose")) g_verbose = true;
     const uint32_t h1 = run_all();
-    result_t first[11];
+    result_t first[12];
     int first_fail = g_fail;
     memcpy(first, results, sizeof(first));
     const int n1 = nresults;

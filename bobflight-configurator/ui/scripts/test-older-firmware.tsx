@@ -185,7 +185,7 @@ async function main() {
     const r = shellRig(makeHost(storageReply(14, STORAGE_SCOPE_V14_N4)));
     r.render();
     assert.ok(await waitFor(() => !!banner()), pageText());
-    assert.match(visibleText(banner()!), /storage scope is missing: beacon, modes_aux, level_tuning, crsf_telemetry, pid_extras, profiles, antigravity_dmin, throttle_shaping\./);
+    assert.match(visibleText(banner()!), /storage scope is missing: beacon, modes_aux, level_tuning, crsf_telemetry, pid_extras, profiles, antigravity_dmin, throttle_shaping, motor_output_limit\./);
     r.unmount();
   });
 
@@ -194,7 +194,7 @@ async function main() {
     r.render();
     assert.ok(await waitFor(() => !!banner()), pageText());
     const text = visibleText(banner()!);
-    assert.match(text, /storage scope is missing: failsafe, beacon, modes_aux, level_tuning, crsf_telemetry, pid_extras, profiles, antigravity_dmin, throttle_shaping\./);
+    assert.match(text, /storage scope is missing: failsafe, beacon, modes_aux, level_tuning, crsf_telemetry, pid_extras, profiles, antigravity_dmin, throttle_shaping, motor_output_limit\./);
     assert.match(text, /storage schema 14; this Configurator expects schema 14/);
     assert.equal(byTestId("older-firmware-still-works") && visibleText(byTestId("older-firmware-still-works")!), OLDER_FIRMWARE_STILL_WORKS);
     assert.equal(byTestId("older-firmware-update") && visibleText(byTestId("older-firmware-update")!), OLDER_FIRMWARE_UPDATE_TEXT);

@@ -7,7 +7,7 @@
  *  - the P2 layout 544, every earlier schema 14 layout (356/340/336/320/288/276/260) and a
  *    schema 13 record load the P3 defaults in all three PID profiles and keep their bytes;
  *  - out-of-range, non-finite and fractional (integer keys) stored values are refused;
- *  - a newer layout (692) is refused as newer_settings.
+ *  - a newer layout (704) is refused as newer_settings.
  * Host evidence only; not hardware flash.
  */
 #include <assert.h>
@@ -52,7 +52,7 @@ static float stored(const uint8_t *p,unsigned n,unsigned i){return getfloat(p+54
 
 int main(void){
  const uint32_t tag=rd(settings_v13_record+8);
- CHECK(CONFIG_STORE_SCHEMA==14&&LAYOUT_BYTES==688u,"schema %u layout %u",(unsigned)CONFIG_STORE_SCHEMA,(unsigned)LAYOUT_BYTES);
+ CHECK(CONFIG_STORE_SCHEMA==14&&LAYOUT_BYTES==700u,"schema %u layout %u",(unsigned)CONFIG_STORE_SCHEMA,(unsigned)LAYOUT_BYTES);
  CHECK(AGD_OFFSET==544u&&AGD_PROFILE_BYTES==28u,"P3 offsets");
 
  /* Fresh save: defaults in all three PID profiles, rest zero. */
@@ -60,9 +60,9 @@ int main(void){
  expect_p3_defaults("boot");
  CHECK(persist_save(),"fresh save: %s",persist_last_error());
  uint8_t fresh[PAYLOAD_BYTES];memcpy(fresh,saved,sizeof fresh);
- CHECK(get32(fresh+256)==688u,"saved layout %u",(unsigned)get32(fresh+256));
+ CHECK(get32(fresh+256)==700u,"saved layout %u",(unsigned)get32(fresh+256));
  for(unsigned n=1;n<=3;n++){const float d[7]={1.f,5.f,0.f,0.f,0.f,37.f,20.f};for(unsigned i=0;i<7;i++)CHECK(stored(fresh,n,i)==d[i],"fresh profile %u key %u = %g",n,i,(double)stored(fresh,n,i));}
- for(unsigned i=688;i<PAYLOAD_BYTES;i++)if(fresh[i]){CHECK(0,"reserved %u",i);break;}
+ for(unsigned i=700;i<PAYLOAD_BYTES;i++)if(fresh[i]){CHECK(0,"reserved %u",i);break;}
 
  /* Round trip, each active PID profile. */
  uint8_t p3[PAYLOAD_BYTES];memset(p3,0,sizeof p3);
@@ -88,17 +88,17 @@ int main(void){
   fill();CHECK(config_pid_profile_select(3),"leave profile 1");
   CHECK(persist_load(),"layout %u load: %s",(unsigned)n,persist_last_error());config_board_alignment_activate();
   CHECK(!memcmp(saved,p3,256)&&!memcmp(saved+260,p3+260,n-260u),"layout %u keeps its bytes",(unsigned)n);
-  CHECK(get32(saved+256)==688u&&!persist_dirty()&&!persist_load_failed(),"layout %u upgraded layout %u dirty %d failed %d",(unsigned)n,(unsigned)get32(saved+256),persist_dirty(),persist_load_failed());
+  CHECK(get32(saved+256)==700u&&!persist_dirty()&&!persist_load_failed(),"layout %u upgraded layout %u dirty %d failed %d",(unsigned)n,(unsigned)get32(saved+256),persist_dirty(),persist_load_failed());
   expect_p3_defaults("pre-P3 load");
   /* Profile 1 PID values of the stored tune survive. */
   float v=0.f;CHECK(config_profile_get(1,"pid_roll_p",&v)&&v==getfloat(p3+36),"layout %u profile 1 pid_roll_p",(unsigned)n);
-  CHECK(persist_save()&&get32(saved+256)==688u,"save after layout %u",(unsigned)n);
+  CHECK(persist_save()&&get32(saved+256)==700u,"save after layout %u",(unsigned)n);
   reboot();CHECK(persist_load(),"reload after layout %u",(unsigned)n);expect_p3_defaults("reload");
  }
  {memset(flash,255,sizeof flash);memcpy(flash,settings_v13_record,SETTINGS_V13_RECORD_BYTES);reboot();
   fill();CHECK(config_pid_profile_select(2),"leave profile 1");
   CHECK(persist_load()&&!strcmp(persist_stored_schema(),"13"),"v13 load: %s",persist_last_error());
-  CHECK(!memcmp(saved,settings_v13_record+HEADER,256)&&get32(saved+256)==688u,"v13 bytes kept");
+  CHECK(!memcmp(saved,settings_v13_record+HEADER,256)&&get32(saved+256)==700u,"v13 bytes kept");
   expect_p3_defaults("v13 load");}
 
  /* Bad stored values. */
@@ -118,12 +118,12 @@ int main(void){
   REFUSE(putfloat(b+base+20,101.f),"d_min_gain 101");REFUSE(putfloat(b+base+20,37.5f),"d_min_gain 37.5");
   REFUSE(putfloat(b+base+24,201.f),"d_min_advance 201");REFUSE(putfloat(b+base+24,20.5f),"d_min_advance 20.5");
  }
- REFUSE(b[688]=1,"beyond layout 688");
+ REFUSE(b[700]=1,"beyond layout 700");
  {uint8_t b[PAYLOAD_BYTES];memcpy(b,p3,sizeof b);wr(b+256,544u);memset(b+544,0,PAYLOAD_BYTES-544);b[600]=1;
   memset(flash,255,sizeof flash);put_record(0,14,tag,7,b,1024);reboot();
   CHECK(!persist_load()&&!strcmp(persist_last_error(),"invalid_settings"),"nonzero reserved in a 544 record");refused++;}
- {uint8_t b[PAYLOAD_BYTES];memcpy(b,p3,sizeof b);wr(b+256,692u);memset(flash,255,sizeof flash);put_record(0,14,tag,7,b,1024);reboot();
-  CHECK(!persist_load()&&!strcmp(persist_last_error(),"newer_settings"),"newer layout 692: %s",persist_last_error());
+ {uint8_t b[PAYLOAD_BYTES];memcpy(b,p3,sizeof b);wr(b+256,704u);memset(flash,255,sizeof flash);put_record(0,14,tag,7,b,1024);reboot();
+  CHECK(!persist_load()&&!strcmp(persist_last_error(),"newer_settings"),"newer layout 704: %s",persist_last_error());
   CHECK(!persist_save()&&!strcmp(persist_last_error(),"newer_settings"),"save over newer refused: %s",persist_last_error());}
 
  if(failures){fprintf(stderr,"%d failure(s)\n",failures);return 1;}

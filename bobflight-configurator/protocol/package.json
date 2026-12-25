@@ -52,7 +52,8 @@
     "test:n12-pid-extras": "tsc && node tests/n12-pid-extras.cjs",
     "test:p2-profiles": "tsc && node tests/p2-profiles.cjs",
     "test:p3-antigravity-dmin": "tsc && node tests/p3-antigravity-dmin.cjs",
-    "test:p4-throttle-shaping": "tsc && node tests/p4-throttle-shaping.cjs"
+    "test:p4-throttle-shaping": "tsc && node tests/p4-throttle-shaping.cjs",
+    "test:p5-motor-output-limit": "tsc && node tests/p5-motor-output-limit.cjs"
   },
   "engines": {
     "node": ">=18"

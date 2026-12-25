@@ -9,6 +9,8 @@ import { browserPoleStorage, readMotorPoles, storeMotorPoles, validMotorPoles } 
 import { MotorPolesPanel } from "../motors/MotorPolesPanel";
 import { MotorDirectionPanel } from "../motors/MotorDirectionPanel";
 import { motorDirectionLockReason } from "../motors/motorDirectionLock";
+import { MotorDiagramHelper } from "../motors/MotorDiagramHelper";
+import { MotorOutputLimitSection } from "../motors/MotorOutputLimitSection";
 
 export function MotorsPage() {
   const { host, postFlashGate, connectionStatus, version } = useHost();
@@ -28,6 +30,8 @@ export function MotorsPage() {
   const [state, setState] = useState<BenchState | null>(null);
   const [now, setNow] = useState(() => performance.now());
   const [restoreRevision, setRestoreRevision] = useState(0);
+  /** P5: a motor output limit save is in flight; locks the other Motors tab setters. */
+  const [limitBusy, setLimitBusy] = useState(false);
   useEffect(() => {
     // Fresh controller for each mount (also safe under React StrictMode replay).
     const c = new BenchController(host);
@@ -61,6 +65,15 @@ export function MotorsPage() {
   const readiness = state.status?.motor_output && / ready$/.test(state.status.motor_output) ? "Ready (driver reports)" : "Unavailable / unknown";
   const rate = state.rate ? `DShot${state.rate}` : "Unknown";
   const rereadAfterRestore = () => { void controller.poll(); setRestoreRevision((n) => n + 1); };
+  const directionLock = motorDirectionLockReason({
+    connected: connectionStatus === "connected" && state.connected,
+    postFlashGate,
+    arm: state.status?.arm,
+    motorTestRunning: !!state.testLabel && now < state.estimatedUntil,
+    storageBlocked: storageBlocked(state),
+    storagePending,
+  });
+  const limitLock = limitBusy ? null : directionLock;
   return <section className="panel motor-bench" aria-labelledby="motor-title">
     {/* M4: keyed on confirmed rate changes only, never on `rate` (which goes null on a failed readback). */}
     <StoragePanel requiredScope="dshot" revision={state.rateRevision} blocked={storageBlocked(state)} onPending={setStoragePending} onRestored={rereadAfterRestore}/>
@@ -111,7 +124,7 @@ export function MotorsPage() {
           <p className="muted">Choose only a rate your ESC supports. Changes are read back from the controller then retained after reboot with Save to controller. Motors must be stationary before switching.</p>
           {capability && !capability.dshot && <p className="banner-warn">Rate selection is unavailable on this firmware. No rate is assumed.</p>}
         </section>
-        <MotorPolesPanel key={`poles-${restoreRevision}`} host={host} blocked={storageBlocked(state) || postFlashGate} fallback={
+        <MotorPolesPanel key={`poles-${restoreRevision}`} host={host} blocked={storageBlocked(state) || postFlashGate || limitBusy} fallback={
           <section className="motor-option-panel"><h3>Motor pole count</h3>
             <label htmlFor="motor-poles">Magnetic poles · all four motors</label>
             <div className="row"><input id="motor-poles" type="number" min="2" max="60" step="2" value={poleDraft}
@@ -123,16 +136,17 @@ export function MotorsPage() {
             {poleMessage && <p role="status">{poleMessage}</p>}
           </section>
         } />
+        <MotorDiagramHelper key={`diagram-${restoreRevision}`} ready={connectionStatus === "connected" && version !== null} revision={restoreRevision} />
         <MotorDirectionPanel key={`direction-${restoreRevision}`} host={host}
           ready={connectionStatus === "connected" && version !== null}
-          lock={motorDirectionLockReason({
-            connected: connectionStatus === "connected" && state.connected,
-            postFlashGate,
-            arm: state.status?.arm,
-            motorTestRunning: !!state.testLabel && now < state.estimatedUntil,
-            storageBlocked: storageBlocked(state),
-            storagePending,
-          })} />
+          lock={limitBusy ? "Locked while the motor output limit is being saved." : directionLock} />
+        <MotorOutputLimitSection key={`limit-${restoreRevision}`} host={host}
+          ready={connectionStatus === "connected" && version !== null}
+          connectionStatus={connectionStatus}
+          postFlashGate={postFlashGate}
+          lock={limitLock}
+          revision={restoreRevision}
+          onBusyChange={setLimitBusy} />
         <section className="motor-option-panel"><h3>eRPM & bidirectional DShot</h3>
           <p><strong>M1–M4 eRPM telemetry (R0c).</strong> When bidirectional DShot is enabled on the controller and a motor's telem is OK, that cell shows live electrical RPM. Otherwise the cell stays unavailable (<code>erpm_mN=none</code>) — never an invented zero.</p>
           <p className="muted">Cells never invent zeros or slider estimates. Enable bidir explicitly via CLI (<code>set dshot_bidir on</code>) — this page does not auto-enable it. Mechanical RPM still needs a confirmed motor pole count. Poll <code>get erpm_m1</code>…<code>m4</code> and <code>get dshot_telem_mN</code> only.</p>
