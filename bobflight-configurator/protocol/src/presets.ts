@@ -10,6 +10,8 @@ import { restoreReplyFailed } from "./backup-restore";
 import {
   STORAGE_SCOPE_V14,
   parseConfigurationExport,
+  profileSelectorFor,
+  type ProfileSelector,
 } from "./storage";
 
 export const PRESET_CATEGORIES = ["rates", "tune", "level", "safety", "radio"] as const;
@@ -377,14 +379,24 @@ function parseSetLine(line: string): { key: string; value: string } | null {
   return m ? { key: m[1], value: m[2] } : null;
 }
 
+/**
+ * Current value of each setting in a `dump all`. The dump lists PID and rate settings
+ * once per profile and ends with the active selectors; a preset is applied to the active
+ * profile, so only that profile's values count. Dumps without selectors are profile 1.
+ */
 function dumpSetMap(raw: string): Map<string, string> {
   const parsed = parseConfigurationExport(raw, "dump");
-  const map = new Map<string, string>();
+  const profile: Record<ProfileSelector, string> = { pid_profile: "1", rate_profile: "1" };
+  const lines: { key: string; value: string; owner: ProfileSelector | null; profile: string }[] = [];
   for (const line of parsed.raw.trim().split(/\r?\n/)) {
     const set = parseSetLine(line);
-    if (set) map.set(set.key, set.value);
+    if (!set) continue;
+    if (set.key === "pid_profile" || set.key === "rate_profile") profile[set.key] = set.value;
+    const owner = profileSelectorFor(set.key);
+    lines.push({ ...set, owner, profile: owner ? profile[owner] : "" });
   }
-  return map;
+  // `profile` now holds the active profiles.
+  return new Map(lines.filter((l) => !l.owner || l.profile === profile[l.owner]).map((l) => [l.key, l.value]));
 }
 
 function valuesEqual(current: string | null, next: string): boolean {

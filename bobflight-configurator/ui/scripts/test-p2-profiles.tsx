@@ -7,7 +7,8 @@
  *  - a refused switch keeps the page's edits; Save after a switch writes the new profile only;
  *  - pre-P2 firmware: disabled with "Requires newer firmware" and no *_profile command,
  *    also after swapping a P2 board for a pre-P2 board with the tab open;
- *  - a restored backup shows the restored profile and its values.
+ *  - a restored backup shows the restored profile and its values;
+ *  - the Presets tab previews and applies against the active profile.
  */
 import assert from "node:assert/strict";
 import { cloneElement, type ReactElement } from "react";
@@ -15,6 +16,7 @@ import { flushSync } from "react-dom";
 import { createRoot, type Root } from "react-dom/client";
 import { installFakeDom, type FakeElement } from "./fixtures/fakeDom";
 import { PidPage } from "../src/pages/PidPage";
+import { PresetsPage } from "../src/pages/PresetsPage";
 import { RatesPage } from "../src/pages/RatesPage";
 import { StoragePanel } from "../src/components/StoragePanel";
 import { createHostWithTransport } from "../src/protocol/createHost";
@@ -286,6 +288,52 @@ async function main() {
       await r.done();
     });
   }
+  const presets: PageCase = { selector: "rate_profile", page: <PresetsPage />, id: "", field: "", key: "", values: ["", "", ""], saveLabel: "" };
+  const clickId = (id: string) => {
+    const e = byTestId(id);
+    assert.ok(e, id);
+    assert.ok(!isDisabled(e), id + " is enabled");
+    flushSync(() => reactProps(e).onClick({}));
+  };
+  const rowOf = (key: string) => { const e = byTestId("preset-preview-row-" + key); assert.ok(e, "row " + key); return e; };
+
+  await test("Presets: profile 1 or 2 customized and active shows its change and can be applied", async () => {
+    for (const active of [1, 2]) {
+      const r = await mount(presets, {}, {}, { tuned: false });
+      await r.host.sendCommand(`set rate_profile ${active}` as never);
+      await r.host.sendBackupCommand!("set rate_max_roll 410");
+      clickId("preset-rates-balanced-freestyle");
+      await waitFor(() => !!byTestId("preset-preview-table"), "preview");
+      assert.equal(rowOf("rate_max_roll").getAttribute("data-changed"), "yes", "rate profile " + active);
+      assert.match(visibleText(rowOf("rate_max_roll")), /410/);
+      assert.equal(byTestId("preset-already-matches"), undefined);
+      await waitFor(() => !isDisabled(byTestId("preset-apply-ram")!), "Apply to RAM enabled");
+      await r.done();
+    }
+  });
+
+  await test("Presets: preview reads the active profile of three, and Apply changes only that profile", async () => {
+    for (const active of [1, 2]) {
+      const r = await mount(presets, {}, {}, { tuned: false });
+      for (const n of [1, 2, 3, active]) {
+        await r.host.sendCommand(`set rate_profile ${n}` as never);
+        await r.host.sendBackupCommand!(`set rate_max_roll ${400 + 10 * n}`);
+      }
+      clickId("preset-rates-crisp-racing");
+      await waitFor(() => !!byTestId("preset-preview-table"), "preview");
+      assert.match(visibleText(rowOf("rate_max_roll")), new RegExp(String(400 + 10 * active)));
+      await waitFor(() => !isDisabled(byTestId("preset-apply-ram")!), "Apply to RAM enabled");
+      clickId("preset-apply-ram");
+      await waitFor(() => !!byTestId("preset-already-matches"), "matches after Apply", 10000);
+      for (const n of [1, 2, 3]) {
+        await r.host.sendCommand(`set rate_profile ${n}` as never);
+        const now = Number((await r.host.getSetting("rate_max_roll")).value);
+        assert.equal(now, n === active ? 1100 : 400 + 10 * n, `profile ${n} with ${active} active`);
+      }
+      await r.done();
+    }
+  });
+
   console.log(`PASS P2 profiles UI: ${passed} tests`);
 }
 main().then(() => process.exit(0), (e) => { console.error(e); process.exit(1); });
