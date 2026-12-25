@@ -19,7 +19,7 @@ EXTRAS = ['pid_roll_f', 'pid_pitch_f', 'pid_yaw_f', 'tpa_rate', 'tpa_breakpoint'
 P3 = ['antigravity_gain', 'antigravity_cutoff_hz', 'd_min_roll', 'd_min_pitch', 'd_min_yaw', 'd_min_gain', 'd_min_advance']
 PID = [f'pid_{a}_{t}' for a in AXES for t in 'pid'] + ['dterm_lpf_hz'] + EXTRAS + P3  # P3 keys follow the N12 extras
 RATE = [f'rate_{f}_{a}' for f in ('max', 'center', 'expo') for a in AXES]
-SCOPE_END = ',crsf_telemetry,pid_extras,profiles,antigravity_dmin'
+SCOPE_END = ',crsf_telemetry,pid_extras,profiles,antigravity_dmin,throttle_shaping'
 
 
 def run(cmds, env=None):

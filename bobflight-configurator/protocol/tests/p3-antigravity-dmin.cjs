@@ -26,14 +26,14 @@ const getNum = async (client, k) => Number((await client.sendRaw('get ' + k)).tr
 
 test('scope: 35 tokens, ends ,antigravity_dmin; pre-P3 scopes stay accepted', () => {
   assert.equal(P3, P2 + ',antigravity_dmin');
-  assert.equal(p.STORAGE_SCOPE_V14, P3);
+  assert.equal(p.STORAGE_SCOPE_V14, P3 + ',throttle_shaping');
   assert.equal(P3.split(',').length, 35);
-  assert.equal(p.STORAGE_SCOPE_V14_ACCEPTED.length, 9);
-  for (const s of p.STORAGE_SCOPE_V14_ACCEPTED) { assert.equal(p.parseStorage(storage(s)).scope, s); assert.equal(p.scopeHasAntigravityDmin(s), s === P3, s); }
+  assert.equal(p.STORAGE_SCOPE_V14_ACCEPTED.length, 10);
+  for (const s of p.STORAGE_SCOPE_V14_ACCEPTED) { assert.equal(p.parseStorage(storage(s)).scope, s); assert.equal(p.scopeHasAntigravityDmin(s), s === P3 || s === p.STORAGE_SCOPE_V14_P4, s); }
   assert.equal(p.scopeHasAntigravityDmin(undefined), false);
   assert.throws(() => p.parseStorage(storage(P3 + ',antigravity_dmin')));
-  assert.deepEqual(p.detectOlderFirmware(p.readVerifiedLiveStorage(storage(P2))).missingScopes, ['antigravity_dmin']);
-  assert.equal(p.detectOlderFirmware(p.readVerifiedLiveStorage(storage(P3))), null);
+  assert.deepEqual(p.detectOlderFirmware(p.readVerifiedLiveStorage(storage(P2))).missingScopes, ['antigravity_dmin', 'throttle_shaping']);
+  assert.deepEqual(p.detectOlderFirmware(p.readVerifiedLiveStorage(storage(P3))).missingScopes, ['throttle_shaping']);
 });
 
 test('keys: seven P3 keys, all owned by pid_profile, defaults and bounds', () => {

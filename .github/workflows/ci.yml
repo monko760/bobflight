@@ -380,6 +380,10 @@ jobs:
         run: npm --prefix protocol run test:p3-antigravity-dmin
       - name: P3 Anti-Gravity and D-Min section on the PID tab (profile switch and restore reload, scientific notation, pre-P3 disabled and board swap with no P3 commands)
         run: npm --prefix ui run test:p3-antigravity-dmin
+      - name: P4 throttle shaping protocol
+        run: npm --prefix protocol run test:p4-throttle-shaping
+      - name: P4 throttle shaping UI
+        run: npm --prefix ui run test:p4-throttle-shaping
       - name: Bootloader CLI parser, confirmation and transport
         run: npm --prefix protocol run test:bootloader
       - name: WebSerial smoke

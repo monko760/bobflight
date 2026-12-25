@@ -82,8 +82,8 @@ got = [l for l in lines if any(l.startswith('set ' + k + ' ') for k in KEYS)]
 assert got == [f'set {k} {DEFAULTS[k]}' for k in KEYS[:2]] + ['set pid_yaw_f 0.00400000019', 'set tpa_rate 0', 'set tpa_breakpoint 70', 'set iterm_relax 0', 'set iterm_relax_cutoff_hz 15'] + [f'set {k} {DEFAULTS[k]}' for k in KEYS] * 2 + ['set pid_yaw_f 0.00400000019', 'set tpa_breakpoint 70'], got
 lines, _ = run(['storage', 'diff all', 'dump all'])
 scopes = values(lines, 'scope') + values(lines, '# scope')
-assert len(scopes) == 3 and all(s.endswith(',actual_rates,failsafe,beacon,modes_aux,level_tuning,crsf_telemetry,pid_extras,profiles,antigravity_dmin') for s in scopes), scopes
-assert all(len(s.split(',')) == 35 for s in scopes), scopes
+assert len(scopes) == 3 and all(s.endswith(',actual_rates,failsafe,beacon,modes_aux,level_tuning,crsf_telemetry,pid_extras,profiles,antigravity_dmin,throttle_shaping') for s in scopes), scopes
+assert all(len(s.split(',')) == 36 for s in scopes), scopes
 
 # Worst-case export.
 worst = ['set rate_max_roll 1234.567', 'set rate_max_pitch 1234.567', 'set rate_max_yaw 1234.567',

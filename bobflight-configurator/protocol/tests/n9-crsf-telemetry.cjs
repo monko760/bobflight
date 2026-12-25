@@ -19,7 +19,7 @@ const dump = (scope, cmds = [], modeCount = '8') => ['# bobflight_config: 1', '#
   '# accel_storage: not-calibrated', '# calibration_restore: metadata-only-recalibrate-if-flash-lost', ...cmds, '# config_end: 1', ''].join('\n');
 
 test('storage: scopes 27..32 accepted; current N9 scope ends ,crsf_telemetry (32 tokens)', () => {
-  assert.equal(p.STORAGE_SCOPE_V14, p.STORAGE_SCOPE_V14_P3);
+  assert.equal(p.STORAGE_SCOPE_V14, p.STORAGE_SCOPE_V14_P4);
   assert.equal(p.STORAGE_SCOPE_V14_N9, p.STORAGE_SCOPE_V14_N7 + ',crsf_telemetry');
   const all = [p.STORAGE_SCOPE_V14_PRE_N4, p.STORAGE_SCOPE_V14_N4, p.STORAGE_SCOPE_V14_N8, p.STORAGE_SCOPE_V14_N6, p.STORAGE_SCOPE_V14_N7, p.STORAGE_SCOPE_V14_N9];
   assert.deepEqual(all.map((s) => s.split(',').length), [27, 28, 29, 30, 31, 32]);
@@ -32,11 +32,11 @@ test('storage: scopes 27..32 accepted; current N9 scope ends ,crsf_telemetry (32
 
 test('older-firmware: pre-N9 schema 14 (N7 scope) flagged missing crsf_telemetry; N9 silent', () => {
   const live = (scope) => p.readVerifiedLiveStorage(storage(scope));
-  assert.deepEqual(p.detectOlderFirmware(live(p.STORAGE_SCOPE_V14_N7)).missingScopes, ['crsf_telemetry', 'pid_extras', 'profiles', 'antigravity_dmin']);
-  assert.deepEqual(p.detectOlderFirmware(live(p.STORAGE_SCOPE_V14_N6)).missingScopes, ['level_tuning', 'crsf_telemetry', 'pid_extras', 'profiles', 'antigravity_dmin']);
-  assert.deepEqual(p.detectOlderFirmware(live(p.STORAGE_SCOPE_V14_N9)).missingScopes, ["pid_extras", "profiles", "antigravity_dmin"], "pre-N12 (N9) schema 14 flagged missing pid_extras");
-  assert.deepEqual(p.detectOlderFirmware(live(p.STORAGE_SCOPE_V14_N12)).missingScopes, ['profiles', 'antigravity_dmin'], 'pre-P2 (N12) schema 14 flagged missing profiles');
-  assert.deepEqual(p.detectOlderFirmware(live(p.STORAGE_SCOPE_V14_P2)).missingScopes, ['antigravity_dmin']);
+  assert.deepEqual(p.detectOlderFirmware(live(p.STORAGE_SCOPE_V14_N7)).missingScopes, ['crsf_telemetry', 'pid_extras', 'profiles', 'antigravity_dmin', 'throttle_shaping']);
+  assert.deepEqual(p.detectOlderFirmware(live(p.STORAGE_SCOPE_V14_N6)).missingScopes, ['level_tuning', 'crsf_telemetry', 'pid_extras', 'profiles', 'antigravity_dmin', 'throttle_shaping']);
+  assert.deepEqual(p.detectOlderFirmware(live(p.STORAGE_SCOPE_V14_N9)).missingScopes, ["pid_extras", "profiles", "antigravity_dmin", "throttle_shaping"], "pre-N12 (N9) schema 14 flagged missing pid_extras");
+  assert.deepEqual(p.detectOlderFirmware(live(p.STORAGE_SCOPE_V14_N12)).missingScopes, ['profiles', 'antigravity_dmin', 'throttle_shaping'], 'pre-P2 (N12) schema 14 flagged missing profiles');
+  assert.deepEqual(p.detectOlderFirmware(live(p.STORAGE_SCOPE_V14_P2)).missingScopes, ['antigravity_dmin', 'throttle_shaping']);
 });
 
 test('strict 0|1 values and CLI allowlist', () => {

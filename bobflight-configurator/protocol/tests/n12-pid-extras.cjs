@@ -21,11 +21,11 @@ const dump = (scope, cmds = [], modeCount = '8', schema = '14') => ['# bobflight
 const KEYS = ['pid_roll_f', 'pid_pitch_f', 'pid_yaw_f', 'tpa_rate', 'tpa_breakpoint', 'iterm_relax', 'iterm_relax_cutoff_hz'];
 
 test('storage: scopes 27..34 accepted; N12 scope ends ,pid_extras (33 tokens), P2 scope ends ,profiles (34)', () => {
-  assert.equal(p.STORAGE_SCOPE_V14, p.STORAGE_SCOPE_V14_P3);
+  assert.equal(p.STORAGE_SCOPE_V14, p.STORAGE_SCOPE_V14_P4);
   assert.equal(p.STORAGE_SCOPE_V14_N12, p.STORAGE_SCOPE_V14_N9 + ',pid_extras');
   const all = [p.STORAGE_SCOPE_V14_PRE_N4, p.STORAGE_SCOPE_V14_N4, p.STORAGE_SCOPE_V14_N8, p.STORAGE_SCOPE_V14_N6, p.STORAGE_SCOPE_V14_N7, p.STORAGE_SCOPE_V14_N9, p.STORAGE_SCOPE_V14_N12, p.STORAGE_SCOPE_V14_P2];
   assert.deepEqual(all.map((s) => s.split(',').length), [27, 28, 29, 30, 31, 32, 33, 34]);
-  assert.equal(p.STORAGE_SCOPE_V14_ACCEPTED.length, 9);
+  assert.equal(p.STORAGE_SCOPE_V14_ACCEPTED.length, 10);
   for (const s of all) { assert.equal(p.isAcceptedV14Scope(s), true, s); assert.equal(p.parseStorage(storage(s)).scope, s); }
   assert.equal(p.isAcceptedV14Scope(p.STORAGE_SCOPE_V14_P2 + ',extra'), false);
   assert.equal(p.isAcceptedV14Scope(p.STORAGE_SCOPE_V14_N12.replace(',pid_extras', ',pid_extrasx')), false);
@@ -38,11 +38,11 @@ test('storage: scopes 27..34 accepted; N12 scope ends ,pid_extras (33 tokens), P
 
 test('older-firmware: pre-N12 schema 14 (N9 scope) flagged missing pid_extras; N12 silent', () => {
   const live = (scope) => p.readVerifiedLiveStorage(storage(scope));
-  assert.deepEqual(p.detectOlderFirmware(live(p.STORAGE_SCOPE_V14_N9)).missingScopes, ['pid_extras', 'profiles', 'antigravity_dmin']);
-  assert.equal(p.detectOlderFirmware(live(p.STORAGE_SCOPE_V14_N9)).expectedScope, p.STORAGE_SCOPE_V14_P3);
-  assert.deepEqual(p.detectOlderFirmware(live(p.STORAGE_SCOPE_V14_N7)).missingScopes, ['crsf_telemetry', 'pid_extras', 'profiles', 'antigravity_dmin']);
-  assert.deepEqual(p.detectOlderFirmware(live(p.STORAGE_SCOPE_V14_N12)).missingScopes, ['profiles', 'antigravity_dmin'], 'pre-P2 (N12) schema 14 flagged missing profiles');
-  assert.deepEqual(p.detectOlderFirmware(live(p.STORAGE_SCOPE_V14_P2)).missingScopes, ['antigravity_dmin']);
+  assert.deepEqual(p.detectOlderFirmware(live(p.STORAGE_SCOPE_V14_N9)).missingScopes, ['pid_extras', 'profiles', 'antigravity_dmin', 'throttle_shaping']);
+  assert.equal(p.detectOlderFirmware(live(p.STORAGE_SCOPE_V14_N9)).expectedScope, p.STORAGE_SCOPE_V14_P4);
+  assert.deepEqual(p.detectOlderFirmware(live(p.STORAGE_SCOPE_V14_N7)).missingScopes, ['crsf_telemetry', 'pid_extras', 'profiles', 'antigravity_dmin', 'throttle_shaping']);
+  assert.deepEqual(p.detectOlderFirmware(live(p.STORAGE_SCOPE_V14_N12)).missingScopes, ['profiles', 'antigravity_dmin', 'throttle_shaping'], 'pre-P2 (N12) schema 14 flagged missing profiles');
+  assert.deepEqual(p.detectOlderFirmware(live(p.STORAGE_SCOPE_V14_P2)).missingScopes, ['antigravity_dmin', 'throttle_shaping']);
 });
 
 test('value validation: binary32-safe pid_*_f [0, 0.02]; strict integers for TPA/cutoff; strict 0|1', () => {

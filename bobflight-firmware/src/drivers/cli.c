@@ -62,6 +62,7 @@ static void cli_write_str(const char *s)
 #include "drivers/telemetry_cli.h"
 #include "drivers/pid_extras_cli.h"
 #include "drivers/antigravity_dmin_cli.h"
+#include "drivers/throttle_shaping_cli.h"
 #include "drivers/profiles_cli.h"
 #include "drivers/crsf_telemetry.h"
 #include "drivers/defaults_cli.h"
@@ -352,6 +353,10 @@ static void cmd_get(const char *key)
     if (cmd_get_antigravity_dmin(key)) {
         return;
     }
+    /* P4 throttle shaping and limit keys (active rate profile). */
+    if (cmd_get_throttle_shaping(key)) {
+        return;
+    }
     /* P2 active PID / rate profile. */
     if (cmd_get_profile(key)) {
         return;
@@ -411,6 +416,10 @@ static void cmd_set(const char *key, const char *valstr)
     }
     /* P3 Anti-Gravity and D-Min: strict float/integer checks, disarmed, no bench test, no gyro calibration. */
     if (cmd_set_antigravity_dmin(key, valstr)) {
+        return;
+    }
+    /* P4 throttle shaping and limit: strict integer / off|scale|clip checks, disarmed, no bench test, no gyro calibration. */
+    if (cmd_set_throttle_shaping(key, valstr)) {
         return;
     }
     /* P2 active PID / rate profile: exactly 1|2|3, disarmed, no bench test, no gyro calibration. */

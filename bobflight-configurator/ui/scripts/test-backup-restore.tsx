@@ -114,7 +114,7 @@ function profileOneOnly(raw: string): string {
   return raw.split("\n").filter((line) => {
     const selector = /^set (pid|rate)_profile ([123])/.exec(line);
     if (selector) { active[selector[1]] = selector[2]; return false; }
-    if (/^set rate_/.test(line)) return active.rate === "1";
+    if (/^set (?:rate_|throttle_)/.test(line)) return active.rate === "1";
     if (/^set (?:pid_|dterm_lpf_hz |tpa_|iterm_|antigravity_|d_min_)/.test(line)) return active.pid === "1";
     return true;
   }).join("\n");
@@ -184,7 +184,7 @@ async function main() {
     assert.equal(r.fw.count("save"), savesBefore);
     assert.match(pageText(), /unsaved changes/);
     // N4: a schema 13 export has the pre-N4 scope (no ,failsafe) and no failsafe lines.
-    const carry = profileOneOnly(dump).replace("# schema: 14", "# schema: 13").replace(",failsafe,beacon,modes_aux,level_tuning,crsf_telemetry,pid_extras,profiles,antigravity_dmin", "").replace("# mode_count: 8", "# mode_count: 4").split("\n").filter((l) => !l.startsWith("set failsafe_") && !l.startsWith("set dshot_beacon_") && !/^mode_range (BEEPER|PREARM|AIRMODE|FAILSAFE) /.test(l) && !/^set (angle_|horizon_transition_pct )/.test(l) && !l.startsWith("set crsf_telemetry") && !/^set (?:pid_(?:roll|pitch|yaw)_f|tpa_rate|tpa_breakpoint|iterm_relax|iterm_relax_cutoff_hz) /.test(l) && !/^set (?:antigravity_|d_min_)/.test(l)).join("\n");
+    const carry = profileOneOnly(dump).replace("# schema: 14", "# schema: 13").replace(",failsafe,beacon,modes_aux,level_tuning,crsf_telemetry,pid_extras,profiles,antigravity_dmin,throttle_shaping", "").replace("# mode_count: 8", "# mode_count: 4").split("\n").filter((l) => !l.startsWith("set failsafe_") && !l.startsWith("set dshot_beacon_") && !/^mode_range (BEEPER|PREARM|AIRMODE|FAILSAFE) /.test(l) && !/^set (angle_|horizon_transition_pct )/.test(l) && !l.startsWith("set crsf_telemetry") && !/^set (?:pid_(?:roll|pitch|yaw)_f|tpa_rate|tpa_breakpoint|iterm_relax|iterm_relax_cutoff_hz) /.test(l) && !/^set (?:antigravity_|d_min_)/.test(l) && !/^set throttle_/.test(l)).join("\n");
     assert.equal(parseBackupFile(carry).schema, "13");
     await r.host.sendBackupCommand!("set rate_max_roll 800");
     await pick(carry, "schema13-carry.txt");

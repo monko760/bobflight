@@ -6,6 +6,7 @@ import {mockSettingsApi,type RateKey} from '../tuning/mockSettingsApi';
 import {AXES,rateAtStick,rateDraftValid,rateSaveEntries,readRateSettings} from '../tuning/actualRates';
 import {ScopedDefaults} from '../components/ScopedDefaults';
 import {ProfileSelector} from '../components/ProfileSelector';
+import {ThrottleShapingSection} from '../components/ThrottleShapingSection';
 import {AccelCalSavedNote} from '../components/AccelCalSavedNote';
 const errorText=(e:unknown)=>e instanceof Error?e.message:String(e);
 /** Why the `storage` capability read gave no usable snapshot. "Fresh install required" only for a well-formed
@@ -97,6 +98,8 @@ export function RatesPage(){
   </svg><p>{AXES.map((a,i)=><span key={a} style={{color:colors[i],marginRight:20}}>{a}: {rateAtStick(values,a,1).toFixed(0)} deg/s endpoint</span>)}</p></>}
   <div className="row"><button className="primary" disabled={!canSave} onClick={()=>void save()}>{preview?'Save preview':'Save to controller'}</button><button disabled={!ready||busy||switching} onClick={()=>{setValues({...RATES_DEFAULTS});setMessage('Only the rate draft was reset. Nothing was sent or saved.');}}>Reset rate draft</button>
    {!preview&&<ScopedDefaults host={host} group="rates" onReread={load} savedRevision={savedRev} disabled={busy||switching||connectionStatus!=='connected'||!!postFlashGate} pageDirty={ready&&!!loadedRef.current&&AXES.some(a=>(['rate_center_','rate_max_','rate_expo_'] as const).some(p=>values[`${p}${a}`]!==loadedRef.current![`${p}${a}`]))}/>}</div>
+  {/* P4: throttle shaping and limit, per rate profile, live only when storage advertises throttle_shaping. */}
+  {!preview&&<ThrottleShapingSection storage={storage} ready={ready} usingFallback={preview} host={host} connectionStatus={connectionStatus} postFlashGate={postFlashGate} refreshStatus={refreshStatus}/>}
   {!preview&&storage&&<AccelCalSavedNote raw={storageRaw}/>}
   {message&&<p className="muted">{message}</p>}{error&&<p className="fail" role="alert">{error}</p>}
  </div>;

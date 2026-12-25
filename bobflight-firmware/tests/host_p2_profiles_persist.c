@@ -7,7 +7,7 @@
  *  - schema 14 layouts 356/340/336/320/288/276/260 and a schema 13 record keep every stored
  *    byte as profile 1; profiles 2 and 3 load the defaults and profile 1 is active;
  *  - every out-of-range or non-finite stored value and bad selector is refused;
- *  - a newer layout (632) is refused; the record still fits the smallest flash slot.
+ *  - a newer layout (692) is refused; the record still fits the smallest flash slot.
  */
 #include <assert.h>
 #include <stdio.h>
@@ -46,6 +46,12 @@ static float sample(const char *k,unsigned n,unsigned i){
  if(!strcmp(k,"d_min_roll")||!strcmp(k,"d_min_pitch")||!strcmp(k,"d_min_yaw"))return .001f*(float)n+.0001f*(float)i;
  if(!strcmp(k,"d_min_gain"))return 30.f+(float)n;
  if(!strcmp(k,"d_min_advance"))return 20.f+10.f*(float)n;
+ /* P4 throttle shaping keys (rate profiles): whole numbers in range. */
+ if(!strcmp(k,"throttle_mid"))return 40.f+5.f*(float)n;
+ if(!strcmp(k,"throttle_expo"))return 10.f*(float)n;
+ if(!strcmp(k,"throttle_limit_type"))return (float)(n-1u);
+ if(!strcmp(k,"throttle_limit_percent"))return 70.f+10.f*(float)n;
+ if(!strcmp(k,"throttle_boost"))return 5.f*(float)n;
  if(k[strlen(k)-1]=='f')return .004f*(float)n+.0001f*(float)i;
  return .01f*(float)n+.001f*(float)i;
 }
@@ -58,7 +64,7 @@ static void expect_defaults(unsigned from,const char *why){for(unsigned r=0;r<2;
 
 int main(void){
  const uint32_t tag=rd(settings_v13_record+8);
- CHECK(CONFIG_STORE_SCHEMA==14&&LAYOUT_BYTES==628u,"schema %u layout %u",(unsigned)CONFIG_STORE_SCHEMA,(unsigned)LAYOUT_BYTES);
+ CHECK(CONFIG_STORE_SCHEMA==14&&LAYOUT_BYTES==688u,"schema %u layout %u",(unsigned)CONFIG_STORE_SCHEMA,(unsigned)LAYOUT_BYTES);
  CHECK(PID_PROFILE_OFFSET==356u&&RATE_PROFILE_OFFSET==357u&&PID_PROFILES_OFFSET==360u&&RATE_PROFILES_OFFSET==472u,"P2 offsets");
  CHECK(HEADER+PAYLOAD_BYTES+COMMIT_BYTES==1088u&&HEADER+PAYLOAD_BYTES+COMMIT_BYTES<=0x4000u,"record fits the 16 KiB F722 slot (and the 256 KiB F745 slot)");
 
@@ -67,7 +73,7 @@ int main(void){
  CHECK(config_pid_profile()==1u&&config_rate_profile()==1u,"boot selectors");expect_defaults(1,"boot");
  CHECK(persist_save(),"fresh save: %s",persist_last_error());
  CHECK(saved[356]==1u&&saved[357]==1u&&!saved[358]&&!saved[359],"fresh selectors");
- for(unsigned i=628;i<PAYLOAD_BYTES;i++)if(saved[i]){CHECK(0,"reserved %u",i);break;}
+ for(unsigned i=688;i<PAYLOAD_BYTES;i++)if(saved[i]){CHECK(0,"reserved %u",i);break;}
 
  /* Round trip with each pair of active profiles; the stored profiles never depend on which is active. */
  uint8_t p2[PAYLOAD_BYTES];memset(p2,0,sizeof p2);
@@ -96,21 +102,21 @@ int main(void){
   fill();CHECK(config_pid_profile_select(3)&&config_rate_profile_select(2),"leave profile 1 before load");
   CHECK(persist_load(),"layout %u load: %s",(unsigned)n,persist_last_error());config_board_alignment_activate();
   CHECK(!memcmp(saved,p2,256)&&!memcmp(saved+260,p2+260,n-260u),"layout %u keeps its bytes",(unsigned)n);
-  CHECK(get32(saved+256)==628u&&!persist_dirty(),"layout %u upgraded",(unsigned)n);
+  CHECK(get32(saved+256)==688u&&!persist_dirty(),"layout %u upgraded",(unsigned)n);
   CHECK(config_pid_profile()==1u&&config_rate_profile()==1u,"layout %u selectors",(unsigned)n);expect_defaults(2,"pre-P2 profiles 2 and 3");
   for(unsigned i=0;i<10u;i++){float v=-1.f;const char *k=key_at(false,i);CHECK(config_get_key(k,&v)&&v==sample(k,1,i),"layout %u profile 1 %s = %g",(unsigned)n,k,(double)v);}
   for(unsigned i=0;i<9u;i++){float v=-1.f;const char *k=key_at(true,i);CHECK(config_get_key(k,&v)&&v==sample(k,1,i),"layout %u profile 1 %s = %g",(unsigned)n,k,(double)v);}
   for(unsigned i=10u;i<17u;i++){float v=-1.f,d=0.f;const char *k=key_at(false,i);(void)config_profile_default(k,&d);
    CHECK(config_pid_extras_get(k,&v)&&v==(n==356u?sample(k,1,i):d),"layout %u profile 1 %s = %g",(unsigned)n,k,(double)v);}
-  CHECK(persist_save()&&get32(saved+256)==628u&&!persist_dirty(),"save after layout %u",(unsigned)n);
-  reboot();CHECK(persist_load()&&config_pid_profile()==1u&&get32(saved+256)==628u,"reload after layout %u",(unsigned)n);expect_defaults(2,"reload");
+  CHECK(persist_save()&&get32(saved+256)==688u&&!persist_dirty(),"save after layout %u",(unsigned)n);
+  reboot();CHECK(persist_load()&&config_pid_profile()==1u&&get32(saved+256)==688u,"reload after layout %u",(unsigned)n);expect_defaults(2,"reload");
  }
 
  /* Schema 13 record. */
  memset(flash,255,sizeof flash);memcpy(flash,settings_v13_record,SETTINGS_V13_RECORD_BYTES);reboot();
  fill();CHECK(config_pid_profile_select(2)&&config_rate_profile_select(3),"leave profile 1");
  CHECK(persist_load()&&!strcmp(persist_stored_schema(),"13"),"v13 load: %s",persist_last_error());
- CHECK(!memcmp(saved,settings_v13_record+HEADER,256)&&get32(saved+256)==628u,"v13 bytes kept");
+ CHECK(!memcmp(saved,settings_v13_record+HEADER,256)&&get32(saved+256)==688u,"v13 bytes kept");
  CHECK(config_pid_profile()==1u&&config_rate_profile()==1u,"v13 selectors");expect_defaults(2,"v13 profiles 2 and 3");
 
  /* Bad stored values. */
@@ -118,7 +124,7 @@ int main(void){
  #define REFUSE(edit,...) do{uint8_t b[PAYLOAD_BYTES];memcpy(b,p2,sizeof b);edit;memset(flash,255,sizeof flash);put_record(0,14,tag,7,b,1024);reboot(); \
   CHECK(!persist_load()&&!strcmp(persist_last_error(),"invalid_settings"),__VA_ARGS__);expect_defaults(1,"refused load");CHECK(config_pid_profile()==1u&&config_rate_profile()==1u,"refused load selectors");refused++;}while(0)
  for(unsigned s=356;s<=357;s++){REFUSE(b[s]=0,"selector %u = 0",s);REFUSE(b[s]=4,"selector %u = 4",s);REFUSE(b[s]=255,"selector %u = 255",s);}
- REFUSE(b[358]=1,"pad 358");REFUSE(b[359]=1,"pad 359");REFUSE(b[628]=1,"beyond layout 628");
+ REFUSE(b[358]=1,"pad 358");REFUSE(b[359]=1,"pad 359");REFUSE(b[688]=1,"beyond layout 688");
  const float bad[]={NAN,INFINITY,-1.f,1e9f};
  for(unsigned at=360;at<544;at+=4){
   if(at==412u||at==468u)continue; /* tpa_rate, tpa_breakpoint, iterm_relax, cutoff bytes */
@@ -128,10 +134,10 @@ int main(void){
  {uint8_t b[PAYLOAD_BYTES];memcpy(b,p2,sizeof b);wr(b+256,356u);memset(b+356,0,PAYLOAD_BYTES-356);b[400]=1;
   memset(flash,255,sizeof flash);put_record(0,14,tag,7,b,1024);reboot();
   CHECK(!persist_load()&&!strcmp(persist_last_error(),"invalid_settings"),"nonzero reserved in a 356 record");}
- {uint8_t b[PAYLOAD_BYTES];memcpy(b,p2,sizeof b);wr(b+256,632u);memset(flash,255,sizeof flash);put_record(0,14,tag,7,b,1024);reboot();
-  CHECK(!persist_load()&&!strcmp(persist_last_error(),"newer_settings"),"newer layout 632: %s",persist_last_error());}
+ {uint8_t b[PAYLOAD_BYTES];memcpy(b,p2,sizeof b);wr(b+256,692u);memset(flash,255,sizeof flash);put_record(0,14,tag,7,b,1024);reboot();
+  CHECK(!persist_load()&&!strcmp(persist_last_error(),"newer_settings"),"newer layout 692: %s",persist_last_error());}
 
  if(failures){fprintf(stderr,"%d failure(s)\n",failures);return 1;}
- printf("PASS P2 profile persistence: schema 14, layout 544, 9 active pairs round trip, layouts 356/340/336/320/288/276/260 + schema 13 become profile 1, %u bad records refused, newer 632 refused\n",refused);
+ printf("PASS P2 profile persistence: schema 14, layout 544, 9 active pairs round trip, layouts 356/340/336/320/288/276/260 + schema 13 become profile 1, %u bad records refused, newer 692 refused\n",refused);
  return 0;
 }
