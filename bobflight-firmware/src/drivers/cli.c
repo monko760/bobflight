@@ -61,6 +61,7 @@ static void cli_write_str(const char *s)
 #include "drivers/level_cli.h"
 #include "drivers/telemetry_cli.h"
 #include "drivers/pid_extras_cli.h"
+#include "drivers/antigravity_dmin_cli.h"
 #include "drivers/profiles_cli.h"
 #include "drivers/crsf_telemetry.h"
 #include "drivers/defaults_cli.h"
@@ -347,6 +348,10 @@ static void cmd_get(const char *key)
     if (cmd_get_pid_extras(key)) {
         return;
     }
+    /* P3 Anti-Gravity and D-Min keys (active PID profile). */
+    if (cmd_get_antigravity_dmin(key)) {
+        return;
+    }
     /* P2 active PID / rate profile. */
     if (cmd_get_profile(key)) {
         return;
@@ -402,6 +407,10 @@ static void cmd_set(const char *key, const char *valstr)
     }
     /* N12 PID extras: strict float/integer/0|1 checks, disarmed, no bench test, no gyro calibration. */
     if (cmd_set_pid_extras(key, valstr)) {
+        return;
+    }
+    /* P3 Anti-Gravity and D-Min: strict float/integer checks, disarmed, no bench test, no gyro calibration. */
+    if (cmd_set_antigravity_dmin(key, valstr)) {
         return;
     }
     /* P2 active PID / rate profile: exactly 1|2|3, disarmed, no bench test, no gyro calibration. */

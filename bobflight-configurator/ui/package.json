@@ -56,7 +56,8 @@
     "test:older-firmware": "node scripts/run-older-firmware.mjs",
     "test:pid-idle-warnings": "node scripts/run-pid-idle-warnings.mjs",
     "test:n12-pid-extras": "node scripts/run-n12-pid-extras.mjs",
-    "test:p2-profiles": "node scripts/run-p2-profiles.mjs"
+    "test:p2-profiles": "node scripts/run-p2-profiles.mjs",
+    "test:p3-antigravity-dmin": "node scripts/run-p3-antigravity-dmin.mjs"
   },
   "dependencies": {
     "@bobflight/protocol": "file:../protocol",

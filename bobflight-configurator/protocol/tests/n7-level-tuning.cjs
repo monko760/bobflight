@@ -14,7 +14,7 @@ const dump = (scope, cmds = [], schema = '14') => ['# bobflight_config: 1', '# s
   '# accel_storage: not-calibrated', '# calibration_restore: metadata-only-recalibrate-if-flash-lost', ...cmds, '# config_end: 1', ''].join('\n');
 
 test('storage: scopes pre-N4 (27) / N4 (28) / N8 (29) / N6 (30) / N7 (31) accepted; current ends ,level_tuning', () => {
-  assert.equal(p.STORAGE_SCOPE_V14, p.STORAGE_SCOPE_V14_P2);
+  assert.equal(p.STORAGE_SCOPE_V14, p.STORAGE_SCOPE_V14_P3);
   assert.equal(p.STORAGE_SCOPE_V14_N7, p.STORAGE_SCOPE_V14_N6 + ',level_tuning');
   assert.deepEqual([p.STORAGE_SCOPE_V14_PRE_N4, p.STORAGE_SCOPE_V14_N4, p.STORAGE_SCOPE_V14_N8, p.STORAGE_SCOPE_V14_N6, p.STORAGE_SCOPE_V14_N7].map((s) => s.split(',').length), [27, 28, 29, 30, 31]);
   for (const s of [p.STORAGE_SCOPE_V14_PRE_N4, p.STORAGE_SCOPE_V14_N4, p.STORAGE_SCOPE_V14_N8, p.STORAGE_SCOPE_V14_N6, p.STORAGE_SCOPE_V14_N7]) {
@@ -31,9 +31,9 @@ test('storage: scopes pre-N4 (27) / N4 (28) / N8 (29) / N6 (30) / N7 (31) accept
 
 test('older-firmware: pre-N7 schema 14 (N6 scope) flagged missing level_tuning; N7 silent', () => {
   const live = (scope) => p.readVerifiedLiveStorage(storage(scope));
-  assert.deepEqual(p.detectOlderFirmware(live(p.STORAGE_SCOPE_V14_N6)).missingScopes, ['level_tuning', 'crsf_telemetry', 'pid_extras', 'profiles']);
-  assert.deepEqual(p.detectOlderFirmware(live(p.STORAGE_SCOPE_V14_N8)).missingScopes, ['modes_aux', 'level_tuning', 'crsf_telemetry', 'pid_extras', 'profiles']);
-  assert.deepEqual(p.detectOlderFirmware(live(p.STORAGE_SCOPE_V14_N7)).missingScopes, ['crsf_telemetry', 'pid_extras', 'profiles']);
+  assert.deepEqual(p.detectOlderFirmware(live(p.STORAGE_SCOPE_V14_N6)).missingScopes, ['level_tuning', 'crsf_telemetry', 'pid_extras', 'profiles', 'antigravity_dmin']);
+  assert.deepEqual(p.detectOlderFirmware(live(p.STORAGE_SCOPE_V14_N8)).missingScopes, ['modes_aux', 'level_tuning', 'crsf_telemetry', 'pid_extras', 'profiles', 'antigravity_dmin']);
+  assert.deepEqual(p.detectOlderFirmware(live(p.STORAGE_SCOPE_V14_N7)).missingScopes, ['crsf_telemetry', 'pid_extras', 'profiles', 'antigravity_dmin']);
 });
 
 test('values: integer keys whole numbers in range; angle_strength binary32 1..10', () => {

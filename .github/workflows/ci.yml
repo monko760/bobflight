@@ -376,6 +376,10 @@ jobs:
         run: npm --prefix protocol run test:p2-profiles
       - name: P2 profile selectors on PID and Rates (full re-read after a switch, armed/bench/pending/post-flash gating, pre-P2 disabled and board swap with no profile commands, restored backup)
         run: npm --prefix ui run test:p2-profiles
+      - name: P3 Anti-Gravity and D-Min protocol (antigravity_dmin scope 35, real client allowlist, per-PID-profile keys, export parser, six-profile dump/diff restore, pre-P3 firmware)
+        run: npm --prefix protocol run test:p3-antigravity-dmin
+      - name: P3 Anti-Gravity and D-Min section on the PID tab (profile switch and restore reload, scientific notation, pre-P3 disabled and board swap with no P3 commands)
+        run: npm --prefix ui run test:p3-antigravity-dmin
       - name: Bootloader CLI parser, confirmation and transport
         run: npm --prefix protocol run test:bootloader
       - name: WebSerial smoke

@@ -5,7 +5,7 @@ export const STORAGE_SCOPE='pid_rates,receiver_uart,receiver_map,mode_ranges,con
 export const STORAGE_SCOPE_V13=STORAGE_SCOPE;
 /** Schema 14 (N3) reports the same scope as schema 13: no new saved settings yet. */
 /** Current schema 14 firmware (P2) reports the scope with `,failsafe,beacon,modes_aux,level_tuning,crsf_telemetry,pid_extras,profiles`. */
-export const STORAGE_SCOPE_V14=`${STORAGE_SCOPE},failsafe,beacon,modes_aux,level_tuning,crsf_telemetry,pid_extras,profiles`;
+export const STORAGE_SCOPE_V14=`${STORAGE_SCOPE},failsafe,beacon,modes_aux,level_tuning,crsf_telemetry,pid_extras,profiles,antigravity_dmin`;
 /** N4 failsafe settings (schema 14, append-only): N4 firmware appends `,failsafe` to the schema 14 scope. */
 export const STORAGE_SCOPE_V14_PRE_N4=STORAGE_SCOPE;
 export const STORAGE_SCOPE_V14_N4=`${STORAGE_SCOPE},failsafe`;
@@ -91,9 +91,38 @@ export type ProfileSelector=typeof PROFILE_SELECTORS[number];
 export const PROFILE_NUMBERS=[1,2,3] as const;
 export type ProfileNumber=typeof PROFILE_NUMBERS[number];
 /** Settings stored once per PID profile, in firmware export order. Everything else is shared by all profiles. */
-export const PID_PROFILE_KEYS=['pid_roll_p','pid_roll_i','pid_roll_d','pid_pitch_p','pid_pitch_i','pid_pitch_d','pid_yaw_p','pid_yaw_i','pid_yaw_d','dterm_lpf_hz',...PID_EXTRAS_KEYS] as const;
+export const ANTIGRAVITY_DMIN_KEYS=['antigravity_gain','antigravity_cutoff_hz','d_min_roll','d_min_pitch','d_min_yaw','d_min_gain','d_min_advance'] as const;
+export const PID_PROFILE_KEYS=['pid_roll_p','pid_roll_i','pid_roll_d','pid_pitch_p','pid_pitch_i','pid_pitch_d','pid_yaw_p','pid_yaw_i','pid_yaw_d','dterm_lpf_hz',...PID_EXTRAS_KEYS,...ANTIGRAVITY_DMIN_KEYS] as const;
 /** Settings stored once per rate profile, in firmware export order. */
 export const RATE_PROFILE_KEYS=['rate_max_roll','rate_max_pitch','rate_max_yaw','rate_center_roll','rate_center_pitch','rate_center_yaw','rate_expo_roll','rate_expo_pitch','rate_expo_yaw'] as const;
+/** P3 Anti-Gravity and D-Min (schema 14, append-only, layout 544 -> 628): P3 firmware appends `,antigravity_dmin` after `,profiles`. */
+export const STORAGE_SCOPE_V14_P3=`${STORAGE_SCOPE_V14_P2},antigravity_dmin`;
+export function scopeHasAntigravityDmin(scope:string|undefined):boolean{return (scope??'').split(',').includes('antigravity_dmin');}
+export type AntigravityDminKey=typeof ANTIGRAVITY_DMIN_KEYS[number];
+export const ANTIGRAVITY_DMIN_DEFAULTS={antigravity_gain:1,antigravity_cutoff_hz:5,d_min_roll:0,d_min_pitch:0,d_min_yaw:0,d_min_gain:37,d_min_advance:20} as const;
+export const ANTIGRAVITY_DMIN_BOUNDS={antigravity_gain:{min:1,max:10},antigravity_cutoff_hz:{min:1,max:50},d_min_roll:{min:0,max:0.05},d_min_pitch:{min:0,max:0.05},d_min_yaw:{min:0,max:0.05},d_min_gain:{min:0,max:100},d_min_advance:{min:0,max:200}} as const;
+export function isAntigravityDminKey(key:string):key is AntigravityDminKey{return (ANTIGRAVITY_DMIN_KEYS as readonly string[]).includes(key);}
+/** antigravity_gain and d_min_roll/pitch/yaw are floats; the cutoff and the two D-Min weights are whole numbers. */
+export function antigravityDminKeyIsFloat(key:string):boolean{return key==='antigravity_gain'||key==='d_min_roll'||key==='d_min_pitch'||key==='d_min_yaw';}
+/** Domain check for one P3 value: finite and in range; floats at binary32 precision; integer keys whole numbers. */
+export function validateAntigravityDminValue(key:string,value:number):boolean{
+ if(!isAntigravityDminKey(key)||!Number.isFinite(value))return false;
+ const b=ANTIGRAVITY_DMIN_BOUNDS[key];
+ if(antigravityDminKeyIsFloat(key))return Math.fround(value)>=Math.fround(b.min)&&Math.fround(value)<=Math.fround(b.max);
+ return Number.isInteger(value)&&value>=b.min&&value<=b.max;
+}
+/** Fail-closed check for one exported P3 value token (FW spelling: plain decimal, optional exponent for floats, no sign or leading zeros; integer keys have no fraction or exponent). */
+export function antigravityDminExportValueValid(key:string,value:string):boolean{
+ if(!isAntigravityDminKey(key))return false;
+ if(antigravityDminKeyIsFloat(key)){if(!/^(?:(?:0|[1-9]\d*)(?:\.\d+)?|\.\d+)(?:[eE][+-]?\d+)?$/.test(value))return false;}
+ else if(!/^(?:0|[1-9]\d*)$/.test(value))return false;
+ return validateAntigravityDminValue(key,Number(value));
+}
+/** P3 CLI lines the Configurator may send: get and set of the seven P3 keys. */
+export function isAntigravityDminCliCommand(cmd:string):boolean{
+ const g=/^get ([a-z_]+)$/.exec(cmd);if(g)return isAntigravityDminKey(g[1]);
+ const s=/^set ([a-z_]+) (\S+)$/.exec(cmd);return !!s&&antigravityDminExportValueValid(s[1],s[2]);
+}
 /** The selector whose profiles hold this setting, or null for a shared setting. */
 export function profileSelectorFor(key:string):ProfileSelector|null{
  return (PID_PROFILE_KEYS as readonly string[]).includes(key)?'pid_profile':(RATE_PROFILE_KEYS as readonly string[]).includes(key)?'rate_profile':null;
@@ -117,7 +146,7 @@ export function beaconExportValueValid(key:string,value:string):boolean{
  return key==='dshot_beacon_tone'?n<=5:n<=1;
 }
 /** Schema 14 scopes accepted from firmware: pre-N4 (no ,failsafe), N4 (,failsafe), N8 (,failsafe,beacon), N6 (,failsafe,beacon,modes_aux), N7 (...,modes_aux,level_tuning), N9 (...,level_tuning,crsf_telemetry), N12 (...,crsf_telemetry,pid_extras), P2 (...,pid_extras,profiles). */
-export const STORAGE_SCOPE_V14_ACCEPTED=[STORAGE_SCOPE_V14_PRE_N4,STORAGE_SCOPE_V14_N4,STORAGE_SCOPE_V14_N8,STORAGE_SCOPE_V14_N6,STORAGE_SCOPE_V14_N7,STORAGE_SCOPE_V14_N9,STORAGE_SCOPE_V14_N12,STORAGE_SCOPE_V14_P2] as const;
+export const STORAGE_SCOPE_V14_ACCEPTED=[STORAGE_SCOPE_V14_PRE_N4,STORAGE_SCOPE_V14_N4,STORAGE_SCOPE_V14_N8,STORAGE_SCOPE_V14_N6,STORAGE_SCOPE_V14_N7,STORAGE_SCOPE_V14_N9,STORAGE_SCOPE_V14_N12,STORAGE_SCOPE_V14_P2,STORAGE_SCOPE_V14_P3] as const;
 export function isAcceptedV14Scope(scope:string|undefined):boolean{return (STORAGE_SCOPE_V14_ACCEPTED as readonly string[]).includes(scope??'');}
 export const FAILSAFE_SETTING_KEYS=['failsafe_procedure','failsafe_delay_ms','failsafe_off_delay_ms','failsafe_throttle'] as const;
 export type FailsafeSettingKey=typeof FAILSAFE_SETTING_KEYS[number];
@@ -255,6 +284,10 @@ export function parseConfigurationExport(raw:string,kind:'diff'|'dump'):Configur
    if(/^set (?:pid_(?:roll|pitch|yaw)_f|tpa_(?:rate|breakpoint)|iterm_relax(?:_cutoff_hz)?)(?:\s|$)/.test(line)){const parts=line.split(' ');
     /* N12: PID extras lines only from N12 schema 14 firmware (scope ...,crsf_telemetry,pid_extras). */
     if(headers.get('schema')!=='14'||!scopeHasPidExtras(headers.get('scope'))||!isAcceptedV14Scope(headers.get('scope'))||parts.length!==3||!pidExtrasExportValueValid(parts[1],parts[2]))throw Error('Invalid or unsupported exported PID extras setting');
+    continue;}
+   if(/^set (?:antigravity_|d_min_)/.test(line)){const parts=line.split(' ');
+    /* P3: Anti-Gravity / D-Min lines only from P3 schema 14 firmware (scope ...,profiles,antigravity_dmin). */
+    if(headers.get('schema')!=='14'||!scopeHasAntigravityDmin(headers.get('scope'))||!isAcceptedV14Scope(headers.get('scope'))||parts.length!==3||!antigravityDminExportValueValid(parts[1],parts[2]))throw Error('Invalid or unsupported exported Anti-Gravity/D-Min setting');
     continue;}
    if(/^beacon(\s|$)/.test(line))throw Error('Unsupported export command');
    if(line.startsWith('set motor_direction ')){if(!importable(headers.get('schema'))||!/^set motor_direction (props-out|props-in)$/.test(line))throw Error('Invalid exported motor direction');continue;}

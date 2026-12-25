@@ -38,7 +38,7 @@
 #define V13_BYTES CONFIG_STORE_PAYLOAD_BYTES_V13
 #define LAYOUT_OFFSET 256u
 /* Bytes this firmware's layout defines. Each appended setting raises this. */
-#define LAYOUT_BYTES 544u
+#define LAYOUT_BYTES 628u
 /* Bytes the pre-N6 base mode rows occupy: modes 0..3 at 80..111, p[77] == 4. */
 #define BASE_MODE_COUNT 4u
 /* N4 failsafe settings, appended after the N3 layout (260). */
@@ -94,8 +94,17 @@ _Static_assert(PID_EXTRAS_F_OFFSET==N9_LAYOUT_BYTES&&ITERM_RELAX_CUTOFF_OFFSET+1
 #define RATE_PROFILE_BYTES 36u
 _Static_assert(PID_PROFILE_OFFSET==N12_LAYOUT_BYTES&&PID_PROFILES_OFFSET==N12_LAYOUT_BYTES+4u,"P2 selectors: 356 -> 360");
 _Static_assert(PID_PROFILES_OFFSET+(CONFIG_PROFILE_COUNT-1u)*PID_PROFILE_BYTES==RATE_PROFILES_OFFSET,"P2 PID profiles 2 and 3: 360 -> 472");
-_Static_assert(RATE_PROFILES_OFFSET+(CONFIG_PROFILE_COUNT-1u)*RATE_PROFILE_BYTES==LAYOUT_BYTES,"P2 rate profiles 2 and 3: 472 -> 544");
-_Static_assert(CONFIG_PID_PROFILE_KEY_COUNT==10u+CONFIG_PID_EXTRAS_COUNT&&CONFIG_RATE_PROFILE_KEY_COUNT==9u,"P2 profile contents");
+#define P2_LAYOUT_BYTES 544u
+_Static_assert(RATE_PROFILES_OFFSET+(CONFIG_PROFILE_COUNT-1u)*RATE_PROFILE_BYTES==P2_LAYOUT_BYTES,"P2 rate profiles 2 and 3: 472 -> 544");
+/* P3 Anti-Gravity and D-Min, appended after the P2 layout (544): one 28-byte block per PID
+ * profile (profile 1 at 544, 2 at 572, 3 at 600), 7 x float32 LE in
+ * config_antigravity_dmin_key_name order: antigravity_gain, antigravity_cutoff_hz, d_min_roll,
+ * d_min_pitch, d_min_yaw, d_min_gain, d_min_advance (whole numbers stored as float32). */
+#define AGD_OFFSET 544u
+#define AGD_PROFILE_BYTES 28u
+_Static_assert(AGD_OFFSET==P2_LAYOUT_BYTES&&AGD_OFFSET+CONFIG_PROFILE_COUNT*AGD_PROFILE_BYTES==LAYOUT_BYTES,"P3 appends 3 x 7 x 4 bytes: 544 -> 628");
+_Static_assert(CONFIG_PID_PROFILE_KEY_COUNT==17u+CONFIG_ANTIGRAVITY_DMIN_COUNT,"P3 profile contents");
+
 _Static_assert(LAYOUT_OFFSET==V13_BYTES,"schema 14 extension starts right after the schema 13 bytes");
 _Static_assert(LAYOUT_BYTES<=PAYLOAD_BYTES&&LAYOUT_BYTES%4u==0u,"layout must fit the schema 14 payload");
 _Static_assert(MODE_COUNT == 8, "N6 mode model: 4 base modes at 80..111 plus 4 AUX modes at 288..319");
@@ -238,9 +247,15 @@ static void extension_upgrade(uint8_t *p,uint32_t stored_layout){
  if(stored_layout<=PID_PROFILE_OFFSET){
   p[PID_PROFILE_OFFSET]=1u;p[RATE_PROFILE_OFFSET]=1u;p[PID_PROFILE_OFFSET+2u]=0u;p[PID_PROFILE_OFFSET+3u]=0u;
   for(unsigned n=2;n<=CONFIG_PROFILE_COUNT;n++){
-   for(unsigned i=0;i<CONFIG_PID_PROFILE_KEY_COUNT;i++){float d=0.f;(void)config_profile_default(config_pid_profile_key_name(i),&d);put_pid_profile_value(p,n,i,d);}
+   for(unsigned i=0;i<17u;i++){float d=0.f;(void)config_profile_default(config_pid_profile_key_name(i),&d);put_pid_profile_value(p,n,i,d);}
    for(unsigned i=0;i<CONFIG_RATE_PROFILE_KEY_COUNT;i++){float d=0.f;(void)config_profile_default(config_rate_profile_key_name(i),&d);putfloat(p+rate_profile_at(n)+4u*i,d);}
   }
+ }
+ /* P3: pre-P3 layouts (544 and every shorter one) and schema 13 load the P3 defaults
+  * 1.0, 5, 0.0, 0.0, 0.0, 37, 20 in all three PID profiles. */
+ if(stored_layout<=AGD_OFFSET){
+  for(unsigned n=1;n<=CONFIG_PROFILE_COUNT;n++)
+   for(unsigned i=0;i<CONFIG_ANTIGRAVITY_DMIN_COUNT;i++){float d=0.f;(void)config_antigravity_dmin_default(config_antigravity_dmin_key_name(i),&d);putfloat(p+AGD_OFFSET+(n-1u)*AGD_PROFILE_BYTES+4u*i,d);}
  }
  put32(p+LAYOUT_OFFSET,LAYOUT_BYTES);
 }
@@ -263,9 +278,11 @@ static void encode_extension(uint8_t *p){
  for(unsigned i=3;i<CONFIG_PID_EXTRAS_COUNT;i++){float f=0.f;(void)config_profile_get(1u,config_pid_extras_key_name(i),&f);p[PID_EXTRAS_F_OFFSET+12u+(i-3u)]=(uint8_t)f;}
  p[PID_PROFILE_OFFSET]=(uint8_t)config_pid_profile();p[RATE_PROFILE_OFFSET]=(uint8_t)config_rate_profile(); /* pad 358..359 stay zero from memset */
  for(unsigned n=2;n<=CONFIG_PROFILE_COUNT;n++){
-  for(unsigned i=0;i<CONFIG_PID_PROFILE_KEY_COUNT;i++){float f=0.f;(void)config_profile_get(n,config_pid_profile_key_name(i),&f);put_pid_profile_value(p,n,i,f);}
+  for(unsigned i=0;i<17u;i++){float f=0.f;(void)config_profile_get(n,config_pid_profile_key_name(i),&f);put_pid_profile_value(p,n,i,f);}
   for(unsigned i=0;i<CONFIG_RATE_PROFILE_KEY_COUNT;i++){float f=0.f;(void)config_profile_get(n,config_rate_profile_key_name(i),&f);putfloat(p+rate_profile_at(n)+4u*i,f);}
  }
+ for(unsigned n=1;n<=CONFIG_PROFILE_COUNT;n++)
+  for(unsigned i=0;i<CONFIG_ANTIGRAVITY_DMIN_COUNT;i++){float f=0.f;(void)config_profile_get(n,config_antigravity_dmin_key_name(i),&f);putfloat(p+AGD_OFFSET+(n-1u)*AGD_PROFILE_BYTES+4u*i,f);}
 }
 /* N4 fields: validated on the upgraded image (missing fields already defaulted). */
 static bool failsafe_fields_valid(const uint8_t *p){
@@ -301,7 +318,7 @@ static bool profile_fields_valid(const uint8_t *p){
  for(unsigned n=2;n<=CONFIG_PROFILE_COUNT;n++){
   for(unsigned i=0;i<9u;i++){const float v=pid_profile_value(p,n,i);if(!isfinite(v)||v<0.f||v>10.f)return false;}
   if(!lpf_hz_valid(pid_profile_value(p,n,9u)))return false;
-  for(unsigned i=10u;i<CONFIG_PID_PROFILE_KEY_COUNT;i++)if(!config_pid_extras_value_valid(config_pid_profile_key_name(i),pid_profile_value(p,n,i)))return false;
+  for(unsigned i=10u;i<10u+CONFIG_PID_EXTRAS_COUNT;i++)if(!config_pid_extras_value_valid(config_pid_profile_key_name(i),pid_profile_value(p,n,i)))return false;
   for(unsigned i=0;i<CONFIG_RATE_PROFILE_KEY_COUNT;i++){
    const float v=getfloat(p+rate_profile_at(n)+4u*i);
    if(!isfinite(v)||(i<3u?(v<10.f||v>2000.f):i<6u?(v<0.f||v>2000.f):(v<0.f||v>1.f)))return false;
@@ -316,11 +333,21 @@ static void restore_pid_extras(const uint8_t *p){
 /* P2: profiles 2 and 3, then the stored selectors (profile 1 is already restored). */
 static void restore_profiles(const uint8_t *p){
  for(unsigned n=2;n<=CONFIG_PROFILE_COUNT;n++){
-  for(unsigned i=0;i<CONFIG_PID_PROFILE_KEY_COUNT;i++)(void)config_profile_set(n,config_pid_profile_key_name(i),pid_profile_value(p,n,i));
+  for(unsigned i=0;i<17u;i++)(void)config_profile_set(n,config_pid_profile_key_name(i),pid_profile_value(p,n,i));
   for(unsigned i=0;i<CONFIG_RATE_PROFILE_KEY_COUNT;i++)(void)config_profile_set(n,config_rate_profile_key_name(i),getfloat(p+rate_profile_at(n)+4u*i));
  }
  (void)config_pid_profile_select(p[PID_PROFILE_OFFSET]);
  (void)config_rate_profile_select(p[RATE_PROFILE_OFFSET]);
+}
+/* P3: Anti-Gravity / D-Min of all three PID profiles. */
+static void restore_antigravity_dmin(const uint8_t *p){
+ for(unsigned n=1;n<=CONFIG_PROFILE_COUNT;n++)
+  for(unsigned i=0;i<CONFIG_ANTIGRAVITY_DMIN_COUNT;i++)(void)config_profile_set(n,config_antigravity_dmin_key_name(i),getfloat(p+AGD_OFFSET+(n-1u)*AGD_PROFILE_BYTES+4u*i));
+}
+static bool antigravity_dmin_fields_valid(const uint8_t *p){
+ for(unsigned n=1;n<=CONFIG_PROFILE_COUNT;n++)
+  for(unsigned i=0;i<CONFIG_ANTIGRAVITY_DMIN_COUNT;i++)if(!config_antigravity_dmin_value_valid(config_antigravity_dmin_key_name(i),getfloat(p+AGD_OFFSET+(n-1u)*AGD_PROFILE_BYTES+4u*i)))return false;
+ return true;
 }
 static void restore_crsf_telemetry(const uint8_t *p){(void)config_crsf_telemetry_set(p[CRSF_TELEMETRY_OFFSET]);}
 static void restore_level(const uint8_t *p){
@@ -373,7 +400,7 @@ static bool encode(uint8_t p[PAYLOAD_BYTES]){
   for(unsigned i=0;i<4;i++){float r;if(!config_get_key(rk[i],&r))return false;putfloat(p+212+i*4,r);}}
  put32(p+MOTOR_DIRECTION_OFFSET,(uint32_t)config_motor_direction());
  encode_extension(p);
- float values[18];mode_config_t modes[MODE_COUNT];return decode(p,values,modes)&&accel_decode_valid(p)&&extras_valid(p)&&!extension_error(p)&&failsafe_fields_valid(p)&&beacon_fields_valid(p)&&level_fields_valid(p)&&crsf_telemetry_field_valid(p)&&pid_extras_fields_valid(p)&&profile_fields_valid(p);
+ float values[18];mode_config_t modes[MODE_COUNT];return decode(p,values,modes)&&accel_decode_valid(p)&&extras_valid(p)&&!extension_error(p)&&failsafe_fields_valid(p)&&beacon_fields_valid(p)&&level_fields_valid(p)&&crsf_telemetry_field_valid(p)&&pid_extras_fields_valid(p)&&profile_fields_valid(p)&&antigravity_dmin_fields_valid(p);
 }
 static const char *store_error(config_store_result_t r){switch(r){case CONFIG_STORE_EMPTY:return "empty";case CONFIG_STORE_UNSUPPORTED:return "unsupported";case CONFIG_STORE_INVALID:return "invalid_record";case CONFIG_STORE_INCOMPATIBLE:return "fresh_install_required";case CONFIG_STORE_IO_ERROR:return "storage_io";default:return "none";}}
 static bool safe_to_change(void){
@@ -385,7 +412,7 @@ static bool safe_to_change(void){
 /* F2: mirror the load state into arming (settings-not-loaded). */
 static void sync_settings_ok(void){arming_set_settings_ok(!load_error);}
 bool persist_load_failed(void){return load_error;}
-void persist_init(void){config_init();config_failsafe_defaults();config_beacon_defaults();config_level_defaults();config_crsf_telemetry_defaults();config_pid_extras_defaults();loop_rate_setting_defaults();mode_range_init();(void)crsf_set_map("AETR");have_saved=false;load_error=false;newer_layout=false;stored_schema=0;last_error="none";memset(saved,0,sizeof(saved));sync_settings_ok();}
+void persist_init(void){config_init();config_failsafe_defaults();config_beacon_defaults();config_level_defaults();config_crsf_telemetry_defaults();config_pid_extras_defaults();config_antigravity_dmin_defaults();loop_rate_setting_defaults();mode_range_init();(void)crsf_set_map("AETR");have_saved=false;load_error=false;newer_layout=false;stored_schema=0;last_error="none";memset(saved,0,sizeof(saved));sync_settings_ok();}
 static bool persist_load_record(void);
 bool persist_load(void){
  if(!safe_to_change())return false;
@@ -408,7 +435,7 @@ static bool persist_load_record(void){
   extension_upgrade(p,get32(p+LAYOUT_OFFSET));
  }else{last_error="invalid_record";load_error=true;return false;}
  float values[18];mode_config_t modes[MODE_COUNT];
- if(!decode(p,values,modes)||!extras_valid(p)||!failsafe_fields_valid(p)||!beacon_fields_valid(p)||!level_fields_valid(p)||!crsf_telemetry_field_valid(p)||!pid_extras_fields_valid(p)||!profile_fields_valid(p)){last_error="invalid_settings";load_error=true;return false;}
+ if(!decode(p,values,modes)||!extras_valid(p)||!failsafe_fields_valid(p)||!beacon_fields_valid(p)||!level_fields_valid(p)||!crsf_telemetry_field_valid(p)||!pid_extras_fields_valid(p)||!profile_fields_valid(p)||!antigravity_dmin_fields_valid(p)){last_error="invalid_settings";load_error=true;return false;}
  if(!accel_decode_valid(p)){last_error="invalid_settings";load_error=true;return false;}
  /* Reject unsupported control selection before mutating other settings */
  if(p[79]!=CONTROL_MODE_ANGLE&&p[79]!=CONTROL_MODE_ACRO&&p[79]!=CONTROL_MODE_HORIZON){last_error="invalid_settings";load_error=true;return false;}
@@ -445,6 +472,7 @@ static bool persist_load_record(void){
  restore_level(p);
  restore_crsf_telemetry(p);
  restore_pid_extras(p);
+ restore_antigravity_dmin(p);
  restore_profiles(p);
  failsafe_reset_rx_link();rx_init();memcpy(saved,p,sizeof(saved));have_saved=true;load_error=false;stored_schema=schema;last_error="none";
  return true;

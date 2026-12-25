@@ -36,15 +36,15 @@ static void put_record(uint32_t off,uint32_t schema,uint32_t board_id,uint32_t g
 int main(void){
  const uint32_t tag=rd(settings_v13_record+8);
  CHECK(CONFIG_STORE_SCHEMA==14,"schema stays 14");
- CHECK(LAYOUT_BYTES==544u,"LAYOUT_BYTES %u",(unsigned)LAYOUT_BYTES);
+ CHECK(LAYOUT_BYTES==628u,"LAYOUT_BYTES %u",(unsigned)LAYOUT_BYTES);
 
  /* Fresh save writes layout 288 with the failsafe defaults. */
  memset(flash,255,sizeof flash);reboot();
  CHECK(persist_save(),"fresh save: %s",persist_last_error());
  uint8_t rec[PAYLOAD_BYTES];memcpy(rec,saved,sizeof rec);
- CHECK(get32(rec+256)==544u,"saved layout %u",(unsigned)get32(rec+256));
+ CHECK(get32(rec+256)==628u,"saved layout %u",(unsigned)get32(rec+256));
  CHECK(get32(rec+260)==0u&&get32(rec+264)==0u&&get32(rec+268)==3000u&&getfloat(rec+272)==0.35f,"saved defaults");
- for(unsigned i=544;i<PAYLOAD_BYTES;i++)if(rec[i]){CHECK(0,"reserved %u",i);break;}
+ for(unsigned i=628;i<PAYLOAD_BYTES;i++)if(rec[i]){CHECK(0,"reserved %u",i);break;}
 
  /* Round trip of non-default values. */
  CHECK(configure_reference_aircraft(),"reference aircraft");
@@ -66,16 +66,16 @@ int main(void){
  CHECK(persist_load(),"pre-N4 load: %s",persist_last_error());
  CHECK(fs_is(fs(),FAILSAFE_PROCEDURE_DROP,0,3000,0.35f),"pre-N4 failsafe defaults");
  CHECK(!memcmp(config_get(),&want_cfg,sizeof want_cfg),"pre-N4 keeps existing settings");
- CHECK(!memcmp(saved,n4,256)&&get32(saved+256)==544u,"pre-N4 upgraded image is the N4 layout");
+ CHECK(!memcmp(saved,n4,256)&&get32(saved+256)==628u,"pre-N4 upgraded image is the N4 layout");
  CHECK(!strcmp(persist_stored_schema(),"14")&&!persist_load_failed(),"pre-N4 stored schema");
- CHECK(persist_save()&&get32(saved+256)==544u,"save after pre-N4 load writes 276");
+ CHECK(persist_save()&&get32(saved+256)==628u,"save after pre-N4 load writes 276");
 
  /* Schema 13 record: migrates, failsafe defaults. */
  memset(flash,255,sizeof flash);memcpy(flash,settings_v13_record,SETTINGS_V13_RECORD_BYTES);reboot();
  fs_set(FAILSAFE_PROCEDURE_LAND,10,20,0.1f);
  CHECK(persist_load(),"v13 load: %s",persist_last_error());
  CHECK(fs_is(fs(),FAILSAFE_PROCEDURE_DROP,0,3000,0.35f)&&!strcmp(persist_stored_schema(),"13"),"v13 failsafe defaults");
- CHECK(get32(saved+256)==544u&&get32(saved+268)==3000u,"v13 upgraded layout");
+ CHECK(get32(saved+256)==628u&&get32(saved+268)==3000u,"v13 upgraded layout");
 
  /* Intermediate layouts (future-proof partial appends) fill only missing fields. */
  uint8_t part[PAYLOAD_BYTES];memcpy(part,n4,sizeof part);wr(part+256,268u);memset(part+268,0,PAYLOAD_BYTES-268);

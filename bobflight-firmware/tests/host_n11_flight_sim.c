@@ -72,7 +72,16 @@ bool gyro_manual_calibration_active(void) { return false; }
 bool gyro_calibrated(void) { return true; }
 bool gyro_flight_ready(void) { return true; }
 bool gyro_is_healthy(void) { return true; }
-bool gyro_sample(float g[3]) { memcpy(g, gyro_vec, sizeof(gyro_vec)); return gyro_ok; }
+/* P3: deterministic gyro noise (dps), injected only while g_gyro_noise != 0. */
+static float g_gyro_noise;
+static uint32_t g_noise_rng = 0x2545f491u;
+static float noise_step(void)
+{
+    g_noise_rng = g_noise_rng * 1664525u + 1013904223u;
+    return ((float)(g_noise_rng >> 8) / 8388608.f - 1.f) * g_gyro_noise;
+}
+
+bool gyro_sample(float g[3]) { memcpy(g, gyro_vec, sizeof(gyro_vec)); if (g_gyro_noise != 0.f) for (int i = 0; i < 3; i++) g[i] += noise_step(); return gyro_ok; }
 void gyro_filter(const float in[3], float out[3]) { memcpy(out, in, 3 * sizeof(float)); }
 const float *gyro_accel_g(void) { return accel_null ? NULL : accel_vec; }
 
@@ -155,6 +164,7 @@ static void boot(control_mode_t mode)
     config_init();
     config_level_defaults(); /* no angle/horizon settings leak between scenarios */
     config_pid_extras_defaults(); /* N12: no PID extras leak between scenarios or runs */
+    config_antigravity_dmin_defaults(); /* P3: neutral Anti-Gravity / D-Min unless a scenario sets them */
     config_failsafe_defaults();
     mode_range_init();
     rx_init();
@@ -196,7 +206,7 @@ typedef struct {
     char metrics[900];
     bool pass;
 } result_t;
-static result_t results[9];
+static result_t results[10];
 static int nresults;
 
 static void record(const char *name, bool pass, const char *fmt, ...)
@@ -1135,8 +1145,147 @@ static void sc_pid_extras(void)
            tp[0], tp[1], tp[2], tp[3], td[0], td[1], td[2], rr[0], rr[1], rr[2], rr[3]);
 }
 
+
+/* ---------------- P3 Anti-Gravity and D-Min ---------------- */
+
+/* Anti-Gravity: hover in angle mode, then a rapid throttle punch. A nose-down
+ * disturbance torque proportional to the throttle above hover acts for 0.25 s.
+ * Returns the peak pitch dip (deg) and the I-term boost ratio observed. */
+static void ag_punch(control_mode_t mode, float gain, float *dip)
+{
+    boot(mode);
+    CHECK(config_antigravity_dmin_set("antigravity_gain", gain));
+    CHECK(config_antigravity_dmin_set("antigravity_cutoff_hz", 1.f));
+    takeoff_hover();
+    run_s(2.0f);
+    const float hover = hover_throttle();
+    float e0[3];
+    sim_plant_euler_deg(&plant, e0);
+    rc_cmd[3] = 1.0f;
+    float peak = 0.f;
+    const int n = (int)(1.2f * 4000);
+    for (int i = 0; i < n; i++) {
+        const float t = (float)i / 4000.f;
+        plant.ext_torque_nm[1] = t < 0.6f ? -0.20f * (rc_cmd[3] - hover) / (1.f - hover) : 0.f;
+        if (t >= 0.6f) rc_cmd[3] = hover; /* chop back to hover */
+        sim_tick();
+        float e[3];
+        sim_plant_euler_deg(&plant, e);
+        const float dip_now = fabsf(e[1] - e0[1]);
+        if (dip_now > peak) peak = dip_now;
+    }
+    plant.ext_torque_nm[1] = 0.f;
+    *dip = peak;
+    CHECK(arming_state() == ARM_ARMED);
+    disarm_end();
+}
+
+/* I output observation. Early: |pitch I| 40 ms after the throttle punch, while the
+ * Anti-Gravity boost is active. Late: after the throttle has been back at hover for
+ * 1.3 s, a small pitch torque is applied for 0.1 s and |pitch I| is read at its end;
+ * with the boost decayed this matches the neutral run. */
+static void ag_i_trace(float gain, bool steady, float *i_early, float *i_late)
+{
+    boot(CONTROL_MODE_ACRO);
+    CHECK(config_antigravity_dmin_set("antigravity_gain", gain));
+    CHECK(config_antigravity_dmin_set("antigravity_cutoff_hz", 1.f));
+    takeoff_hover();
+    run_s(2.0f);
+    const float hover = hover_throttle();
+    if (!steady) rc_cmd[3] = 1.0f;
+    float early = 0.f, late = 0.f;
+    for (int i = 0; i < (int)(1.7f * 4000); i++) {
+        const float t = (float)i / 4000.f;
+        if (!steady && t >= 0.3f) rc_cmd[3] = hover;
+        plant.ext_torque_nm[1] = (!steady && t < 0.3f) ? -0.10f : (t >= 1.6f) ? -0.03f : 0.f;
+        sim_tick();
+        if (!tr_valid) continue;
+        if (i == (int)(0.04f * 4000)) early = fabsf(tr.i[1]);
+        late = fabsf(tr.i[1]);
+    }
+    plant.ext_torque_nm[1] = 0.f;
+    *i_early = early;
+    *i_late = late;
+    disarm_end();
+}
+
+typedef struct { float quiet_d; float step_peak_d; float step_d_ratio; } dmin_obs_t;
+
+/* D-Min: quiet hover with small gyro noise, then a sharp roll setpoint step.
+ * d_ratio = |D| / |gyro derivative proxy| is not directly observable, so compare
+ * the D output itself between runs that see the same plant (open differences are
+ * small over a short window; the quiet window is compared as RMS D). */
+static void dmin_run(float dmin, unsigned gain, unsigned advance, dmin_obs_t *o)
+{
+    boot(CONTROL_MODE_ACRO);
+    CHECK(config_antigravity_dmin_set("d_min_roll", dmin));
+    CHECK(config_antigravity_dmin_set("d_min_gain", (float)gain));
+    CHECK(config_antigravity_dmin_set("d_min_advance", (float)advance));
+    takeoff_hover();
+    run_s(1.5f);
+    g_noise_rng = 0x2545f491u;
+    g_gyro_noise = 1.5f;
+    double acc = 0.0;
+    int cnt = 0;
+    for (int i = 0; i < (int)(1.0f * 4000); i++) {
+        sim_tick();
+        if (tr_valid) { acc += (double)tr.d[0] * tr.d[0]; cnt++; }
+    }
+    o->quiet_d = cnt ? (float)sqrt(acc / cnt) : 0.f;
+    g_gyro_noise = 0.f;
+    rc_cmd[0] = 0.6f;
+    float peak = 0.f;
+    for (int i = 0; i < (int)(0.15f * 4000); i++) {
+        sim_tick();
+        if (tr_valid && fabsf(tr.d[0]) > peak) peak = fabsf(tr.d[0]);
+    }
+    o->step_peak_d = peak;
+    rc_cmd[0] = 0.f;
+    run_s(0.4f);
+    disarm_end();
+}
+
+static void sc_p3(void)
+{
+    int before = g_fail;
+    float dip_off = 0.f, dip_on = 0.f;
+    ag_punch(CONTROL_MODE_ACRO, 1.0f, &dip_off);
+    ag_punch(CONTROL_MODE_ACRO, 10.0f, &dip_on);
+    CHECK(dip_off > 0.2f);            /* the disturbance actually moves the craft */
+    CHECK(dip_on < 0.9f * dip_off);   /* boosted I reduces the attitude dip */
+
+    float e_off = 0.f, l_off = 0.f, e_on = 0.f, l_on = 0.f, p = 0.f;
+    ag_i_trace(1.0f, false, &e_off, &l_off);
+    ag_i_trace(1.0f, true, &p, &l_off);
+    ag_i_trace(10.0f, false, &e_on, &p);
+    ag_i_trace(10.0f, true, &p, &l_on);
+    CHECK(e_on > 1.2f * e_off);                       /* I output boosted during the punch */
+    CHECK(fabsf(l_on - l_off) < 0.15f * l_off + 1e-6f); /* decayed back after the throttle settles */
+
+    dmin_obs_t classic, low, hi_gain, no_gain, adv, no_adv;
+    dmin_run(0.f, 37, 20, &classic);
+    dmin_run(0.00002f, 37, 20, &low);
+    /* Small gains keep the boost below saturation so gain and advance change the peak. */
+    dmin_run(0.00002f, 12, 20, &hi_gain);
+    dmin_run(0.00002f, 4, 20, &no_gain);
+    dmin_run(0.00002f, 4, 200, &adv);
+    dmin_run(0.00002f, 4, 0, &no_adv);
+    CHECK(classic.quiet_d > 0.f);
+    CHECK(low.quiet_d < 0.85f * classic.quiet_d);          /* resting D lower than kd */
+    CHECK(low.step_peak_d > 0.8f * classic.step_peak_d);   /* boosted toward kd on the step */
+    CHECK(hi_gain.step_peak_d > no_gain.step_peak_d * 1.05f); /* d_min_gain raises the boost */
+    CHECK(adv.step_peak_d > no_adv.step_peak_d * 1.02f);   /* d_min_advance raises the boost */
+    CHECK(no_gain.step_peak_d < classic.step_peak_d);
+    CHECK(no_gain.quiet_d <= low.quiet_d * 1.001f);
+
+    record("p3_antigravity_dmin", g_fail == before,
+           "AG dip %.3f -> %.3f deg, I early %.5f -> %.5f, I late %.5f vs %.5f | D quiet rms %.3g -> %.3g, step peak %.3g vs %.3g, gain12 %.3g gain4 %.3g adv200/gain4 %.3g adv0/gain4 %.3g",
+           dip_off, dip_on, e_off, e_on, l_off, l_on, classic.quiet_d, low.quiet_d, classic.step_peak_d, low.step_peak_d,
+           hi_gain.step_peak_d, no_gain.step_peak_d, adv.step_peak_d, no_adv.step_peak_d);
+}
+
 typedef void (*scenario_fn)(void);
-static const scenario_fn fns[9] = {sc_hover, sc_acro, sc_angle, sc_horizon, sc_airmode, sc_drop, sc_land, sc_disturb, sc_pid_extras};
+static const scenario_fn fns[10] = {sc_hover, sc_acro, sc_angle, sc_horizon, sc_airmode, sc_drop, sc_land, sc_disturb, sc_pid_extras, sc_p3};
 
 static uint32_t snapshot_hash(void)
 {
@@ -1151,7 +1300,7 @@ static uint32_t snapshot_hash(void)
 static uint32_t run_all(void)
 {
     nresults = 0;
-    for (int i = 0; i < 9; i++) fns[i]();
+    for (int i = 0; i < 10; i++) fns[i]();
     return snapshot_hash();
 }
 
@@ -1159,7 +1308,7 @@ int main(int argc, char **argv)
 {
     for (int i = 1; i < argc; i++) if (!strcmp(argv[i], "--verbose")) g_verbose = true;
     const uint32_t h1 = run_all();
-    result_t first[9];
+    result_t first[10];
     int first_fail = g_fail;
     memcpy(first, results, sizeof(first));
     const int n1 = nresults;

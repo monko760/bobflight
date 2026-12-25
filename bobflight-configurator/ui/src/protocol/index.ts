@@ -86,3 +86,4 @@ export {
   GATE_QUEUE_LIMIT, GATE_QUEUE_TIMEOUT_MS,
 } from "./commandGate";
 export type { GateErrorCode, GatePriority, GateRunOptions, YieldToUrgent } from "./commandGate";
+export {scopeHasAntigravityDmin,STORAGE_SCOPE_V14_P3,ANTIGRAVITY_DMIN_KEYS,ANTIGRAVITY_DMIN_DEFAULTS,ANTIGRAVITY_DMIN_BOUNDS,isAntigravityDminKey,antigravityDminKeyIsFloat,validateAntigravityDminValue,antigravityDminExportValueValid,isAntigravityDminCliCommand,type AntigravityDminKey} from "@bobflight/protocol";

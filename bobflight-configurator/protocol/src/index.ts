@@ -232,6 +232,7 @@ export {MockLevelTuning,formatFw9g} from "./level-tuning-mock";
 export {MockCrsfTelemetry} from "./crsf-telemetry-mock";
 export {MockPidExtras} from "./pid-extras-mock";
 export {MockProfiles,type MockProfileValues} from "./profiles-mock";
+export {MockAntigravityDmin} from "./antigravity-dmin-mock";
 
 export { BOARD_ID_KEYS, BOARD_ID_TOKEN, BOARD_ID_MOCK_SCENARIOS, parseBoardIdentity, boardIdentityComplete, BOARD_ID_MAX, boardIdFieldText, boardIdMockVersion } from "./board-id";
 export type { BoardIdKey, BoardIdField, BoardIdentity, BoardIdMockScenario } from "./board-id";

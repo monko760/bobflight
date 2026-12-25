@@ -35,8 +35,9 @@ import { MockLevelTuning } from "./level-tuning-mock";
 import { MockCrsfTelemetry } from "./crsf-telemetry-mock";
 import { MockPidExtras } from "./pid-extras-mock";
 import { MockProfiles } from "./profiles-mock";
+import { MockAntigravityDmin } from "./antigravity-dmin-mock";
 import { formatFw9g } from "./level-tuning-mock";
-import { PID_EXTRAS_DEFAULTS, PID_EXTRAS_KEYS, isPidExtrasKey, profileSelectorFor, scopeHasProfiles } from "./storage";
+import { PID_EXTRAS_DEFAULTS, PID_EXTRAS_KEYS, isPidExtrasKey, profileSelectorFor, scopeHasProfiles, scopeHasAntigravityDmin, isAntigravityDminKey, ANTIGRAVITY_DMIN_DEFAULTS } from "./storage";
 import { LEVEL_TUNING_KEYS } from "./storage";
 import { DEFAULT_SETTING_VALUES } from "./settings";
 import { restoreReplyFailed } from "./backup-restore";
@@ -151,12 +152,14 @@ export class MockSerial extends EventEmitter {
   private readonly crsfTelemetry = new MockCrsfTelemetry();
   /** N12 PID extras (schema 14, scope ...,crsf_telemetry,pid_extras). */
   private readonly pidExtras = new MockPidExtras();
+  /** P3 Anti-Gravity and D-Min (schema 14, scope ...,profiles,antigravity_dmin). Live = active PID profile. */
+  private readonly antigravityDmin = new MockAntigravityDmin();
   /** P2 PID and rate profiles (schema 14, scope ...,pid_extras,profiles). The live values stay in settings / pidExtras. */
   private readonly profiles = new MockProfiles({
-    read: (k) => (isPidExtrasKey(k) ? this.pidExtras.value(k) : this.settings[k as SettingsKey]),
-    write: (k, v) => { if (isPidExtrasKey(k)) this.pidExtras.setValue(k, v); else this.settings[k as SettingsKey] = v; },
-    defaultValue: (k) => (isPidExtrasKey(k) ? PID_EXTRAS_DEFAULTS[k] : DEFAULT_SETTING_VALUES[k as SettingsKey]),
-    format: (k, v) => (isPidExtrasKey(k) ? formatFw9g(v) : formatFwFloat(v)),
+    read: (k) => (isAntigravityDminKey(k) ? this.antigravityDmin.value(k) : isPidExtrasKey(k) ? this.pidExtras.value(k) : this.settings[k as SettingsKey]),
+    write: (k, v) => { if (isAntigravityDminKey(k)) this.antigravityDmin.setValue(k, v); else if (isPidExtrasKey(k)) this.pidExtras.setValue(k, v); else this.settings[k as SettingsKey] = v; },
+    defaultValue: (k) => (isAntigravityDminKey(k) ? ANTIGRAVITY_DMIN_DEFAULTS[k] : isPidExtrasKey(k) ? PID_EXTRAS_DEFAULTS[k] : DEFAULT_SETTING_VALUES[k as SettingsKey]),
+    format: (k, v) => (isAntigravityDminKey(k) || isPidExtrasKey(k) ? formatFw9g(v) : formatFwFloat(v)),
   });
   private readonly scopeText: string;
   private scope(): string { return this.scopeText; }
@@ -333,7 +336,8 @@ export class MockSerial extends EventEmitter {
       if (full || current !== baseline) lines.push(cmd);
     });
     /* P2: all six profiles, then the active selectors, as the last block. */
-    if (profiles) lines.push(...this.profiles.exportLines(full));
+    /* P3 keys are listed only when the scope advertises antigravity_dmin (pre-P3 firmware has none). */
+    if (profiles) lines.push(...this.profiles.exportLines(full).filter((l) => scopeHasAntigravityDmin(this.scope()) || !/^set (?:antigravity_|d_min_)/.test(l)));
     lines.push("# config_end: 1");
     return lines.join("\r\n") + "\r\n";
   }
@@ -388,6 +392,7 @@ export class MockSerial extends EventEmitter {
     this.modesPorts.reset();
     this.settings = cloneDefaultSettingValues();
     this.pidExtras.reset();
+    this.antigravityDmin.reset();
     this.profiles.reset();
     this.storageState = "saved";
     this.dshotKbps = 300;
@@ -520,6 +525,7 @@ export class MockSerial extends EventEmitter {
     {const bc=this.beaconSettings.handle(line,this.armed,this.bench.active);if(bc!==null){if(line.startsWith("set ")&&!restoreReplyFailed(bc))this.markDirty();this.emitData(bc);return;}}
     {const lt=this.levelTuning.handle(line,this.armed,this.bench.active);if(lt!==null){if(line.startsWith("set ")&&!restoreReplyFailed(lt))this.markDirty();this.emitData(lt);return;}}
     {const ct=this.crsfTelemetry.handle(line,this.armed,this.bench.active);if(ct!==null){if(line.startsWith("set ")&&!restoreReplyFailed(ct))this.markDirty();this.emitData(ct);return;}}
+    if(scopeHasAntigravityDmin(this.scope())){const ag=this.antigravityDmin.handle(line,this.armed,this.bench.active);if(ag!==null){if(line.startsWith("set ")&&!restoreReplyFailed(ag))this.markDirty();this.emitData(ag);return;}}
     {const pe=this.pidExtras.handle(line,this.armed,this.bench.active);if(pe!==null){if(line.startsWith("set ")&&!restoreReplyFailed(pe))this.markDirty();this.emitData(pe);return;}}
     if(scopeHasProfiles(this.scope())){const pf=this.profiles.handle(line,this.armed,this.bench.active);if(pf!==null){if(line.startsWith("set ")&&!restoreReplyFailed(pf))this.markDirty();this.emitData(pf);return;}}
     {const md=this.motorDirection.handle(line,this.armed,this.bench.active);if(md!==null){if(line.startsWith("set ")&&!restoreReplyFailed(md))this.markDirty();this.emitData(md);return;}}
