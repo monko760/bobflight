@@ -22,7 +22,7 @@ static void cmd_storage(void)
     int n = snprintf(buf, sizeof(buf),
         "storage_api: 1\r\nbackend: %s\r\nschema: %u\r\nstate: %s\r\n"
         "dirty: %u\r\ngeneration: %lu\r\nlast_error: %s\r\n"
-        "scope: pid_rates,receiver_uart,receiver_map,mode_ranges,control_selection,accel_calibration,power,dshot,min_throttle,airmode,gyro_lpf_hz,dterm_lpf_hz,pid_yaw_d,loop_rate_hz,gyro_notch1_hz,gyro_notch1_cutoff_hz,gyro_notch2_hz,gyro_notch2_cutoff_hz,rpm_filter_harmonics,rpm_filter_min_hz,rpm_filter_q_x100,motor_poles,motor_direction,align_board_roll,align_board_pitch,align_board_yaw,actual_rates,failsafe,beacon,modes_aux,level_tuning,crsf_telemetry,pid_extras,profiles,antigravity_dmin\r\n"
+        "scope: pid_rates,receiver_uart,receiver_map,mode_ranges,control_selection,accel_calibration,power,dshot,min_throttle,airmode,gyro_lpf_hz,dterm_lpf_hz,pid_yaw_d,loop_rate_hz,gyro_notch1_hz,gyro_notch1_cutoff_hz,gyro_notch2_hz,gyro_notch2_cutoff_hz,rpm_filter_harmonics,rpm_filter_min_hz,rpm_filter_q_x100,motor_poles,motor_direction,align_board_roll,align_board_pitch,align_board_yaw,actual_rates,failsafe,beacon,modes_aux,level_tuning,crsf_telemetry,pid_extras,profiles,antigravity_dmin,throttle_shaping\r\n"
         "armed: %u\r\nbench_active: %u\r\ncalibration_active: %u\r\nflight_enabled: %u\r\n"
         /* Additive (D1): after every field existing parsers read, before the end marker. */
         "accel_cal_saved: %s\r\n"
@@ -99,7 +99,12 @@ static bool export_profiles(char *out, size_t cap, size_t *used, bool full, cons
         for (unsigned i = 0; (key = key_name(i)) != NULL; ++i) {
             float value, def;
             if (!config_profile_get(p, key, &value) || !config_profile_default(key, &def)) return false;
-            if ((full || value != def) && !export_append(out, cap, used, "set %s %.9g\r\n", key, (double)value)) return false;
+            if (full || value != def) {
+                /* P4: throttle_limit_type is exported as its token off|scale|clip. */
+                if (config_throttle_shaping_key_is_enum(key)) {
+                    if (!export_append(out, cap, used, "set %s %s\r\n", key, config_throttle_limit_type_name((unsigned)value))) return false;
+                } else if (!export_append(out, cap, used, "set %s %.9g\r\n", key, (double)value)) return false;
+            }
         }
     }
     if (selectors && current != active) return export_append(out, cap, used, "set %s %u\r\n", selector, active);
@@ -117,7 +122,7 @@ static void cmd_config_export(bool full)
     bool ok = export_append(out, sizeof(out), &used,
         "# bobflight_config: 1\r\n# schema: %u\r\n# board: %s\r\n"
         "# firmware: %s\r\n# kind: %s\r\n# mode_count: %u\r\n"
-        "# scope: pid_rates,receiver_uart,receiver_map,mode_ranges,control_selection,accel_calibration,power,dshot,min_throttle,airmode,gyro_lpf_hz,dterm_lpf_hz,pid_yaw_d,loop_rate_hz,gyro_notch1_hz,gyro_notch1_cutoff_hz,gyro_notch2_hz,gyro_notch2_cutoff_hz,rpm_filter_harmonics,rpm_filter_min_hz,rpm_filter_q_x100,motor_poles,motor_direction,align_board_roll,align_board_pitch,align_board_yaw,actual_rates,failsafe,beacon,modes_aux,level_tuning,crsf_telemetry,pid_extras,profiles,antigravity_dmin\r\n"
+        "# scope: pid_rates,receiver_uart,receiver_map,mode_ranges,control_selection,accel_calibration,power,dshot,min_throttle,airmode,gyro_lpf_hz,dterm_lpf_hz,pid_yaw_d,loop_rate_hz,gyro_notch1_hz,gyro_notch1_cutoff_hz,gyro_notch2_hz,gyro_notch2_cutoff_hz,rpm_filter_harmonics,rpm_filter_min_hz,rpm_filter_q_x100,motor_poles,motor_direction,align_board_roll,align_board_pitch,align_board_yaw,actual_rates,failsafe,beacon,modes_aux,level_tuning,crsf_telemetry,pid_extras,profiles,antigravity_dmin,throttle_shaping\r\n"
         "# excludes: gyro_calibration\r\n",
         (unsigned)CONFIG_STORE_SCHEMA, b ? b->board_id : "unknown", BOBFLIGHT_VERSION_STRING, full ? "dump" : "diff", (unsigned)MODE_COUNT);
     gyro_calibration_info_t cal;gyro_calibration_info(&cal);

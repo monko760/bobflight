@@ -98,7 +98,7 @@ static void test_defaults_single_source(void){
  /* Every config key is exported exactly once (no second table): shared keys from
   * g_export_keys, the other 19 (P/I/D, dterm_lpf_hz, rates) from the P2 profile key lists. */
  const size_t shared=sizeof(g_export_keys)/sizeof(g_export_keys[0]);
- CHECK(shared+10u+CONFIG_RATE_PROFILE_KEY_COUNT==config_key_count(),"export key count %zu + 19 vs %zu",shared,config_key_count());
+ CHECK(shared+10u+9u==config_key_count(),"export key count %zu + 19 vs %zu",shared,config_key_count());
  for(size_t i=0;i<config_key_count();i++){unsigned found=0;const char *k=config_key_name(i),*n;
   for(size_t j=0;j<shared;j++)if(!strcmp(g_export_keys[j],k))found++;
   for(unsigned j=0;(n=config_pid_profile_key_name(j))!=NULL;j++)if(!strcmp(n,k))found++;

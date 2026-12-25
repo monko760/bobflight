@@ -63,6 +63,8 @@ size_t config_key_count(void){return sizeof(g_config_keys)/sizeof(g_config_keys[
 const char *config_key_name(size_t idx){if(idx<config_key_count())return g_config_keys[idx];return NULL;}
 
 static void profiles_reset(void);
+void config_throttle_shaping_defaults(void);
+bool config_is_throttle_shaping_key(const char *key);
 void config_defaults(void){
  g_cfg=g_defaults;
  g_motor_direction=MOTOR_DIRECTION_PROPS_OUT;
@@ -109,6 +111,8 @@ bool config_defaults_group(const char *group){
  /* Direct writes: each default is valid as a set (notch pairs reset together). */
  for(size_t i=0;i<n;i++){float v;(void)config_get_default_key(k[i],&v);
   if(!strcmp(k[i],"airmode"))g_cfg.airmode=(uint8_t)v;else *slot_for(k[i])=v;}
+ /* P4: the throttle shaping keys belong to the active rate profile and reset with it. */
+ if(!strcmp(group,"rates"))config_throttle_shaping_defaults();
  return true;
 }
 
@@ -419,7 +423,8 @@ static const char *const g_pid_profile_keys[CONFIG_PID_PROFILE_KEY_COUNT]={
  "antigravity_gain","antigravity_cutoff_hz","d_min_roll","d_min_pitch","d_min_yaw","d_min_gain","d_min_advance"};
 static const char *const g_rate_profile_keys[CONFIG_RATE_PROFILE_KEY_COUNT]={
  "rate_max_roll","rate_max_pitch","rate_max_yaw","rate_center_roll","rate_center_pitch","rate_center_yaw",
- "rate_expo_roll","rate_expo_pitch","rate_expo_yaw"};
+ "rate_expo_roll","rate_expo_pitch","rate_expo_yaw",
+ "throttle_mid","throttle_expo","throttle_limit_type","throttle_limit_percent","throttle_boost"};
 /* Zero-initialised at boot; config_init() -> config_defaults() fills them before any use. */
 static float g_pid_slots[CONFIG_PROFILE_COUNT][CONFIG_PID_PROFILE_KEY_COUNT];
 static float g_rate_slots[CONFIG_PROFILE_COUNT][CONFIG_RATE_PROFILE_KEY_COUNT];
@@ -429,10 +434,11 @@ static int key_in(const char *const *keys,unsigned count,const char *key){
  for(unsigned i=0;i<count;i++)if(!strcmp(key,keys[i]))return (int)i;
  return -1;
 }
-static bool live_get(const char *key,float *out){return config_is_antigravity_dmin_key(key)?config_antigravity_dmin_get(key,out):config_is_pid_extras_key(key)?config_pid_extras_get(key,out):config_get_key(key,out);}
-static bool live_set(const char *key,float v){return config_is_antigravity_dmin_key(key)?config_antigravity_dmin_set(key,v):config_is_pid_extras_key(key)?config_pid_extras_set(key,v):config_set_key(key,v);}
+static bool live_get(const char *key,float *out){return config_is_throttle_shaping_key(key)?config_throttle_shaping_get(key,out):config_is_antigravity_dmin_key(key)?config_antigravity_dmin_get(key,out):config_is_pid_extras_key(key)?config_pid_extras_get(key,out):config_get_key(key,out);}
+static bool live_set(const char *key,float v){return config_is_throttle_shaping_key(key)?config_throttle_shaping_set(key,v):config_is_antigravity_dmin_key(key)?config_antigravity_dmin_set(key,v):config_is_pid_extras_key(key)?config_pid_extras_set(key,v):config_set_key(key,v);}
 bool config_profile_default(const char *key,float *out){
  if(key_in(g_pid_profile_keys,CONFIG_PID_PROFILE_KEY_COUNT,key)<0&&key_in(g_rate_profile_keys,CONFIG_RATE_PROFILE_KEY_COUNT,key)<0)return false;
+ if(config_is_throttle_shaping_key(key))return config_throttle_shaping_default(key,out);
  return config_is_antigravity_dmin_key(key)?config_antigravity_dmin_default(key,out):config_is_pid_extras_key(key)?config_pid_extras_default(key,out):config_get_default_key(key,out);
 }
 static void profiles_reset(void){
@@ -443,6 +449,7 @@ static void profiles_reset(void){
  }
  config_pid_extras_defaults();
  config_antigravity_dmin_defaults();
+ config_throttle_shaping_defaults();
 }
 unsigned config_pid_profile(void){return g_pid_active+1u;}
 unsigned config_rate_profile(void){return g_rate_active+1u;}
@@ -522,3 +529,41 @@ unsigned config_antigravity_cutoff_hz(void){return (unsigned)g_agd[1];}
 float config_d_min(unsigned axis){return axis<3u?g_agd[2u+axis]:0.f;}
 unsigned config_d_min_gain(void){return (unsigned)g_agd[5];}
 unsigned config_d_min_advance(void){return (unsigned)g_agd[6];}
+
+/* P4 throttle shaping and limit (see config.h). Order: mid, expo, limit type, limit percent, boost. */
+static const char *const g_ts_keys[CONFIG_THROTTLE_SHAPING_COUNT]={
+ "throttle_mid","throttle_expo","throttle_limit_type","throttle_limit_percent","throttle_boost"};
+static const float g_ts_defaults[CONFIG_THROTTLE_SHAPING_COUNT]={50.f,0.f,0.f,100.f,0.f};
+static float g_ts[CONFIG_THROTTLE_SHAPING_COUNT]={50.f,0.f,0.f,100.f,0.f};
+static int ts_index(const char *key){
+ if(!key)return -1;
+ for(int i=0;i<(int)CONFIG_THROTTLE_SHAPING_COUNT;i++)if(!strcmp(key,g_ts_keys[i]))return i;
+ return -1;
+}
+bool config_is_throttle_shaping_key(const char *key){return ts_index(key)>=0;}
+bool config_throttle_shaping_key_is_enum(const char *key){return ts_index(key)==2;}
+const char *config_throttle_shaping_key_name(unsigned index){return index<CONFIG_THROTTLE_SHAPING_COUNT?g_ts_keys[index]:NULL;}
+bool config_throttle_shaping_get(const char *key,float *out){int i=ts_index(key);if(i<0||!out)return false;*out=g_ts[i];return true;}
+bool config_throttle_shaping_default(const char *key,float *out){int i=ts_index(key);if(i<0||!out)return false;*out=g_ts_defaults[i];return true;}
+bool config_throttle_shaping_value_valid(const char *key,float v){
+ int i=ts_index(key);
+ if(i<0||!isfinite(v)||v!=floorf(v))return false;
+ if(i==2)return v>=0.f&&v<=2.f;
+ if(i==3)return v>=25.f&&v<=100.f;
+ return v>=0.f&&v<=100.f;
+}
+bool config_throttle_shaping_set(const char *key,float v){int i=ts_index(key);if(i<0||!config_throttle_shaping_value_valid(key,v))return false;g_ts[i]=(float)(int)v;return true;}
+void config_throttle_shaping_defaults(void){for(int i=0;i<(int)CONFIG_THROTTLE_SHAPING_COUNT;i++)g_ts[i]=g_ts_defaults[i];}
+const char *config_throttle_limit_type_name(unsigned type){return type==0u?"off":type==1u?"scale":type==2u?"clip":NULL;}
+bool config_throttle_limit_type_parse(const char *token,unsigned *out){
+ if(!token||!out)return false;
+ if(!strcmp(token,"off")){*out=0u;return true;}
+ if(!strcmp(token,"scale")){*out=1u;return true;}
+ if(!strcmp(token,"clip")){*out=2u;return true;}
+ return false;
+}
+unsigned config_throttle_mid(void){return (unsigned)g_ts[0];}
+unsigned config_throttle_expo(void){return (unsigned)g_ts[1];}
+unsigned config_throttle_limit_type(void){return (unsigned)g_ts[2];}
+unsigned config_throttle_limit_percent(void){return (unsigned)g_ts[3];}
+unsigned config_throttle_boost(void){return (unsigned)g_ts[4];}

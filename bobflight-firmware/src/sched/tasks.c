@@ -20,6 +20,7 @@
 #include "flight/pid_diag.h"
 #include "flight/mixer.h"
 #include "flight/config.h"
+#include "flight/throttle_shaping.h"
 #include "flight/rates.h"
 #include "flight/arming.h"
 #include "flight/failsafe.h"
@@ -358,9 +359,11 @@ void loop_pid(void)
     const bool idle_i_reset = arming_state()==ARM_ARMED && sticks[3]<0.05f && !airmode_on;
     if(arming_state()!=ARM_ARMED){
         pid_init();g_pid=(pid_axis_out_t){0};have_pid_time=false;
+        throttle_shaping_reset(); /* P4: boost state never carries across a disarm */
     } else if(pid_first){
         /* Prime after startup/disarm/low-throttle (non-airmode); no invented first interval. */
         pid_init();g_pid=(pid_axis_out_t){0};
+        throttle_shaping_reset(); /* P4 */
     } else {
         pid_set_dt((float)pid_elapsed*0.000001f);
         pid_set_d_dt_floor(nominal_pid_dt());
@@ -382,8 +385,23 @@ void loop_mixer_dshot(void)
     /* Use the same failsafe throttle override as the PID task.
      * Receiver memory intentionally retains the last real pilot frame. */
     float failsafe_sticks[4] = {0.f, 0.f, 0.f, 0.f};
-    if (failsafe_command_override(failsafe_sticks))
+    const bool fs_throttle = failsafe_command_override(failsafe_sticks);
+    if (fs_throttle) {
         throttle = failsafe_sticks[3];
+        /* HOLD keeps the pilot's last stick: keep its curve and limit too (no boost),
+         * so losing the link never raises motor output. LAND throttle stays as set. */
+        if (failsafe_stage() == FAILSAFE_STAGE_HOLD)
+            throttle = throttle_shape_limit(throttle);
+    }
+
+    /* P4 throttle shaping, limit and boost: live pilot throttle in normal flight only.
+     * Never applied to the failsafe throttle override, and bench output below
+     * replaces the mixer result, so neither is shaped. Disarmed, the state resets. */
+    if (arming_state() == ARM_ARMED && !fs_throttle) {
+        throttle = throttle_shaping_apply(throttle, nominal_pid_dt());
+    } else if (arming_state() != ARM_ARMED || fs_throttle) {
+        throttle_shaping_reset();
+    }
 
     /* Failsafe's own disarm (DROP / land timer) is what stops motors;
      * PROCEDURE(LAND) must reach the mixer with its descent throttle. */

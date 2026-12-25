@@ -87,3 +87,4 @@ export {
 } from "./commandGate";
 export type { GateErrorCode, GatePriority, GateRunOptions, YieldToUrgent } from "./commandGate";
 export {scopeHasAntigravityDmin,STORAGE_SCOPE_V14_P3,ANTIGRAVITY_DMIN_KEYS,ANTIGRAVITY_DMIN_DEFAULTS,ANTIGRAVITY_DMIN_BOUNDS,isAntigravityDminKey,antigravityDminKeyIsFloat,validateAntigravityDminValue,antigravityDminExportValueValid,isAntigravityDminCliCommand,type AntigravityDminKey} from "@bobflight/protocol";
+export {scopeHasThrottleShaping,STORAGE_SCOPE_V14_P4,THROTTLE_SHAPING_KEYS,THROTTLE_SHAPING_DEFAULTS,THROTTLE_SHAPING_BOUNDS,THROTTLE_LIMIT_TYPES,isThrottleShapingKey,isThrottleLimitType,throttleShapingExportValueValid,isThrottleShapingCliCommand,shapeThrottle,throttleActiveCeiling,evaluateThrottleCurve,type ThrottleShapingKey,type ThrottleLimitType,type ThrottleCurveSettings} from "@bobflight/protocol";

@@ -57,7 +57,8 @@
     "test:pid-idle-warnings": "node scripts/run-pid-idle-warnings.mjs",
     "test:n12-pid-extras": "node scripts/run-n12-pid-extras.mjs",
     "test:p2-profiles": "node scripts/run-p2-profiles.mjs",
-    "test:p3-antigravity-dmin": "node scripts/run-p3-antigravity-dmin.mjs"
+    "test:p3-antigravity-dmin": "node scripts/run-p3-antigravity-dmin.mjs",
+    "test:p4-throttle-shaping": "node scripts/run-p4-throttle-shaping.mjs"
   },
   "dependencies": {
     "@bobflight/protocol": "file:../protocol",

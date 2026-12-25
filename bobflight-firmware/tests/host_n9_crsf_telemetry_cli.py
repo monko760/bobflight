@@ -57,8 +57,8 @@ lines, _ = run(['set crsf_telemetry 0', 'dump all', 'diff all'])
 assert [l for l in lines if l.startswith('set crsf_telemetry')] == ['set crsf_telemetry 0', 'set crsf_telemetry 0'], lines
 lines, _ = run(['storage', 'diff all', 'dump all'])
 scopes = values(lines, 'scope') + values(lines, '# scope')
-assert len(scopes) == 3 and all(s.endswith(',actual_rates,failsafe,beacon,modes_aux,level_tuning,crsf_telemetry,pid_extras,profiles,antigravity_dmin') for s in scopes), scopes
-assert all(len(s.split(',')) == 35 for s in scopes), scopes
+assert len(scopes) == 3 and all(s.endswith(',actual_rates,failsafe,beacon,modes_aux,level_tuning,crsf_telemetry,pid_extras,profiles,antigravity_dmin,throttle_shaping') for s in scopes), scopes
+assert all(len(s.split(',')) == 36 for s in scopes), scopes
 
 # Worst-case export.
 worst = ['set rate_max_roll 1234.567', 'set rate_max_pitch 1234.567', 'set rate_max_yaw 1234.567',

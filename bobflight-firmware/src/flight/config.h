@@ -227,7 +227,7 @@ unsigned config_iterm_relax_cutoff_hz(void);
  * min_throttle, airmode and every other setting are shared by all profiles. */
 #define CONFIG_PROFILE_COUNT 3u
 #define CONFIG_PID_PROFILE_KEY_COUNT 24u
-#define CONFIG_RATE_PROFILE_KEY_COUNT 9u
+#define CONFIG_RATE_PROFILE_KEY_COUNT 14u /* 9 rates + 5 P4 throttle shaping keys */
 /** Active profile, 1..3. */
 unsigned config_pid_profile(void);
 unsigned config_rate_profile(void);
@@ -269,6 +269,38 @@ unsigned config_antigravity_cutoff_hz(void);
 float config_d_min(unsigned axis);
 unsigned config_d_min_gain(void);
 unsigned config_d_min_advance(void);
+
+/* P4 throttle shaping and limit (schema 14, append-only; LAYOUT_BYTES 628 -> 688).
+ * Per RATE profile, stored after the P3 blocks. Defaults are neutral: the mixer
+ * receives the pilot throttle exactly as before P4.
+ *   throttle_mid           0..100    default 50   integer %; centre m where expo flattens
+ *   throttle_expo          0..100    default 0    integer %; 0 = linear identity
+ *   throttle_limit_type    off|scale|clip default off (stored 0|1|2)
+ *   throttle_limit_percent 25..100   default 100  integer %; ceiling for scale / clip
+ *   throttle_boost         0..100    default 0    integer; transient boost on rapid stick moves (0 = off)
+ * defaults rates resets the five keys of the active rate profile (the frozen
+ * defaults_key reply list is unchanged); config_defaults() resets all three. */
+#define CONFIG_THROTTLE_SHAPING_COUNT 5u
+#define CONFIG_THROTTLE_LIMIT_OFF 0u
+#define CONFIG_THROTTLE_LIMIT_SCALE 1u
+#define CONFIG_THROTTLE_LIMIT_CLIP 2u
+bool config_is_throttle_shaping_key(const char *key);
+/** True for throttle_limit_type (CLI value is the token off|scale|clip). */
+bool config_throttle_shaping_key_is_enum(const char *key);
+const char *config_throttle_shaping_key_name(unsigned index);
+bool config_throttle_shaping_get(const char *key, float *out);
+bool config_throttle_shaping_default(const char *key, float *out);
+bool config_throttle_shaping_value_valid(const char *key, float value);
+bool config_throttle_shaping_set(const char *key, float value);
+/** Reset the five keys of the active rate profile. */
+void config_throttle_shaping_defaults(void);
+const char *config_throttle_limit_type_name(unsigned type);
+bool config_throttle_limit_type_parse(const char *token, unsigned *out);
+unsigned config_throttle_mid(void);
+unsigned config_throttle_expo(void);
+unsigned config_throttle_limit_type(void);
+unsigned config_throttle_limit_percent(void);
+unsigned config_throttle_boost(void);
 
 /* Upper bound of one `dump all` / `diff all` reply, also CONFIG_EXPORT_MAX_BYTES in the
  * Configurator (protocol/src/storage.ts). The USB CDC transmit FIFO holds a whole one. */

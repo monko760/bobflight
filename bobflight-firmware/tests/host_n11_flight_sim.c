@@ -165,6 +165,7 @@ static void boot(control_mode_t mode)
     config_level_defaults(); /* no angle/horizon settings leak between scenarios */
     config_pid_extras_defaults(); /* N12: no PID extras leak between scenarios or runs */
     config_antigravity_dmin_defaults(); /* P3: neutral Anti-Gravity / D-Min unless a scenario sets them */
+    config_throttle_shaping_defaults(); /* P4: neutral throttle shaping unless a scenario sets it */
     config_failsafe_defaults();
     mode_range_init();
     rx_init();
@@ -206,7 +207,7 @@ typedef struct {
     char metrics[900];
     bool pass;
 } result_t;
-static result_t results[10];
+static result_t results[11];
 static int nresults;
 
 static void record(const char *name, bool pass, const char *fmt, ...)
@@ -1284,8 +1285,211 @@ static void sc_p3(void)
            hi_gain.step_peak_d, no_gain.step_peak_d, adv.step_peak_d, no_adv.step_peak_d);
 }
 
+/* ---------------- P4 throttle shaping and limit ---------------- */
+
+static float motor_mean(void) { return 0.25f * (motors_cmd[0] + motors_cmd[1] + motors_cmd[2] + motors_cmd[3]); }
+
+static void p4_set(const char *key, float v) { CHECK(config_throttle_shaping_set(key, v)); }
+
+/* Steady mean motor output at stick throttle t (hover-height start, short window). */
+static float p4_steady(float t, unsigned mid, unsigned expo, unsigned type, unsigned limit, unsigned boost, float *peak_out)
+{
+    boot(CONTROL_MODE_ACRO);
+    p4_set("throttle_mid", (float)mid);
+    p4_set("throttle_expo", (float)expo);
+    p4_set("throttle_limit_type", (float)type);
+    p4_set("throttle_limit_percent", (float)limit);
+    p4_set("throttle_boost", (float)boost);
+    takeoff_hover();
+    run_s(1.0f);
+    rc_cmd[3] = t;
+    run_s(0.6f);
+    double acc = 0.0;
+    float peak = 0.f;
+    for (int i = 0; i < 400; i++) {
+        sim_tick();
+        const float m = motor_mean();
+        acc += m;
+        if (m > peak) peak = m;
+    }
+    if (peak_out) *peak_out = peak;
+    CHECK(arming_state() == ARM_ARMED);
+    disarm_end();
+    return (float)(acc / 400.0);
+}
+
+/* Rapid throttle punch from hover to full stick: peak mean motor output in the first
+ * 60 ms (boost transient) and after 0.5 s (settled). */
+static void p4_punch(unsigned type, unsigned limit, unsigned boost, float *early, float *settled)
+{
+    boot(CONTROL_MODE_ACRO);
+    p4_set("throttle_limit_type", (float)type);
+    p4_set("throttle_limit_percent", (float)limit);
+    p4_set("throttle_boost", (float)boost);
+    takeoff_hover();
+    run_s(1.5f);
+    rc_cmd[3] = 0.8f;
+    float e = 0.f, s = 0.f;
+    for (int i = 0; i < (int)(0.6f * 4000); i++) {
+        sim_tick();
+        const float m = motor_mean();
+        if (i < (int)(0.06f * 4000) && m > e) e = m;
+        if (i > (int)(0.5f * 4000)) s = m;
+    }
+    *early = e;
+    *settled = s;
+    CHECK(arming_state() == ARM_ARMED);
+    disarm_end();
+}
+
+static void sc_p4(void)
+{
+    int before = g_fail;
+    /* Mid/expo: flatter around throttle_mid, unchanged endpoints and unchanged at expo 0. */
+    const float lin_mid = p4_steady(0.50f, 50, 0, 0, 100, 0, NULL);
+    const float lin_up = p4_steady(0.56f, 50, 0, 0, 100, 0, NULL);
+    const float ex_mid = p4_steady(0.50f, 50, 80, 0, 100, 0, NULL);
+    const float ex_up = p4_steady(0.56f, 50, 80, 0, 100, 0, NULL);
+    const float lin_full = p4_steady(1.0f, 50, 0, 0, 100, 0, NULL);
+    const float ex_full = p4_steady(1.0f, 50, 80, 0, 100, 0, NULL);
+    CHECK(lin_up - lin_mid > 0.03f);
+    CHECK(ex_up - ex_mid < 0.6f * (lin_up - lin_mid));   /* hover sensitivity reduced */
+    CHECK(ex_up > ex_mid);                               /* still monotonic */
+    CHECK(fabsf(ex_mid - lin_mid) < 0.01f);              /* mid point maps to itself */
+    CHECK(fabsf(ex_full - lin_full) < 0.01f);            /* endpoint 1 -> 1 */
+
+    /* Limit: scale compresses proportionally, clip caps at the ceiling. */
+    const float full_off = lin_full;
+    const float half_off = p4_steady(0.5f, 50, 0, 0, 100, 0, NULL);
+    const float full_scale = p4_steady(1.0f, 50, 0, 1, 60, 0, NULL);
+    const float half_scale = p4_steady(0.5f, 50, 0, 1, 60, 0, NULL);
+    const float full_clip = p4_steady(1.0f, 50, 0, 2, 60, 0, NULL);
+    const float half_clip = p4_steady(0.5f, 50, 0, 2, 60, 0, NULL);
+    const float low_clip = p4_steady(0.3f, 50, 0, 2, 60, 0, NULL);
+    const float low_off = p4_steady(0.3f, 50, 0, 0, 100, 0, NULL);
+    CHECK(full_scale < 0.75f * full_off);                 /* ceiling enforced */
+    CHECK(fabsf(full_scale - half_scale - 0.6f * (full_off - half_off)) < 0.03f); /* proportional */
+    CHECK(full_clip < 0.75f * full_off);
+    CHECK(fabsf(half_clip - half_off) < 0.01f);          /* below the ceiling clip changes nothing */
+    CHECK(fabsf(full_clip - full_scale) < 0.02f);         /* full stick reaches the same ceiling */
+    CHECK(fabsf(low_clip - low_off) < 0.01f);             /* below the ceiling clip changes nothing */
+    CHECK(half_scale < half_off - 0.1f);
+
+    /* Boost: transient punch above the settled output, never above the active ceiling. */
+    float e0 = 0.f, s0 = 0.f, e1 = 0.f, s1 = 0.f, e2 = 0.f, s2 = 0.f, e3 = 0.f, s3 = 0.f;
+    p4_punch(0, 100, 0, &e0, &s0);
+    p4_punch(0, 100, 100, &e1, &s1);
+    p4_punch(2, 60, 0, &e2, &s2);
+    p4_punch(2, 60, 100, &e3, &s3);
+    CHECK(e1 > e0 + 0.02f);                               /* boost adds a transient */
+    CHECK(fabsf(s1 - s0) < 0.02f);                        /* decays once the stick settles */
+    CHECK(e3 <= s2 + 0.01f && e3 <= e2 + 0.01f);          /* clip ceiling holds during the punch */
+    CHECK(fabsf(e2 - s2) < 0.01f);
+
+
+    /* Failsafe HOLD keeps the pilot's shaped and limited throttle, without boost.
+     * LAND keeps failsafe_throttle unshaped. DROP cuts the motors. */
+    float hold_before[3] = {0}, hold_during[3] = {0};
+    for (unsigned type = 0; type < 3; type++) {
+        boot(CONTROL_MODE_ACRO);
+        p4_set("throttle_mid", 50.f);
+        p4_set("throttle_expo", 0.f);
+        p4_set("throttle_limit_type", (float)type);
+        p4_set("throttle_limit_percent", 40.f);
+        p4_set("throttle_boost", 100.f);
+        CHECK(config_set_failsafe_procedure(FAILSAFE_PROCEDURE_DROP));
+        CHECK(config_failsafe_set("failsafe_delay_ms", 1000.f));
+        takeoff_hover();
+        run_s(1.0f);
+        rc_cmd[3] = 0.9f;
+        run_s(0.8f);
+        double acc = 0.0;
+        for (int i = 0; i < 200; i++) { sim_tick(); acc += motor_mean(); }
+        hold_before[type] = (float)(acc / 200.0);
+        link_up = false;
+        int saw_hold = 0;
+        acc = 0.0; int n = 0;
+        for (int i = 0; i < (int)(0.9f * 4000); i++) {
+            sim_tick();
+            if (failsafe_stage() == FAILSAFE_STAGE_HOLD && (int)(hal_millis()) > 0) {
+                saw_hold = 1;
+                if (i > (int)(0.35f * 4000)) { acc += motor_mean(); n++; }
+            }
+        }
+        CHECK(saw_hold);
+        CHECK(failsafe_stage() == FAILSAFE_STAGE_HOLD);
+        hold_during[type] = n ? (float)(acc / n) : -1.f;
+        CHECK(fabsf(hold_during[type] - hold_before[type]) < 0.03f);
+        if (type != 0) CHECK(hold_during[type] < 0.55f);
+        link_up = true;
+        disarm_end();
+    }
+    CHECK(fabsf(hold_before[0] - 0.9f) < 0.05f);
+
+    /* LAND procedure throttle is the configured failsafe_throttle, not shaped. */
+    boot(CONTROL_MODE_ACRO);
+    p4_set("throttle_limit_type", 1.f);
+    p4_set("throttle_limit_percent", 40.f);
+    p4_set("throttle_expo", 0.f);
+    CHECK(config_set_failsafe_procedure(FAILSAFE_PROCEDURE_LAND));
+    CHECK(config_failsafe_set("failsafe_delay_ms", 200.f));
+    CHECK(config_failsafe_set("failsafe_off_delay_ms", 2000.f));
+    CHECK(config_failsafe_set("failsafe_throttle", 0.30f));
+    takeoff_hover();
+    run_s(1.0f);
+    rc_cmd[3] = 0.9f;
+    run_s(0.6f);
+    link_up = false;
+    float land_mean = 0.f; int land_n = 0;
+    for (int i = 0; i < (int)(1.6f * 4000); i++) {
+        sim_tick();
+        if (failsafe_stage() == FAILSAFE_STAGE_PROCEDURE && arming_state() == ARM_ARMED) {
+            land_mean += motor_mean(); land_n++;
+        }
+    }
+    if (land_n) land_mean /= (float)land_n;
+    CHECK(land_n > 100);
+    CHECK(fabsf(land_mean - 0.30f) < 0.03f);
+    link_up = true;
+    disarm_end();
+
+    /* DROP after the hold window cuts motors even with a throttle limit. */
+    boot(CONTROL_MODE_ACRO);
+    p4_set("throttle_limit_type", 2.f);
+    p4_set("throttle_limit_percent", 40.f);
+    CHECK(config_set_failsafe_procedure(FAILSAFE_PROCEDURE_DROP));
+    CHECK(config_failsafe_set("failsafe_delay_ms", 300.f));
+    takeoff_hover();
+    run_s(1.0f);
+    rc_cmd[3] = 0.9f;
+    run_s(0.5f);
+    link_up = false;
+    float drop_max = 1.f;
+    int drop_cut = 0;
+    for (int i = 0; i < (int)(1.5f * 4000); i++) {
+        sim_tick();
+        if (arming_state() != ARM_ARMED) {
+            drop_cut = 1;
+            drop_max = 0.f;
+            for (int m = 0; m < 4; m++) if (motors_cmd[m] > drop_max) drop_max = motors_cmd[m];
+        }
+    }
+    CHECK(drop_cut);
+    CHECK(drop_max == 0.f);
+    link_up = true;
+    disarm_end();
+    /* Keep the next run on the same millisecond phase as the existing drop window. */
+    run_s(0.25f);
+
+    record("p4_throttle_shaping", g_fail == before,
+           "expo80 hover step %.4f vs linear %.4f, mid %.4f/%.4f, full %.4f/%.4f | full off %.4f scale60 %.4f clip60 %.4f, half scale %.4f clip %.4f off %.4f | punch early %.4f -> boost %.4f, settled %.4f/%.4f, clip60 punch %.4f boost %.4f | HOLD off/scale/clip %.4f/%.4f/%.4f -> %.4f/%.4f/%.4f, LAND %.4f, DROP max %.4f",
+           ex_up - ex_mid, lin_up - lin_mid, ex_mid, lin_mid, ex_full, lin_full, full_off, full_scale, full_clip, half_scale, half_clip, half_off,
+           e0, e1, s0, s1, e2, e3,
+           hold_before[0], hold_before[1], hold_before[2], hold_during[0], hold_during[1], hold_during[2], land_mean, drop_max);
+}
+
 typedef void (*scenario_fn)(void);
-static const scenario_fn fns[10] = {sc_hover, sc_acro, sc_angle, sc_horizon, sc_airmode, sc_drop, sc_land, sc_disturb, sc_pid_extras, sc_p3};
+static const scenario_fn fns[11] = {sc_hover, sc_acro, sc_angle, sc_horizon, sc_airmode, sc_drop, sc_land, sc_disturb, sc_pid_extras, sc_p3, sc_p4};
 
 static uint32_t snapshot_hash(void)
 {
@@ -1300,7 +1504,7 @@ static uint32_t snapshot_hash(void)
 static uint32_t run_all(void)
 {
     nresults = 0;
-    for (int i = 0; i < 10; i++) fns[i]();
+    for (int i = 0; i < 11; i++) fns[i]();
     return snapshot_hash();
 }
 
@@ -1308,7 +1512,7 @@ int main(int argc, char **argv)
 {
     for (int i = 1; i < argc; i++) if (!strcmp(argv[i], "--verbose")) g_verbose = true;
     const uint32_t h1 = run_all();
-    result_t first[10];
+    result_t first[11];
     int first_fail = g_fail;
     memcpy(first, results, sizeof(first));
     const int n1 = nresults;

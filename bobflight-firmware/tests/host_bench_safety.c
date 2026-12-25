@@ -34,6 +34,7 @@ bool rx_frame_fresh(void){return true;}
 void rx_poll(void){}
 void cli_poll(void){}
 void failsafe_tick(uint32_t t){(void)t;}
+failsafe_stage_t failsafe_stage(void) { return FAILSAFE_STAGE_IDLE; }
 bool failsafe_command_override(float s[4]){(void)s;return false;}
 bool gyro_sample(float d[3]){memset(d,0,3*sizeof(float));return true;}
 void gyro_filter(const float in[3],float out[3]){memcpy(out,in,3*sizeof(float));}

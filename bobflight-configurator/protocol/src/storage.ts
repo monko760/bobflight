@@ -1,3 +1,4 @@
+import { THROTTLE_SHAPING_KEYS, scopeHasThrottleShaping, throttleShapingExportValueValid } from "./throttle-shaping";
 import {isSettingsKey,validateSettingValue,ACTUAL_RATE_KEYS} from "./settings";
 /* SPDX-License-Identifier: Apache-2.0 */
 import {snapshot,bit,uint,isModeRangeCommand} from './parse-modes';
@@ -5,7 +6,7 @@ export const STORAGE_SCOPE='pid_rates,receiver_uart,receiver_map,mode_ranges,con
 export const STORAGE_SCOPE_V13=STORAGE_SCOPE;
 /** Schema 14 (N3) reports the same scope as schema 13: no new saved settings yet. */
 /** Current schema 14 firmware (P2) reports the scope with `,failsafe,beacon,modes_aux,level_tuning,crsf_telemetry,pid_extras,profiles`. */
-export const STORAGE_SCOPE_V14=`${STORAGE_SCOPE},failsafe,beacon,modes_aux,level_tuning,crsf_telemetry,pid_extras,profiles,antigravity_dmin`;
+export const STORAGE_SCOPE_V14=`${STORAGE_SCOPE},failsafe,beacon,modes_aux,level_tuning,crsf_telemetry,pid_extras,profiles,antigravity_dmin,throttle_shaping`;
 /** N4 failsafe settings (schema 14, append-only): N4 firmware appends `,failsafe` to the schema 14 scope. */
 export const STORAGE_SCOPE_V14_PRE_N4=STORAGE_SCOPE;
 export const STORAGE_SCOPE_V14_N4=`${STORAGE_SCOPE},failsafe`;
@@ -94,10 +95,12 @@ export type ProfileNumber=typeof PROFILE_NUMBERS[number];
 export const ANTIGRAVITY_DMIN_KEYS=['antigravity_gain','antigravity_cutoff_hz','d_min_roll','d_min_pitch','d_min_yaw','d_min_gain','d_min_advance'] as const;
 export const PID_PROFILE_KEYS=['pid_roll_p','pid_roll_i','pid_roll_d','pid_pitch_p','pid_pitch_i','pid_pitch_d','pid_yaw_p','pid_yaw_i','pid_yaw_d','dterm_lpf_hz',...PID_EXTRAS_KEYS,...ANTIGRAVITY_DMIN_KEYS] as const;
 /** Settings stored once per rate profile, in firmware export order. */
-export const RATE_PROFILE_KEYS=['rate_max_roll','rate_max_pitch','rate_max_yaw','rate_center_roll','rate_center_pitch','rate_center_yaw','rate_expo_roll','rate_expo_pitch','rate_expo_yaw'] as const;
+export const RATE_PROFILE_KEYS=['rate_max_roll','rate_max_pitch','rate_max_yaw','rate_center_roll','rate_center_pitch','rate_center_yaw','rate_expo_roll','rate_expo_pitch','rate_expo_yaw',...THROTTLE_SHAPING_KEYS] as const;
 /** P3 Anti-Gravity and D-Min (schema 14, append-only, layout 544 -> 628): P3 firmware appends `,antigravity_dmin` after `,profiles`. */
 export const STORAGE_SCOPE_V14_P3=`${STORAGE_SCOPE_V14_P2},antigravity_dmin`;
 export function scopeHasAntigravityDmin(scope:string|undefined):boolean{return (scope??'').split(',').includes('antigravity_dmin');}
+/** P4 throttle shaping and limit: P4 firmware appends `,throttle_shaping` after `,antigravity_dmin`. */
+export const STORAGE_SCOPE_V14_P4=`${STORAGE_SCOPE_V14_P3},throttle_shaping`;
 export type AntigravityDminKey=typeof ANTIGRAVITY_DMIN_KEYS[number];
 export const ANTIGRAVITY_DMIN_DEFAULTS={antigravity_gain:1,antigravity_cutoff_hz:5,d_min_roll:0,d_min_pitch:0,d_min_yaw:0,d_min_gain:37,d_min_advance:20} as const;
 export const ANTIGRAVITY_DMIN_BOUNDS={antigravity_gain:{min:1,max:10},antigravity_cutoff_hz:{min:1,max:50},d_min_roll:{min:0,max:0.05},d_min_pitch:{min:0,max:0.05},d_min_yaw:{min:0,max:0.05},d_min_gain:{min:0,max:100},d_min_advance:{min:0,max:200}} as const;
@@ -146,7 +149,7 @@ export function beaconExportValueValid(key:string,value:string):boolean{
  return key==='dshot_beacon_tone'?n<=5:n<=1;
 }
 /** Schema 14 scopes accepted from firmware: pre-N4 (no ,failsafe), N4 (,failsafe), N8 (,failsafe,beacon), N6 (,failsafe,beacon,modes_aux), N7 (...,modes_aux,level_tuning), N9 (...,level_tuning,crsf_telemetry), N12 (...,crsf_telemetry,pid_extras), P2 (...,pid_extras,profiles). */
-export const STORAGE_SCOPE_V14_ACCEPTED=[STORAGE_SCOPE_V14_PRE_N4,STORAGE_SCOPE_V14_N4,STORAGE_SCOPE_V14_N8,STORAGE_SCOPE_V14_N6,STORAGE_SCOPE_V14_N7,STORAGE_SCOPE_V14_N9,STORAGE_SCOPE_V14_N12,STORAGE_SCOPE_V14_P2,STORAGE_SCOPE_V14_P3] as const;
+export const STORAGE_SCOPE_V14_ACCEPTED=[STORAGE_SCOPE_V14_PRE_N4,STORAGE_SCOPE_V14_N4,STORAGE_SCOPE_V14_N8,STORAGE_SCOPE_V14_N6,STORAGE_SCOPE_V14_N7,STORAGE_SCOPE_V14_N9,STORAGE_SCOPE_V14_N12,STORAGE_SCOPE_V14_P2,STORAGE_SCOPE_V14_P3,STORAGE_SCOPE_V14_P4] as const;
 export function isAcceptedV14Scope(scope:string|undefined):boolean{return (STORAGE_SCOPE_V14_ACCEPTED as readonly string[]).includes(scope??'');}
 export const FAILSAFE_SETTING_KEYS=['failsafe_procedure','failsafe_delay_ms','failsafe_off_delay_ms','failsafe_throttle'] as const;
 export type FailsafeSettingKey=typeof FAILSAFE_SETTING_KEYS[number];
@@ -289,6 +292,10 @@ export function parseConfigurationExport(raw:string,kind:'diff'|'dump'):Configur
     /* P3: Anti-Gravity / D-Min lines only from P3 schema 14 firmware (scope ...,profiles,antigravity_dmin). */
     if(headers.get('schema')!=='14'||!scopeHasAntigravityDmin(headers.get('scope'))||!isAcceptedV14Scope(headers.get('scope'))||parts.length!==3||!antigravityDminExportValueValid(parts[1],parts[2]))throw Error('Invalid or unsupported exported Anti-Gravity/D-Min setting');
     continue;}
+   if(/^set throttle_/.test(line)){const parts=line.split(' ');
+    /* P4: throttle shaping lines only from P4 schema 14 firmware (scope ...,antigravity_dmin,throttle_shaping). */
+    if(headers.get('schema')!=='14'||!scopeHasThrottleShaping(headers.get('scope'))||!isAcceptedV14Scope(headers.get('scope'))||parts.length!==3||!throttleShapingExportValueValid(parts[1],parts[2]))throw Error('Invalid or unsupported exported throttle shaping setting');
+    continue;}
    if(/^beacon(\s|$)/.test(line))throw Error('Unsupported export command');
    if(line.startsWith('set motor_direction ')){if(!importable(headers.get('schema'))||!/^set motor_direction (props-out|props-in)$/.test(line))throw Error('Invalid exported motor direction');continue;}
    if(!/^(set [a-z][a-z0-9_]* -?\d+(?:\.\d+)?(?:[eE][+-]?\d+)?|receiver_uart [123467]|receiver_map (AETR|TAER)|mode_range (ARM|ANGLE|ACRO|HORIZON|BEEPER|PREARM|AIRMODE|FAILSAFE) [01] (?:[1-9]|1[0-2]) \d+ \d+|control_mode (angle|acro|horizon)|control_source (manual|aux))$/.test(line))throw Error('Unsupported export command');
@@ -333,3 +340,5 @@ export function isBeaconCliCommand(cmd:string):boolean{
  const g=/^get (dshot_beacon_[a-z_]+)$/.exec(cmd);if(g)return (BEACON_SETTING_KEYS as readonly string[]).includes(g[1]);
  const m=/^set (dshot_beacon_[a-z_]+) (\S+)$/.exec(cmd);return !!m&&beaconExportValueValid(m[1],m[2]);
 }
+
+export { scopeHasThrottleShaping, isThrottleShapingCliCommand, throttleShapingExportValueValid, isThrottleShapingKey, evaluateThrottleCurve, shapeThrottle, throttleActiveCeiling, THROTTLE_SHAPING_KEYS, THROTTLE_SHAPING_DEFAULTS, THROTTLE_SHAPING_BOUNDS, THROTTLE_LIMIT_TYPES, type ThrottleShapingKey, type ThrottleLimitType, type ThrottleCurveSettings } from "./throttle-shaping";

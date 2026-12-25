@@ -36,6 +36,8 @@ import { MockCrsfTelemetry } from "./crsf-telemetry-mock";
 import { MockPidExtras } from "./pid-extras-mock";
 import { MockProfiles } from "./profiles-mock";
 import { MockAntigravityDmin } from "./antigravity-dmin-mock";
+import { MockThrottleShaping, throttleShapingDefaultValue, formatThrottleShapingValue } from "./throttle-shaping-mock";
+import { isThrottleShapingKey, scopeHasThrottleShaping } from "./throttle-shaping";
 import { formatFw9g } from "./level-tuning-mock";
 import { PID_EXTRAS_DEFAULTS, PID_EXTRAS_KEYS, isPidExtrasKey, profileSelectorFor, scopeHasProfiles, scopeHasAntigravityDmin, isAntigravityDminKey, ANTIGRAVITY_DMIN_DEFAULTS } from "./storage";
 import { LEVEL_TUNING_KEYS } from "./storage";
@@ -154,12 +156,14 @@ export class MockSerial extends EventEmitter {
   private readonly pidExtras = new MockPidExtras();
   /** P3 Anti-Gravity and D-Min (schema 14, scope ...,profiles,antigravity_dmin). Live = active PID profile. */
   private readonly antigravityDmin = new MockAntigravityDmin();
+  /** P4 throttle shaping (schema 14, scope ...,antigravity_dmin,throttle_shaping). Live = active rate profile. */
+  private readonly throttleShaping = new MockThrottleShaping();
   /** P2 PID and rate profiles (schema 14, scope ...,pid_extras,profiles). The live values stay in settings / pidExtras. */
   private readonly profiles = new MockProfiles({
-    read: (k) => (isAntigravityDminKey(k) ? this.antigravityDmin.value(k) : isPidExtrasKey(k) ? this.pidExtras.value(k) : this.settings[k as SettingsKey]),
-    write: (k, v) => { if (isAntigravityDminKey(k)) this.antigravityDmin.setValue(k, v); else if (isPidExtrasKey(k)) this.pidExtras.setValue(k, v); else this.settings[k as SettingsKey] = v; },
-    defaultValue: (k) => (isAntigravityDminKey(k) ? ANTIGRAVITY_DMIN_DEFAULTS[k] : isPidExtrasKey(k) ? PID_EXTRAS_DEFAULTS[k] : DEFAULT_SETTING_VALUES[k as SettingsKey]),
-    format: (k, v) => (isAntigravityDminKey(k) || isPidExtrasKey(k) ? formatFw9g(v) : formatFwFloat(v)),
+    read: (k) => (isThrottleShapingKey(k) ? this.throttleShaping.value(k) : isAntigravityDminKey(k) ? this.antigravityDmin.value(k) : isPidExtrasKey(k) ? this.pidExtras.value(k) : this.settings[k as SettingsKey]),
+    write: (k, v) => { if (isThrottleShapingKey(k)) this.throttleShaping.setValue(k, v); else if (isAntigravityDminKey(k)) this.antigravityDmin.setValue(k, v); else if (isPidExtrasKey(k)) this.pidExtras.setValue(k, v); else this.settings[k as SettingsKey] = v; },
+    defaultValue: (k) => (isThrottleShapingKey(k) ? throttleShapingDefaultValue(k) : isAntigravityDminKey(k) ? ANTIGRAVITY_DMIN_DEFAULTS[k] : isPidExtrasKey(k) ? PID_EXTRAS_DEFAULTS[k] : DEFAULT_SETTING_VALUES[k as SettingsKey]),
+    format: (k, v) => (isThrottleShapingKey(k) ? formatThrottleShapingValue(k, v) : isAntigravityDminKey(k) || isPidExtrasKey(k) ? formatFw9g(v) : formatFwFloat(v)),
   });
   private readonly scopeText: string;
   private scope(): string { return this.scopeText; }
@@ -337,7 +341,7 @@ export class MockSerial extends EventEmitter {
     });
     /* P2: all six profiles, then the active selectors, as the last block. */
     /* P3 keys are listed only when the scope advertises antigravity_dmin (pre-P3 firmware has none). */
-    if (profiles) lines.push(...this.profiles.exportLines(full).filter((l) => scopeHasAntigravityDmin(this.scope()) || !/^set (?:antigravity_|d_min_)/.test(l)));
+    if (profiles) lines.push(...this.profiles.exportLines(full).filter((l) => (scopeHasAntigravityDmin(this.scope()) || !/^set (?:antigravity_|d_min_)/.test(l)) && (scopeHasThrottleShaping(this.scope()) || !/^set throttle_/.test(l))));
     lines.push("# config_end: 1");
     return lines.join("\r\n") + "\r\n";
   }
@@ -393,6 +397,7 @@ export class MockSerial extends EventEmitter {
     this.settings = cloneDefaultSettingValues();
     this.pidExtras.reset();
     this.antigravityDmin.reset();
+    this.throttleShaping.reset();
     this.profiles.reset();
     this.storageState = "saved";
     this.dshotKbps = 300;
@@ -449,6 +454,8 @@ export class MockSerial extends EventEmitter {
     if (DEFAULTS_MOCK_ERROR_LINES[scenario] !== undefined) return `${DEFAULTS_MOCK_ERROR_LINES[scenario]}\r\n`;
     const defaults = cloneDefaultSettingValues();
     if (group === "filters") { this.gyroNotch.defaults(); this.rpmFilter.defaultsFilterKeys(); }
+    /* P4: defaults rates also resets the active rate profile's throttle shaping keys (not listed in the reply). */
+    if (group === "rates" && scopeHasThrottleShaping(this.scope())) this.throttleShaping.defaults();
     for (const k of DEFAULTS_GROUP_KEYS[group]) if (k in this.settings) this.settings[k] = defaults[k];
     const value = (k: SettingsKey) => (isGyroNotchKey(k) || isRpmFilterKey(k)) ? formatFwFloat(defaults[k]) : formatFwFloat(this.settings[k]);
     const keys = DEFAULTS_GROUP_KEYS[group].map((k) => `defaults_key: ${k}=${value(k)}\r\n`);
@@ -525,6 +532,7 @@ export class MockSerial extends EventEmitter {
     {const bc=this.beaconSettings.handle(line,this.armed,this.bench.active);if(bc!==null){if(line.startsWith("set ")&&!restoreReplyFailed(bc))this.markDirty();this.emitData(bc);return;}}
     {const lt=this.levelTuning.handle(line,this.armed,this.bench.active);if(lt!==null){if(line.startsWith("set ")&&!restoreReplyFailed(lt))this.markDirty();this.emitData(lt);return;}}
     {const ct=this.crsfTelemetry.handle(line,this.armed,this.bench.active);if(ct!==null){if(line.startsWith("set ")&&!restoreReplyFailed(ct))this.markDirty();this.emitData(ct);return;}}
+    if(scopeHasThrottleShaping(this.scope())){const ts=this.throttleShaping.handle(line,this.armed,this.bench.active);if(ts!==null){if(line.startsWith("set ")&&!restoreReplyFailed(ts))this.markDirty();this.emitData(ts);return;}}
     if(scopeHasAntigravityDmin(this.scope())){const ag=this.antigravityDmin.handle(line,this.armed,this.bench.active);if(ag!==null){if(line.startsWith("set ")&&!restoreReplyFailed(ag))this.markDirty();this.emitData(ag);return;}}
     {const pe=this.pidExtras.handle(line,this.armed,this.bench.active);if(pe!==null){if(line.startsWith("set ")&&!restoreReplyFailed(pe))this.markDirty();this.emitData(pe);return;}}
     if(scopeHasProfiles(this.scope())){const pf=this.profiles.handle(line,this.armed,this.bench.active);if(pf!==null){if(line.startsWith("set ")&&!restoreReplyFailed(pf))this.markDirty();this.emitData(pf);return;}}

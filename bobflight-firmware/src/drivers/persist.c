@@ -38,7 +38,7 @@
 #define V13_BYTES CONFIG_STORE_PAYLOAD_BYTES_V13
 #define LAYOUT_OFFSET 256u
 /* Bytes this firmware's layout defines. Each appended setting raises this. */
-#define LAYOUT_BYTES 628u
+#define LAYOUT_BYTES 688u
 /* Bytes the pre-N6 base mode rows occupy: modes 0..3 at 80..111, p[77] == 4. */
 #define BASE_MODE_COUNT 4u
 /* N4 failsafe settings, appended after the N3 layout (260). */
@@ -102,7 +102,16 @@ _Static_assert(RATE_PROFILES_OFFSET+(CONFIG_PROFILE_COUNT-1u)*RATE_PROFILE_BYTES
  * d_min_pitch, d_min_yaw, d_min_gain, d_min_advance (whole numbers stored as float32). */
 #define AGD_OFFSET 544u
 #define AGD_PROFILE_BYTES 28u
-_Static_assert(AGD_OFFSET==P2_LAYOUT_BYTES&&AGD_OFFSET+CONFIG_PROFILE_COUNT*AGD_PROFILE_BYTES==LAYOUT_BYTES,"P3 appends 3 x 7 x 4 bytes: 544 -> 628");
+_Static_assert(AGD_OFFSET==P2_LAYOUT_BYTES&&AGD_OFFSET+CONFIG_PROFILE_COUNT*AGD_PROFILE_BYTES==628u,"P3 appends 3 x 7 x 4 bytes: 544 -> 628");
+#define P3_LAYOUT_BYTES 628u
+/* P4 throttle shaping and limit, appended after the P3 layout (628): one 20-byte block per RATE
+ * profile (profile 1 at 628, 2 at 648, 3 at 668), 5 x float32 LE in
+ * config_throttle_shaping_key_name order: throttle_mid, throttle_expo, throttle_limit_type
+ * (0 off, 1 scale, 2 clip), throttle_limit_percent, throttle_boost. */
+#define TS_OFFSET 628u
+#define TS_PROFILE_BYTES 20u
+_Static_assert(TS_OFFSET==P3_LAYOUT_BYTES&&TS_OFFSET+CONFIG_PROFILE_COUNT*TS_PROFILE_BYTES==LAYOUT_BYTES,"P4 appends 3 x 5 x 4 bytes: 628 -> 688");
+_Static_assert(CONFIG_RATE_PROFILE_KEY_COUNT==9u+CONFIG_THROTTLE_SHAPING_COUNT,"P4 rate profile contents");
 _Static_assert(CONFIG_PID_PROFILE_KEY_COUNT==17u+CONFIG_ANTIGRAVITY_DMIN_COUNT,"P3 profile contents");
 
 _Static_assert(LAYOUT_OFFSET==V13_BYTES,"schema 14 extension starts right after the schema 13 bytes");
@@ -248,7 +257,7 @@ static void extension_upgrade(uint8_t *p,uint32_t stored_layout){
   p[PID_PROFILE_OFFSET]=1u;p[RATE_PROFILE_OFFSET]=1u;p[PID_PROFILE_OFFSET+2u]=0u;p[PID_PROFILE_OFFSET+3u]=0u;
   for(unsigned n=2;n<=CONFIG_PROFILE_COUNT;n++){
    for(unsigned i=0;i<17u;i++){float d=0.f;(void)config_profile_default(config_pid_profile_key_name(i),&d);put_pid_profile_value(p,n,i,d);}
-   for(unsigned i=0;i<CONFIG_RATE_PROFILE_KEY_COUNT;i++){float d=0.f;(void)config_profile_default(config_rate_profile_key_name(i),&d);putfloat(p+rate_profile_at(n)+4u*i,d);}
+   for(unsigned i=0;i<9u;i++){float d=0.f;(void)config_profile_default(config_rate_profile_key_name(i),&d);putfloat(p+rate_profile_at(n)+4u*i,d);}
   }
  }
  /* P3: pre-P3 layouts (544 and every shorter one) and schema 13 load the P3 defaults
@@ -256,6 +265,12 @@ static void extension_upgrade(uint8_t *p,uint32_t stored_layout){
  if(stored_layout<=AGD_OFFSET){
   for(unsigned n=1;n<=CONFIG_PROFILE_COUNT;n++)
    for(unsigned i=0;i<CONFIG_ANTIGRAVITY_DMIN_COUNT;i++){float d=0.f;(void)config_antigravity_dmin_default(config_antigravity_dmin_key_name(i),&d);putfloat(p+AGD_OFFSET+(n-1u)*AGD_PROFILE_BYTES+4u*i,d);}
+ }
+ /* P4: pre-P4 layouts (628 and every shorter one) and schema 13 load the neutral P4 defaults
+  * 50, 0, off, 100, 0 in all three rate profiles. */
+ if(stored_layout<=TS_OFFSET){
+  for(unsigned n=1;n<=CONFIG_PROFILE_COUNT;n++)
+   for(unsigned i=0;i<CONFIG_THROTTLE_SHAPING_COUNT;i++){float d=0.f;(void)config_throttle_shaping_default(config_throttle_shaping_key_name(i),&d);putfloat(p+TS_OFFSET+(n-1u)*TS_PROFILE_BYTES+4u*i,d);}
  }
  put32(p+LAYOUT_OFFSET,LAYOUT_BYTES);
 }
@@ -279,10 +294,12 @@ static void encode_extension(uint8_t *p){
  p[PID_PROFILE_OFFSET]=(uint8_t)config_pid_profile();p[RATE_PROFILE_OFFSET]=(uint8_t)config_rate_profile(); /* pad 358..359 stay zero from memset */
  for(unsigned n=2;n<=CONFIG_PROFILE_COUNT;n++){
   for(unsigned i=0;i<17u;i++){float f=0.f;(void)config_profile_get(n,config_pid_profile_key_name(i),&f);put_pid_profile_value(p,n,i,f);}
-  for(unsigned i=0;i<CONFIG_RATE_PROFILE_KEY_COUNT;i++){float f=0.f;(void)config_profile_get(n,config_rate_profile_key_name(i),&f);putfloat(p+rate_profile_at(n)+4u*i,f);}
+  for(unsigned i=0;i<9u;i++){float f=0.f;(void)config_profile_get(n,config_rate_profile_key_name(i),&f);putfloat(p+rate_profile_at(n)+4u*i,f);}
  }
  for(unsigned n=1;n<=CONFIG_PROFILE_COUNT;n++)
   for(unsigned i=0;i<CONFIG_ANTIGRAVITY_DMIN_COUNT;i++){float f=0.f;(void)config_profile_get(n,config_antigravity_dmin_key_name(i),&f);putfloat(p+AGD_OFFSET+(n-1u)*AGD_PROFILE_BYTES+4u*i,f);}
+ for(unsigned n=1;n<=CONFIG_PROFILE_COUNT;n++)
+  for(unsigned i=0;i<CONFIG_THROTTLE_SHAPING_COUNT;i++){float f=0.f;(void)config_profile_get(n,config_throttle_shaping_key_name(i),&f);putfloat(p+TS_OFFSET+(n-1u)*TS_PROFILE_BYTES+4u*i,f);}
 }
 /* N4 fields: validated on the upgraded image (missing fields already defaulted). */
 static bool failsafe_fields_valid(const uint8_t *p){
@@ -319,7 +336,7 @@ static bool profile_fields_valid(const uint8_t *p){
   for(unsigned i=0;i<9u;i++){const float v=pid_profile_value(p,n,i);if(!isfinite(v)||v<0.f||v>10.f)return false;}
   if(!lpf_hz_valid(pid_profile_value(p,n,9u)))return false;
   for(unsigned i=10u;i<10u+CONFIG_PID_EXTRAS_COUNT;i++)if(!config_pid_extras_value_valid(config_pid_profile_key_name(i),pid_profile_value(p,n,i)))return false;
-  for(unsigned i=0;i<CONFIG_RATE_PROFILE_KEY_COUNT;i++){
+  for(unsigned i=0;i<9u;i++){
    const float v=getfloat(p+rate_profile_at(n)+4u*i);
    if(!isfinite(v)||(i<3u?(v<10.f||v>2000.f):i<6u?(v<0.f||v>2000.f):(v<0.f||v>1.f)))return false;
   }
@@ -334,7 +351,7 @@ static void restore_pid_extras(const uint8_t *p){
 static void restore_profiles(const uint8_t *p){
  for(unsigned n=2;n<=CONFIG_PROFILE_COUNT;n++){
   for(unsigned i=0;i<17u;i++)(void)config_profile_set(n,config_pid_profile_key_name(i),pid_profile_value(p,n,i));
-  for(unsigned i=0;i<CONFIG_RATE_PROFILE_KEY_COUNT;i++)(void)config_profile_set(n,config_rate_profile_key_name(i),getfloat(p+rate_profile_at(n)+4u*i));
+  for(unsigned i=0;i<9u;i++)(void)config_profile_set(n,config_rate_profile_key_name(i),getfloat(p+rate_profile_at(n)+4u*i));
  }
  (void)config_pid_profile_select(p[PID_PROFILE_OFFSET]);
  (void)config_rate_profile_select(p[RATE_PROFILE_OFFSET]);
@@ -347,6 +364,16 @@ static void restore_antigravity_dmin(const uint8_t *p){
 static bool antigravity_dmin_fields_valid(const uint8_t *p){
  for(unsigned n=1;n<=CONFIG_PROFILE_COUNT;n++)
   for(unsigned i=0;i<CONFIG_ANTIGRAVITY_DMIN_COUNT;i++)if(!config_antigravity_dmin_value_valid(config_antigravity_dmin_key_name(i),getfloat(p+AGD_OFFSET+(n-1u)*AGD_PROFILE_BYTES+4u*i)))return false;
+ return true;
+}
+/* P4: throttle shaping of all three rate profiles. */
+static void restore_throttle_shaping(const uint8_t *p){
+ for(unsigned n=1;n<=CONFIG_PROFILE_COUNT;n++)
+  for(unsigned i=0;i<CONFIG_THROTTLE_SHAPING_COUNT;i++)(void)config_profile_set(n,config_throttle_shaping_key_name(i),getfloat(p+TS_OFFSET+(n-1u)*TS_PROFILE_BYTES+4u*i));
+}
+static bool throttle_shaping_fields_valid(const uint8_t *p){
+ for(unsigned n=1;n<=CONFIG_PROFILE_COUNT;n++)
+  for(unsigned i=0;i<CONFIG_THROTTLE_SHAPING_COUNT;i++)if(!config_throttle_shaping_value_valid(config_throttle_shaping_key_name(i),getfloat(p+TS_OFFSET+(n-1u)*TS_PROFILE_BYTES+4u*i)))return false;
  return true;
 }
 static void restore_crsf_telemetry(const uint8_t *p){(void)config_crsf_telemetry_set(p[CRSF_TELEMETRY_OFFSET]);}
@@ -400,7 +427,7 @@ static bool encode(uint8_t p[PAYLOAD_BYTES]){
   for(unsigned i=0;i<4;i++){float r;if(!config_get_key(rk[i],&r))return false;putfloat(p+212+i*4,r);}}
  put32(p+MOTOR_DIRECTION_OFFSET,(uint32_t)config_motor_direction());
  encode_extension(p);
- float values[18];mode_config_t modes[MODE_COUNT];return decode(p,values,modes)&&accel_decode_valid(p)&&extras_valid(p)&&!extension_error(p)&&failsafe_fields_valid(p)&&beacon_fields_valid(p)&&level_fields_valid(p)&&crsf_telemetry_field_valid(p)&&pid_extras_fields_valid(p)&&profile_fields_valid(p)&&antigravity_dmin_fields_valid(p);
+ float values[18];mode_config_t modes[MODE_COUNT];return decode(p,values,modes)&&accel_decode_valid(p)&&extras_valid(p)&&!extension_error(p)&&failsafe_fields_valid(p)&&beacon_fields_valid(p)&&level_fields_valid(p)&&crsf_telemetry_field_valid(p)&&pid_extras_fields_valid(p)&&profile_fields_valid(p)&&antigravity_dmin_fields_valid(p)&&throttle_shaping_fields_valid(p);
 }
 static const char *store_error(config_store_result_t r){switch(r){case CONFIG_STORE_EMPTY:return "empty";case CONFIG_STORE_UNSUPPORTED:return "unsupported";case CONFIG_STORE_INVALID:return "invalid_record";case CONFIG_STORE_INCOMPATIBLE:return "fresh_install_required";case CONFIG_STORE_IO_ERROR:return "storage_io";default:return "none";}}
 static bool safe_to_change(void){
@@ -412,7 +439,7 @@ static bool safe_to_change(void){
 /* F2: mirror the load state into arming (settings-not-loaded). */
 static void sync_settings_ok(void){arming_set_settings_ok(!load_error);}
 bool persist_load_failed(void){return load_error;}
-void persist_init(void){config_init();config_failsafe_defaults();config_beacon_defaults();config_level_defaults();config_crsf_telemetry_defaults();config_pid_extras_defaults();config_antigravity_dmin_defaults();loop_rate_setting_defaults();mode_range_init();(void)crsf_set_map("AETR");have_saved=false;load_error=false;newer_layout=false;stored_schema=0;last_error="none";memset(saved,0,sizeof(saved));sync_settings_ok();}
+void persist_init(void){config_init();config_failsafe_defaults();config_beacon_defaults();config_level_defaults();config_crsf_telemetry_defaults();config_pid_extras_defaults();config_antigravity_dmin_defaults();config_throttle_shaping_defaults();loop_rate_setting_defaults();mode_range_init();(void)crsf_set_map("AETR");have_saved=false;load_error=false;newer_layout=false;stored_schema=0;last_error="none";memset(saved,0,sizeof(saved));sync_settings_ok();}
 static bool persist_load_record(void);
 bool persist_load(void){
  if(!safe_to_change())return false;
@@ -435,7 +462,7 @@ static bool persist_load_record(void){
   extension_upgrade(p,get32(p+LAYOUT_OFFSET));
  }else{last_error="invalid_record";load_error=true;return false;}
  float values[18];mode_config_t modes[MODE_COUNT];
- if(!decode(p,values,modes)||!extras_valid(p)||!failsafe_fields_valid(p)||!beacon_fields_valid(p)||!level_fields_valid(p)||!crsf_telemetry_field_valid(p)||!pid_extras_fields_valid(p)||!profile_fields_valid(p)||!antigravity_dmin_fields_valid(p)){last_error="invalid_settings";load_error=true;return false;}
+ if(!decode(p,values,modes)||!extras_valid(p)||!failsafe_fields_valid(p)||!beacon_fields_valid(p)||!level_fields_valid(p)||!crsf_telemetry_field_valid(p)||!pid_extras_fields_valid(p)||!profile_fields_valid(p)||!antigravity_dmin_fields_valid(p)||!throttle_shaping_fields_valid(p)){last_error="invalid_settings";load_error=true;return false;}
  if(!accel_decode_valid(p)){last_error="invalid_settings";load_error=true;return false;}
  /* Reject unsupported control selection before mutating other settings */
  if(p[79]!=CONTROL_MODE_ANGLE&&p[79]!=CONTROL_MODE_ACRO&&p[79]!=CONTROL_MODE_HORIZON){last_error="invalid_settings";load_error=true;return false;}
@@ -473,6 +500,7 @@ static bool persist_load_record(void){
  restore_crsf_telemetry(p);
  restore_pid_extras(p);
  restore_antigravity_dmin(p);
+ restore_throttle_shaping(p);
  restore_profiles(p);
  failsafe_reset_rx_link();rx_init();memcpy(saved,p,sizeof(saved));have_saved=true;load_error=false;stored_schema=schema;last_error="none";
  return true;
