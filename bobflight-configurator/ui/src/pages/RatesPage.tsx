@@ -5,6 +5,7 @@ import {RATES_DEFAULTS,getRates,type RatesConfig} from '../tuning/mockTuningStor
 import {mockSettingsApi,type RateKey} from '../tuning/mockSettingsApi';
 import {AXES,rateAtStick,rateDraftValid,rateSaveEntries,readRateSettings} from '../tuning/actualRates';
 import {ScopedDefaults} from '../components/ScopedDefaults';
+import {ProfileSelector} from '../components/ProfileSelector';
 import {AccelCalSavedNote} from '../components/AccelCalSavedNote';
 const errorText=(e:unknown)=>e instanceof Error?e.message:String(e);
 /** Why the `storage` capability read gave no usable snapshot. "Fresh install required" only for a well-formed
@@ -18,12 +19,14 @@ export function ratesCapabilityError(e:unknown):string{
  return `Storage capability unverified: ${reason}. Saving is disabled. Reload controller to try again.`;
 }
 export function RatesPage(){
- const {host,connectionStatus,postFlashGate,refreshStatus}=useHost();
+ const {host,connectionStatus,postFlashGate,refreshStatus,status}=useHost();
  const [values,setValues]=useState<RatesConfig>({...RATES_DEFAULTS});
  const [ready,setReady]=useState(false),[busy,setBusy]=useState(false),[preview,setPreview]=useState(false);
  const [supported,setSupported]=useState(false),[storage,setStorage]=useState<StorageSnapshot|null>(null);
  const [error,setError]=useState(''),[message,setMessage]=useState('');
  const epoch=useRef(0);
+ /** P2: a rate profile switch is running. Saving now could write one profile's values into the other. */
+ const [switching,setSwitching]=useState(false);
  const [savedRev,setSavedRev]=useState(0),[storageRaw,setStorageRaw]=useState('');
  const loadedRef=useRef<RatesConfig|null>(null);
  const load=useCallback(async()=>{
@@ -48,7 +51,7 @@ export function RatesPage(){
  },[host,connectionStatus,postFlashGate]);
  useEffect(()=>{void load();return()=>{epoch.current++;};},[load]);
  const valid=ready&&supported&&rateDraftValid(values);
- const canSave=valid&&!busy&&(preview||(!postFlashGate&&canSaveStorage(storage,connectionStatus==='connected',busy)));
+ const canSave=valid&&!busy&&!switching&&(preview||(!postFlashGate&&canSaveStorage(storage,connectionStatus==='connected',busy)));
  function update(key:RateKey,raw:string){setValues(v=>({...v,[key]:raw.trim()===''?NaN:Number(raw)}));setMessage('');}
  async function save(){
   if(!canSave)return;
@@ -72,9 +75,11 @@ export function RatesPage(){
  const colors=['#ef6464','#51b88a','#599be8'];
  return <div className="panel">
   <h2>Rates</h2><p className="muted">Actual rates: independent center sensitivity, maximum rate and expo for each axis.</p>
-  <div className="row"><button onClick={()=>void load()} disabled={busy}>Reload controller</button><button onClick={localPreview} disabled={busy}>Local preview</button></div>
+  {/* P2: live only when storage advertises profiles. */}
+  <ProfileSelector selector="rate_profile" storage={storage} ready={ready} local={preview} host={host} connectionStatus={connectionStatus} postFlashGate={postFlashGate} armed={status?.arm==='armed'} busy={busy} onSwitchingChange={setSwitching} onReload={load}/>
+  <div className="row"><button onClick={()=>void load()} disabled={busy||switching}>Reload controller</button><button onClick={localPreview} disabled={busy||switching}>Local preview</button></div>
   {preview&&<p className="muted">Preview memory only. These are not controller readings.</p>}
-  <fieldset disabled={!ready||busy} style={{border:0,padding:0}}>
+  <fieldset disabled={!ready||busy||switching} style={{border:0,padding:0}}>
    <table style={{width:'100%',marginTop:'1rem'}}><thead><tr><th>Axis</th><th>Center sensitivity (deg/s)</th><th>Max rate (deg/s)</th><th>Expo (%)</th></tr></thead><tbody>
    {AXES.map(a=><tr key={a}><th style={{textTransform:'capitalize'}}>{a}</th>
     <td><input aria-label={`${a} center sensitivity`} id={`rate_center_${a}`} type="number" min={0} max={2000} step={10} value={Number.isFinite(values[`rate_center_${a}`])?values[`rate_center_${a}`]:''} onChange={e=>update(`rate_center_${a}`,e.target.value)}/></td>
@@ -90,8 +95,8 @@ export function RatesPage(){
    {AXES.map((a,i)=><path key={a} data-axis={a} fill="none" stroke={colors[i]} strokeWidth={2} d={Array.from({length:101},(_,k)=>{const x=k/50-1,y=rateAtStick(values,a,x);return `${k?'L':'M'}${(55+k*4.4).toFixed(2)},${(135-y/ceiling*105).toFixed(2)}`;}).join(' ')}/>)}
    <text x={55} y={260} fill="currentColor" fontSize={12}>-100%</text><text x={268} y={260} fill="currentColor" fontSize={12}>0</text><text x={460} y={260} fill="currentColor" fontSize={12}>100%</text><text x={125} y={285} fill="currentColor" fontSize={12}>Stick input (existing 2% deadband applied once)</text>
   </svg><p>{AXES.map((a,i)=><span key={a} style={{color:colors[i],marginRight:20}}>{a}: {rateAtStick(values,a,1).toFixed(0)} deg/s endpoint</span>)}</p></>}
-  <div className="row"><button className="primary" disabled={!canSave} onClick={()=>void save()}>{preview?'Save preview':'Save to controller'}</button><button disabled={!ready||busy} onClick={()=>{setValues({...RATES_DEFAULTS});setMessage('Only the rate draft was reset. Nothing was sent or saved.');}}>Reset rate draft</button>
-   {!preview&&<ScopedDefaults host={host} group="rates" onReread={load} savedRevision={savedRev} disabled={busy||connectionStatus!=='connected'||!!postFlashGate} pageDirty={ready&&!!loadedRef.current&&AXES.some(a=>(['rate_center_','rate_max_','rate_expo_'] as const).some(p=>values[`${p}${a}`]!==loadedRef.current![`${p}${a}`]))}/>}</div>
+  <div className="row"><button className="primary" disabled={!canSave} onClick={()=>void save()}>{preview?'Save preview':'Save to controller'}</button><button disabled={!ready||busy||switching} onClick={()=>{setValues({...RATES_DEFAULTS});setMessage('Only the rate draft was reset. Nothing was sent or saved.');}}>Reset rate draft</button>
+   {!preview&&<ScopedDefaults host={host} group="rates" onReread={load} savedRevision={savedRev} disabled={busy||switching||connectionStatus!=='connected'||!!postFlashGate} pageDirty={ready&&!!loadedRef.current&&AXES.some(a=>(['rate_center_','rate_max_','rate_expo_'] as const).some(p=>values[`${p}${a}`]!==loadedRef.current![`${p}${a}`]))}/>}</div>
   {!preview&&storage&&<AccelCalSavedNote raw={storageRaw}/>}
   {message&&<p className="muted">{message}</p>}{error&&<p className="fail" role="alert">{error}</p>}
  </div>;

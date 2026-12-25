@@ -4,8 +4,8 @@ import {snapshot,bit,uint,isModeRangeCommand} from './parse-modes';
 export const STORAGE_SCOPE='pid_rates,receiver_uart,receiver_map,mode_ranges,control_selection,accel_calibration,power,dshot,min_throttle,airmode,gyro_lpf_hz,dterm_lpf_hz,pid_yaw_d,loop_rate_hz,gyro_notch1_hz,gyro_notch1_cutoff_hz,gyro_notch2_hz,gyro_notch2_cutoff_hz,rpm_filter_harmonics,rpm_filter_min_hz,rpm_filter_q_x100,motor_poles,motor_direction,align_board_roll,align_board_pitch,align_board_yaw,actual_rates';
 export const STORAGE_SCOPE_V13=STORAGE_SCOPE;
 /** Schema 14 (N3) reports the same scope as schema 13: no new saved settings yet. */
-/** Current schema 14 firmware (N12) reports the scope with `,failsafe,beacon,modes_aux,level_tuning,crsf_telemetry,pid_extras`. */
-export const STORAGE_SCOPE_V14=`${STORAGE_SCOPE},failsafe,beacon,modes_aux,level_tuning,crsf_telemetry,pid_extras`;
+/** Current schema 14 firmware (P2) reports the scope with `,failsafe,beacon,modes_aux,level_tuning,crsf_telemetry,pid_extras,profiles`. */
+export const STORAGE_SCOPE_V14=`${STORAGE_SCOPE},failsafe,beacon,modes_aux,level_tuning,crsf_telemetry,pid_extras,profiles`;
 /** N4 failsafe settings (schema 14, append-only): N4 firmware appends `,failsafe` to the schema 14 scope. */
 export const STORAGE_SCOPE_V14_PRE_N4=STORAGE_SCOPE;
 export const STORAGE_SCOPE_V14_N4=`${STORAGE_SCOPE},failsafe`;
@@ -83,6 +83,28 @@ export function isLevelTuningCliCommand(cmd:string):boolean{
  const g=/^get ([a-z_]+)$/.exec(cmd);if(g)return isLevelTuningKey(g[1]);
  const s=/^set ([a-z_]+) (\S+)$/.exec(cmd);return !!s&&levelTuningExportValueValid(s[1],s[2]);
 }
+/** P2 PID and rate profiles (schema 14, append-only, layout 356 -> 544): P2 firmware appends `,profiles` after `,pid_extras`. */
+export const STORAGE_SCOPE_V14_P2=`${STORAGE_SCOPE},failsafe,beacon,modes_aux,level_tuning,crsf_telemetry,pid_extras,profiles`;
+export function scopeHasProfiles(scope:string|undefined):boolean{return (scope??'').split(',').includes('profiles');}
+export const PROFILE_SELECTORS=['pid_profile','rate_profile'] as const;
+export type ProfileSelector=typeof PROFILE_SELECTORS[number];
+export const PROFILE_NUMBERS=[1,2,3] as const;
+export type ProfileNumber=typeof PROFILE_NUMBERS[number];
+/** Settings stored once per PID profile, in firmware export order. Everything else is shared by all profiles. */
+export const PID_PROFILE_KEYS=['pid_roll_p','pid_roll_i','pid_roll_d','pid_pitch_p','pid_pitch_i','pid_pitch_d','pid_yaw_p','pid_yaw_i','pid_yaw_d','dterm_lpf_hz',...PID_EXTRAS_KEYS] as const;
+/** Settings stored once per rate profile, in firmware export order. */
+export const RATE_PROFILE_KEYS=['rate_max_roll','rate_max_pitch','rate_max_yaw','rate_center_roll','rate_center_pitch','rate_center_yaw','rate_expo_roll','rate_expo_pitch','rate_expo_yaw'] as const;
+/** The selector whose profiles hold this setting, or null for a shared setting. */
+export function profileSelectorFor(key:string):ProfileSelector|null{
+ return (PID_PROFILE_KEYS as readonly string[]).includes(key)?'pid_profile':(RATE_PROFILE_KEYS as readonly string[]).includes(key)?'rate_profile':null;
+}
+/** P2 CLI lines the Configurator may send: `get pid_profile|rate_profile` and `set pid_profile|rate_profile 1|2|3` (exact). */
+export function isProfileCliCommand(cmd:string):boolean{return /^(?:get (?:pid|rate)_profile|set (?:pid|rate)_profile [123])$/.test(cmd);}
+/** The profile in a `pid_profile=N` / `ok pid_profile=N` reply; null for anything else (refusal, other key, bad number). */
+export function parseProfileReply(raw:string,selector:ProfileSelector,verb:'get'|'set'):ProfileNumber|null{
+ const m=/^(ok )?(pid_profile|rate_profile)=([123])$/.exec(raw.trim());
+ return m&&m[2]===selector&&(verb==='set')===!!m[1]?Number(m[3]) as ProfileNumber:null;
+}
 export const AUX_MODE_RANGE_NAMES=['BEEPER','PREARM','AIRMODE','FAILSAFE'] as const;
 export const BEACON_SETTING_KEYS=['dshot_beacon_tone','dshot_beacon_rx_lost','dshot_beacon_rx_set'] as const;
 export type BeaconSettingKey=typeof BEACON_SETTING_KEYS[number];
@@ -94,8 +116,8 @@ export function beaconExportValueValid(key:string,value:string):boolean{
  const n=Number(value);
  return key==='dshot_beacon_tone'?n<=5:n<=1;
 }
-/** Schema 14 scopes accepted from firmware: pre-N4 (no ,failsafe), N4 (,failsafe), N8 (,failsafe,beacon), N6 (,failsafe,beacon,modes_aux), N7 (...,modes_aux,level_tuning), N9 (...,level_tuning,crsf_telemetry), N12 (...,crsf_telemetry,pid_extras). */
-export const STORAGE_SCOPE_V14_ACCEPTED=[STORAGE_SCOPE_V14_PRE_N4,STORAGE_SCOPE_V14_N4,STORAGE_SCOPE_V14_N8,STORAGE_SCOPE_V14_N6,STORAGE_SCOPE_V14_N7,STORAGE_SCOPE_V14_N9,STORAGE_SCOPE_V14_N12] as const;
+/** Schema 14 scopes accepted from firmware: pre-N4 (no ,failsafe), N4 (,failsafe), N8 (,failsafe,beacon), N6 (,failsafe,beacon,modes_aux), N7 (...,modes_aux,level_tuning), N9 (...,level_tuning,crsf_telemetry), N12 (...,crsf_telemetry,pid_extras), P2 (...,pid_extras,profiles). */
+export const STORAGE_SCOPE_V14_ACCEPTED=[STORAGE_SCOPE_V14_PRE_N4,STORAGE_SCOPE_V14_N4,STORAGE_SCOPE_V14_N8,STORAGE_SCOPE_V14_N6,STORAGE_SCOPE_V14_N7,STORAGE_SCOPE_V14_N9,STORAGE_SCOPE_V14_N12,STORAGE_SCOPE_V14_P2] as const;
 export function isAcceptedV14Scope(scope:string|undefined):boolean{return (STORAGE_SCOPE_V14_ACCEPTED as readonly string[]).includes(scope??'');}
 export const FAILSAFE_SETTING_KEYS=['failsafe_procedure','failsafe_delay_ms','failsafe_off_delay_ms','failsafe_throttle'] as const;
 export type FailsafeSettingKey=typeof FAILSAFE_SETTING_KEYS[number];
@@ -112,7 +134,8 @@ export function failsafeExportValueValid(key:string,value:string):boolean{
 }
 export const STORAGE_PAYLOAD_BYTES_V13=256;
 export const MOTOR_DIRECTION_EXPORT_TOKENS=['props-out','props-in'] as const;
-export const CONFIG_EXPORT_MAX_BYTES=3072;
+/** P2: 3072 -> 8192 (FW CONFIG_EXPORT_MAX_BYTES), so `dump all` holds all six profiles. */
+export const CONFIG_EXPORT_MAX_BYTES=8192;
 /** Schema 9 export domain of the RPM filter keys (FW config_rpm_value_valid). */
 export function rpmExportValueValid(key:string,n:number):boolean{
  if(!Number.isInteger(n))return false;
@@ -197,6 +220,8 @@ export function parseConfigurationExport(raw:string,kind:'diff'|'dump'):Configur
  if(raw.length>CONFIG_EXPORT_MAX_BYTES)throw Error(`Configuration export is ${raw.length} bytes; the limit is ${CONFIG_EXPORT_MAX_BYTES} bytes`);
  const lines=raw.trim().split(/\r?\n/);if(lines[0]!=='# bobflight_config: 1'||lines.at(-1)!=='# config_end: 1')throw Error('Incomplete configuration export');
  const headers=new Map<string,string>();let commands=false;
+ /* P2: the profile each selector points at while reading down the file (1 before any selector line), and the settings already seen in it. */
+ const active:Record<ProfileSelector,string>={pid_profile:'1',rate_profile:'1'};const seen=new Set<string>();
  for(const line of lines.slice(1,-1)){
   if(line.startsWith('# ')){if(commands)throw Error('Misplaced export header');const m=/^# ([a-z_]+): (.+)$/.exec(line);if(!m||headers.has(m[1]))throw Error('Malformed export header');headers.set(m[1],m[2]);}
   else {commands=true;if(line.startsWith('power_config ')||line.startsWith('dshot ')){
@@ -205,6 +230,13 @@ export function parseConfigurationExport(raw:string,kind:'diff'|'dump'):Configur
     else {const v=line.split(' ').slice(1).map(Number);if(v.length!==7||line.split(' ').slice(1).some(x=>!/^\d+(?:\.\d+)?(?:[eE][+-]?\d+)?$/.test(x))||v.some(x=>!Number.isFinite(x))||v[0]<1||v[0]>30||v[1]<0||v[1]>1000||(v[1]>0&&v[1]<1)||v[2]<0||v[2]>3300||!Number.isInteger(v[3])||v[3]<0||v[3]>6||v[5]<2.5||v[4]>4.3||v[5]>=v[4]||!Number.isInteger(v[6])||v[6]<0||v[6]>50000)throw Error('Invalid power setting');}
     continue;
 }
+   {const setKey=/^set (\S+)/.exec(line)?.[1]??'';
+    if(setKey==='pid_profile'||setKey==='rate_profile'){
+     /* P2: selector lines only from P2 schema 14 firmware (scope ...,pid_extras,profiles), exactly 1, 2 or 3. */
+     if(headers.get('schema')!=='14'||!scopeHasProfiles(headers.get('scope'))||!isAcceptedV14Scope(headers.get('scope'))||!/^set (?:pid|rate)_profile [123]$/.test(line))throw Error('Invalid or unsupported exported profile selector');
+     active[setKey]=line.slice(-1);continue;}
+    const selector=profileSelectorFor(setKey);
+    if(selector){const id=`${selector} ${active[selector]} ${setKey}`;if(seen.has(id))throw Error(`Duplicate exported setting: ${setKey} appears twice in ${selector} ${active[selector]}`);seen.add(id);}}
    if(line.startsWith('set failsafe_')){const parts=line.split(' ');
     if(headers.get('schema')!=='14'||!scopeHasFailsafe(headers.get('scope'))||!isAcceptedV14Scope(headers.get('scope'))||parts.length!==3||!(FAILSAFE_SETTING_KEYS as readonly string[]).includes(parts[1])||!failsafeExportValueValid(parts[1],parts[2]))throw Error('Invalid or unsupported exported failsafe setting');
     continue;}

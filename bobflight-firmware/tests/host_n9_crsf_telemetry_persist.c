@@ -1,14 +1,14 @@
 /* Copyright 2026 Robert Leclercq — SPDX-License-Identifier: Apache-2.0
  * N9 CRSF telemetry persistence: real config_store.c + persist.c over the
  * in-memory two-slot flash.
- *  - schema stays 14; LAYOUT_BYTES is 340 (336 + uint8 crsf_telemetry at 336 +
+ *  - schema stays 14; this setting group raised LAYOUT_BYTES to 340 (336 + uint8 crsf_telemetry at 336 +
  *    zero pad 337..339);
  *  - fresh records store the default 1; bytes 340..1023 stay zero;
  *  - save/load round trip of 0 and 1; the change marks storage dirty;
  *  - pre-N9 schema 14 records (layout 336, 320, 288, 276, 260) and schema 13
  *    records load with the default 1 and keep existing settings;
  *  - invalid stored byte (2, 0xFF) or nonzero pad is refused (invalid_settings);
- *  - a newer layout (344) is refused as newer_settings.
+ *  - a newer layout (548) is refused as newer_settings.
  * Host evidence only; not hardware flash.
  */
 #include <assert.h>
@@ -36,7 +36,7 @@ static void put_record(uint32_t off,uint32_t schema,uint32_t board_id,uint32_t g
 int main(void){
  const uint32_t tag=rd(settings_v13_record+8);
  CHECK(CONFIG_STORE_SCHEMA==14,"schema stays 14");
- CHECK(LAYOUT_BYTES==356u,"LAYOUT_BYTES %u",(unsigned)LAYOUT_BYTES);
+ CHECK(LAYOUT_BYTES==544u,"LAYOUT_BYTES %u",(unsigned)LAYOUT_BYTES);
  CHECK(CRSF_TELEMETRY_OFFSET==336u,"N9 offset");
 
  /* Fresh save: layout 340, default 1, pad and rest zero. */
@@ -44,9 +44,9 @@ int main(void){
  CHECK(config_crsf_telemetry(),"boot default 1");
  CHECK(persist_save(),"fresh save: %s",persist_last_error());
  uint8_t rec[PAYLOAD_BYTES];memcpy(rec,saved,sizeof rec);
- CHECK(get32(rec+256)==356u,"saved layout %u",(unsigned)get32(rec+256));
+ CHECK(get32(rec+256)==544u,"saved layout %u",(unsigned)get32(rec+256));
  CHECK(rec[336]==1u&&!rec[337]&&!rec[338]&&!rec[339],"saved default 1 + zero pad");
- for(unsigned i=356;i<PAYLOAD_BYTES;i++)if(rec[i]){CHECK(0,"reserved %u",i);break;}
+ for(unsigned i=544;i<PAYLOAD_BYTES;i++)if(rec[i]){CHECK(0,"reserved %u",i);break;}
 
  /* Round trip 0 and 1. */
  CHECK(configure_reference_aircraft(),"reference aircraft");
@@ -75,8 +75,8 @@ int main(void){
   CHECK(persist_load(),"pre-N9 layout %u load: %s",(unsigned)layouts[li],persist_last_error());
   CHECK(config_crsf_telemetry(),"pre-N9 layout %u default 1",(unsigned)layouts[li]);
   CHECK(!memcmp(saved,n9,layouts[li]),"pre-N9 layout %u keeps its bytes",(unsigned)layouts[li]);
-  CHECK(get32(saved+256)==356u&&saved[336]==1u&&!persist_load_failed(),"pre-N9 layout %u upgraded",(unsigned)layouts[li]);
-  CHECK(persist_save()&&get32(saved+256)==356u&&saved[336]==1u,"save after pre-N9 load writes 340");
+  CHECK(get32(saved+256)==544u&&saved[336]==1u&&!persist_load_failed(),"pre-N9 layout %u upgraded",(unsigned)layouts[li]);
+  CHECK(persist_save()&&get32(saved+256)==544u&&saved[336]==1u,"save after pre-N9 load writes 340");
  }
 
  /* Schema 13 record: migrates, default 1. */
@@ -84,7 +84,7 @@ int main(void){
  CHECK(config_crsf_telemetry_set(0u),"dirty before v13 load");
  CHECK(persist_load(),"v13 load: %s",persist_last_error());
  CHECK(config_crsf_telemetry()&&!strcmp(persist_stored_schema(),"13"),"v13 default 1");
- CHECK(get32(saved+256)==356u,"v13 upgraded layout");
+ CHECK(get32(saved+256)==544u,"v13 upgraded layout");
 
  /* Invalid stored byte or pad. */
  struct{unsigned off;uint8_t v;const char*why;}bad[]={{336,2,"byte 2"},{336,0xFF,"byte FF"},{337,1,"pad 337"},{338,1,"pad 338"},{339,1,"pad 339"}};
@@ -94,17 +94,17 @@ int main(void){
   CHECK(!persist_load()&&!strcmp(persist_last_error(),"invalid_settings"),"bad %s refused: %s",bad[i].why,persist_last_error());
  }
  /* Nonzero bytes beyond layout 340 are corruption. */
- {uint8_t b[PAYLOAD_BYTES];memcpy(b,n9,sizeof b);b[356]=1;
+ {uint8_t b[PAYLOAD_BYTES];memcpy(b,n9,sizeof b);b[544]=1;
   memset(flash,255,sizeof flash);put_record(0,14,tag,7,b,1024,true);reboot();
-  CHECK(!persist_load()&&!strcmp(persist_last_error(),"invalid_settings"),"nonzero beyond 356");}
+  CHECK(!persist_load()&&!strcmp(persist_last_error(),"invalid_settings"),"nonzero beyond 544");}
  /* Nonzero bytes beyond layout 336 in a pre-N9 record are corruption. */
  {uint8_t pre[PAYLOAD_BYTES];memcpy(pre,n9,sizeof pre);wr(pre+256,336u);memset(pre+336,0,PAYLOAD_BYTES-336);pre[336]=1;
   memset(flash,255,sizeof flash);put_record(0,14,tag,7,pre,1024,true);reboot();
   CHECK(!persist_load()&&!strcmp(persist_last_error(),"invalid_settings"),"nonzero reserved in 336 record");}
- /* Newer layout 344 refused. */
- {uint8_t pre[PAYLOAD_BYTES];memcpy(pre,n9,sizeof pre);wr(pre+256,360u);
+ /* Newer layout 548 refused. */
+ {uint8_t pre[PAYLOAD_BYTES];memcpy(pre,n9,sizeof pre);wr(pre+256,548u);
   memset(flash,255,sizeof flash);put_record(0,14,tag,7,pre,1024,true);reboot();
-  CHECK(!persist_load()&&!strcmp(persist_last_error(),"newer_settings"),"newer layout 344: %s",persist_last_error());}
+  CHECK(!persist_load()&&!strcmp(persist_last_error(),"newer_settings"),"newer layout 548: %s",persist_last_error());}
 
  if(failures){fprintf(stderr,"%d failure(s)\n",failures);return 1;}
  puts("PASS N9 CRSF telemetry persistence: schema 14, layout 340 round trip 0/1, pre-N9 layouts 336/320/288/276/260 and schema 13 load default 1, invalid byte/pad refused");

@@ -8,6 +8,7 @@ import type { PidConfig } from "../tuning/mockTuningStore";
 import { ScopedDefaults } from "../components/ScopedDefaults";
 import { AngleHorizonSection } from "../components/AngleHorizonSection";
 import { PidExtrasSection } from "../components/PidExtrasSection";
+import { ProfileSelector } from "../components/ProfileSelector";
 import { AccelCalSavedNote } from "../components/AccelCalSavedNote";
 import { retryWhileGateBusy } from "../tuning/scopedDefaults";
 import {
@@ -101,7 +102,7 @@ function AxisGroup({ title, keys, values, ready, onChange }: {
 }
 
 export function PidPage() {
-  const { host, connectionStatus, postFlashGate, refreshStatus } = useHost();
+  const { host, connectionStatus, postFlashGate, refreshStatus, status } = useHost();
   const [values, setValues] = useState<PidConfig>(emptyPid);
   const [loaded, setLoaded] = useState<PidConfig | null>(null);
   const [msg, setMsg] = useState<string | null>(null);
@@ -117,8 +118,15 @@ export function PidPage() {
   /** A save already sent `set` calls. Further saves stay off until a reload. */
   const [saveBlocked, setSaveBlocked] = useState(false);
   const saveLock = useRef(false);
+  /** P2: a profile switch is running. Saving now could write one profile's values into the other. */
+  const [switching, setSwitching] = useState(false);
+  /** P2: the active profile changed in RAM since the last Save, so Save is offered without other edits. */
+  const [profileUnsaved, setProfileUnsaved] = useState(false);
+  const [extrasBusy, setExtrasBusy] = useState(false);
+  const loadEpoch = useRef(0);
 
   const load = useCallback(async () => {
+    const token = ++loadEpoch.current;
     setErr(null);
     setReadErr(null);
     // Demo memory only when there is no controller link at all.
@@ -152,6 +160,7 @@ export function PidPage() {
         raw = await retryWhileGateBusy(() => host.sendCommand("storage"));
         snap = storageSnapshotFromRaw(raw);
       } catch { /* shown as accel_cal_saved: unknown; Save stays off without a snapshot */ }
+      if (token !== loadEpoch.current) return; // a newer read (reconnect, switch) owns the page
       setValues(mapped);
       setLoaded(mapped);
       setStorageRaw(raw);
@@ -159,6 +168,7 @@ export function PidPage() {
       setReady(true);
       setSaveBlocked(false);
     } catch (e) {
+      if (token !== loadEpoch.current) return;
       setReady(false);
       setStorage(null);
       setSaveBlocked(false);
@@ -167,11 +177,20 @@ export function PidPage() {
   }, [host]);
 
   useEffect(() => { void load(); }, [load]);
+  // P2: after a reconnect another board may be connected. Until the page has re-read it, the
+  // snapshot kept from the last board is not passed on, so no section sends commands based on it.
+  const oldStorage = useRef<StorageSnapshot | null>(null);
+  if (connectionStatus !== "connected" && storage) oldStorage.current = storage;
+  const rereading = connectionStatus === "connected" && !!storage && storage === oldStorage.current;
+  const liveStorage = rereading ? null : storage;
+  useEffect(() => {
+    if (rereading) { setProfileUnsaved(false); void load(); }
+  }, [rereading, load]);
 
   const draftOk = pidDraftValid(values);
   const pageDirty = pidDirty(values, loaded);
-  const canSave = ready && draftOk && pageDirty && !busy && !saveBlocked && !postFlashGate
-    && (usingFallback || canSaveStorage(storage, connectionStatus === "connected", busy));
+  const canSave = ready && draftOk && (pageDirty || profileUnsaved) && !busy && !switching && !saveBlocked && !postFlashGate
+    && (usingFallback || canSaveStorage(liveStorage, connectionStatus === "connected", busy));
 
   function updateField(key: PidKey, raw: string) {
     setValues((prev) => ({ ...prev, [key]: numberFromInput(raw) }));
@@ -239,6 +258,7 @@ export function PidPage() {
       setValues(read);
       setLoaded(read);
       setMsg("Saved to controller flash and verified.");
+      setProfileUnsaved(false);
       void refreshStatus?.().catch(() => {}); // F2: re-read status after a verified Save (settings_ok)
       setSavedRev((r) => r + 1);
       await load();
@@ -262,8 +282,23 @@ export function PidPage() {
       <p className="muted">
         Per-axis P/I/D (incl. yaw D) via Protocol <code>get/set/save</code> and <code>defaults pid</code> (this tab only). Keys: {PID_KEYS.filter((k) => (SETTINGS_KEYS as readonly string[]).includes(k)).join(", ")}. AirMode default <strong>off</strong>; with AirMode off, P and D still run at low throttle while armed and only the I-term is zeroed. Min throttle default <strong>0.05</strong> (armed idle floor, 0.01..0.2; independent of arm gate). Not flight-qualified.
       </p>
+      {/* P2: live only when storage advertises profiles. */}
+      <ProfileSelector
+        selector="pid_profile"
+        storage={liveStorage}
+        ready={ready && !rereading}
+        local={usingFallback}
+        host={host}
+        connectionStatus={connectionStatus}
+        postFlashGate={postFlashGate}
+        armed={status?.arm === "armed"}
+        busy={busy || extrasBusy}
+        onSwitchingChange={setSwitching}
+        onReload={load}
+        onSwitched={() => setProfileUnsaved(true)}
+      />
       {!ready && !err && !readErr && <p className="muted">Connecting / loading settings…</p>}
-      <fieldset disabled={!ready || busy} style={{ border: 0, padding: 0 }}>
+      <fieldset disabled={!ready || busy || switching || rereading} style={{ border: 0, padding: 0 }}>
         <AxisGroup title="Roll" keys={ROLL_KEYS} values={values} ready={ready} onChange={updateField} />
         <AxisGroup title="Pitch" keys={PITCH_KEYS} values={values} ready={ready} onChange={updateField} />
         <AxisGroup title="Yaw" keys={YAW_KEYS} values={values} ready={ready} onChange={updateField} />
@@ -298,9 +333,9 @@ export function PidPage() {
         </fieldset>
       </fieldset>
       {/* N7: Angle & Horizon, live only when storage advertises level_tuning. */}
-      <AngleHorizonSection storage={storage} ready={ready} usingFallback={usingFallback} host={host} connectionStatus={connectionStatus} postFlashGate={postFlashGate} refreshStatus={refreshStatus} />
+      <AngleHorizonSection storage={liveStorage} ready={ready && !rereading} usingFallback={usingFallback} host={host} connectionStatus={connectionStatus} postFlashGate={postFlashGate} refreshStatus={refreshStatus} />
       {/* N12: PID extras (feedforward, TPA, I-term relax), live only when storage advertises pid_extras. */}
-      <PidExtrasSection storage={storage} ready={ready} usingFallback={usingFallback} host={host} connectionStatus={connectionStatus} postFlashGate={postFlashGate} refreshStatus={refreshStatus} />
+      <PidExtrasSection storage={liveStorage} ready={ready && !switching && !rereading} onBusyChange={setExtrasBusy} usingFallback={usingFallback} host={host} connectionStatus={connectionStatus} postFlashGate={postFlashGate} refreshStatus={refreshStatus} />
       {ready && !draftOk && <p className="fail">Enter finite values within range.</p>}
       <div className="row" style={{ marginTop: "1rem" }}>
         <button type="button" className="primary" disabled={!canSave} onClick={() => void onSave()}>Save</button>
@@ -310,7 +345,7 @@ export function PidPage() {
           onReread={load}
           savedRevision={savedRev}
           pageDirty={pageDirty}
-          disabled={!ready || busy || postFlashGate}
+          disabled={!ready || busy || switching || rereading || postFlashGate}
           localFallback={usingFallback ? async () => { mockSettingsApi.defaults("pid"); await load(); } : undefined}
         />
       </div>

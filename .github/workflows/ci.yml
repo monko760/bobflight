@@ -372,6 +372,10 @@ jobs:
         run: npm --prefix protocol run test:n12-pid-extras
       - name: N12 PID extras PID section (FF/TPA/I-term relax controls, pre-N12 honestly disabled without N12 gets, verified Save refreshes status, failed Save does not, backup restore reload)
         run: npm --prefix ui run test:n12-pid-extras
+      - name: P2 profiles protocol (profiles scope 34, real client allowlist, armed/bench refusal, fail-closed export parser, six-profile dump/diff restore round trip, restore plan for pre-P2 backups and firmware)
+        run: npm --prefix protocol run test:p2-profiles
+      - name: P2 profile selectors on PID and Rates (full re-read after a switch, armed/bench/pending/post-flash gating, pre-P2 disabled and board swap with no profile commands, restored backup)
+        run: npm --prefix ui run test:p2-profiles
       - name: Bootloader CLI parser, confirmation and transport
         run: npm --prefix protocol run test:bootloader
       - name: WebSerial smoke

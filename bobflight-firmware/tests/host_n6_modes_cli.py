@@ -57,8 +57,8 @@ lines = run(['mode_range PREARM 1 4 1500 1900', 'diff all'])
 assert [l for l in lines if l.startswith('mode_range ')] == ['mode_range PREARM 1 4 1500 1900'], lines
 lines = run(['storage', 'dump all'])
 scopes = values(lines, 'scope') + values(lines, '# scope')
-assert len(scopes) == 2 and all(s.endswith(',actual_rates,failsafe,beacon,modes_aux,level_tuning,crsf_telemetry,pid_extras') for s in scopes), scopes
-assert scopes[0].count(',') == 32, scopes
+assert len(scopes) == 2 and all(s.endswith(',actual_rates,failsafe,beacon,modes_aux,level_tuning,crsf_telemetry,pid_extras,profiles') for s in scopes), scopes
+assert scopes[0].count(',') == 33, scopes
 
 # Save + reboot keeps the new modes; base modes unchanged.
 PAD = ' ' * 64

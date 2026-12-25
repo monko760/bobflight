@@ -121,7 +121,7 @@ matching Configurator.
 `host_storage_cli` prints and checks the calibrated schema 13 worst case (accel calibration printing
 all 9 `%.9g` digits, HORIZON range, AUX12 mode rows, loop 8000, `props-in`). It fails if the dump
 reports `config export failed`, is not above 1800 bytes, or leaves less than 64 bytes of headroom
-under the Configurator's `CONFIG_EXPORT_MAX_BYTES` (3072).
+under the Configurator's `CONFIG_EXPORT_MAX_BYTES` (8192).
 
 ## Tests
 

@@ -9,7 +9,10 @@
 import {
   CONFIG_EXPORT_MAX_BYTES,
   STORAGE_SCOPE_V14,
+  PROFILE_SELECTORS,
   parseConfigurationExport,
+  profileSelectorFor,
+  scopeHasProfiles,
   type ConfigurationExport,
 } from "./storage";
 
@@ -205,6 +208,39 @@ export function parseBackupFile(raw: string): ParsedBackupFile {
     commands: commandLines(parsed.raw),
     raw: parsed.raw,
   };
+}
+
+export const RESTORE_NEEDS_PROFILES_TEXT =
+  "Restore refused: this backup selects PID or rate profiles, and the connected firmware has none. Requires newer firmware.";
+
+/**
+ * The commands to send for this backup on the connected firmware (P2 profiles).
+ *
+ * A backup without selector lines (older firmware, or a diff where only profile 1 was
+ * tuned) means profile 1. On firmware with profiles, `set <selector> 1` is put before
+ * the first such setting, so the tune never lands in whichever profile is active.
+ * A backup with selector lines is refused as a whole on firmware without profiles.
+ * `liveScope` is the `storage` scope just read; without it nothing is added.
+ */
+export function planRestoreCommands(commands: readonly string[], liveScope: string | null | undefined): { commands: string[]; refusal: string | null } {
+  const selects = (line: string) => PROFILE_SELECTORS.some((s) => line.startsWith(`set ${s} `));
+  if (!liveScope) return { commands: [...commands], refusal: null };
+  if (!scopeHasProfiles(liveScope)) {
+    return { commands: [...commands], refusal: commands.some(selects) ? RESTORE_NEEDS_PROFILES_TEXT : null };
+  }
+  const chosen = new Set<string>();
+  const out: string[] = [];
+  for (const line of commands) {
+    const key = /^set (\S+) /.exec(line)?.[1] ?? "";
+    const owner = profileSelectorFor(key);
+    if (owner && !chosen.has(owner)) {
+      out.push(`set ${owner} 1`);
+      chosen.add(owner);
+    }
+    if (selects(line)) chosen.add(key);
+    out.push(line);
+  }
+  return { commands: out, refusal: null };
 }
 
 function verifiedBoard(value: string | null | undefined): string | null {

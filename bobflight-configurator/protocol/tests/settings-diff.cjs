@@ -93,7 +93,11 @@ async function withMock(fn) {
     assert.ok(same.unchangedCount > 0);
     assert.equal(same.boardMismatch, false);
     const dumpParsed = p.parseBackupFile(dumpA);
-    assert.equal(same.unchangedCount, p.exportCommandLines(dumpParsed.raw).length);
+    // P2: the selector lines that open each profile block are not settings; each selector counts once.
+    const lines = p.exportCommandLines(dumpParsed.raw);
+    const selectorLines = lines.filter((l) => /^set (?:pid|rate)_profile /.test(l)).length;
+    assert.equal(selectorLines, 8);
+    assert.equal(same.unchangedCount, lines.length - selectorLines + 2);
 
     await client.setSetting("rate_max_roll", "900");
     const liveDiff = p.parseChangedSettings(await client.sendCommand("diff all"));

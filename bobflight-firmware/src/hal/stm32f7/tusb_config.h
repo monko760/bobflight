@@ -57,7 +57,9 @@ extern "C" {
 #define CFG_TUD_VENDOR           0
 
 #define CFG_TUD_CDC_RX_BUFSIZE   256
-#define CFG_TUD_CDC_TX_BUFSIZE   2048
+/* Holds one whole CLI reply: hal_usb_cdc_write() queues what fits and drops the rest,
+ * and the largest reply is a `dump all` (CONFIG_EXPORT_MAX_BYTES, checked in hal_usb_cdc.c). */
+#define CFG_TUD_CDC_TX_BUFSIZE   8192
 #define CFG_TUD_CDC_EP_BUFSIZE   64
 
 /* Slave-mode DWC2 (no USB DMA / D-cache path) — TinyUSB defaults already do this */

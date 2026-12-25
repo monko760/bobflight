@@ -6,7 +6,7 @@ const assert = require("node:assert/strict");
 const p = require("../dist");
 const PRE = p.STORAGE_SCOPE_V14_PRE_N4, N4 = p.STORAGE_SCOPE_V14_N4, N8 = p.STORAGE_SCOPE_V14_N8;
 assert.equal(N8, N4 + ",beacon");
-assert.equal(p.STORAGE_SCOPE_V14, p.STORAGE_SCOPE_V14_N12, "mock/current schema 14 scope is N12 (N9 + ,pid_extras)");
+assert.equal(p.STORAGE_SCOPE_V14, p.STORAGE_SCOPE_V14_P2, "mock/current schema 14 scope is P2 (N12 + ,profiles)");
 assert.equal(p.STORAGE_SCOPE_V14_N6, N8 + ",modes_aux");
 assert.deepEqual([...p.BEACON_SETTING_KEYS], ["dshot_beacon_tone", "dshot_beacon_rx_lost", "dshot_beacon_rx_set"]);
 assert.deepEqual({ ...p.BEACON_DEFAULTS }, { dshot_beacon_tone: 0, dshot_beacon_rx_lost: 0, dshot_beacon_rx_set: 0 });
@@ -60,12 +60,12 @@ for (const c of ["set dshot_beacon_tone 6", "beacon test 6", "beacon test 0", "b
 
 /* older-firmware: expected scope is the N8 scope. */
 const live = (scope, schema = 14) => p.readVerifiedLiveStorage(storage(scope, schema).replace(/\n/g, "\r\n"));
-assert.deepEqual(p.detectOlderFirmware(live(N8)).missingScopes, ["modes_aux", "level_tuning", "crsf_telemetry", "pid_extras"], "N8 schema 14 flagged missing modes_aux");
-assert.deepEqual(p.detectOlderFirmware(live(p.STORAGE_SCOPE_V14_N6)).missingScopes, ["level_tuning", "crsf_telemetry", "pid_extras"], "pre-N7 (N6) schema 14 flagged missing level_tuning");
-assert.deepEqual(p.detectOlderFirmware(live(p.STORAGE_SCOPE_V14_N7)).missingScopes, ["crsf_telemetry", "pid_extras"], "pre-N9 (N7) schema 14 flagged missing crsf_telemetry");
-assert.deepEqual(p.detectOlderFirmware(live(N4)).missingScopes, ["beacon", "modes_aux", "level_tuning", "crsf_telemetry", "pid_extras"], "N4 schema 14 flagged missing beacon");
-assert.deepEqual(p.detectOlderFirmware(live(PRE)).missingScopes, ["failsafe", "beacon", "modes_aux", "level_tuning", "crsf_telemetry", "pid_extras"], "pre-N4 schema 14 flagged");
-assert.equal(p.detectOlderFirmware(live(N4)).expectedScope, p.STORAGE_SCOPE_V14_N12);
+assert.deepEqual(p.detectOlderFirmware(live(N8)).missingScopes, ["modes_aux", "level_tuning", "crsf_telemetry", "pid_extras", "profiles"], "N8 schema 14 flagged missing modes_aux");
+assert.deepEqual(p.detectOlderFirmware(live(p.STORAGE_SCOPE_V14_N6)).missingScopes, ["level_tuning", "crsf_telemetry", "pid_extras", "profiles"], "pre-N7 (N6) schema 14 flagged missing level_tuning");
+assert.deepEqual(p.detectOlderFirmware(live(p.STORAGE_SCOPE_V14_N7)).missingScopes, ["crsf_telemetry", "pid_extras", "profiles"], "pre-N9 (N7) schema 14 flagged missing crsf_telemetry");
+assert.deepEqual(p.detectOlderFirmware(live(N4)).missingScopes, ["beacon", "modes_aux", "level_tuning", "crsf_telemetry", "pid_extras", "profiles"], "N4 schema 14 flagged missing beacon");
+assert.deepEqual(p.detectOlderFirmware(live(PRE)).missingScopes, ["failsafe", "beacon", "modes_aux", "level_tuning", "crsf_telemetry", "pid_extras", "profiles"], "pre-N4 schema 14 flagged");
+assert.equal(p.detectOlderFirmware(live(N4)).expectedScope, p.STORAGE_SCOPE_V14_P2);
 
 /* Protocol mock FC. */
 (async () => {

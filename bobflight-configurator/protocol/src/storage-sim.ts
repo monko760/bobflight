@@ -27,6 +27,8 @@ export interface StorageSimOptions {
   /** Delay before the `storage` reply, ms. */
   storageMs?: number;
   mock?: MockSerialOptions;
+  /** `storage` scope the FC reports (default: current firmware). Without `profiles` it models pre-P2 firmware. */
+  scope?: string;
   /**
    * N3 `stored_schema:` the FC reports (default "14": a schema 14 record in flash).
    * "13": schema 13 settings migrated on load, rewritten as 14 by the next verified Save.
@@ -85,7 +87,7 @@ export class MockStorageFirmware {
     this.calibrationActive = !!o.calibrationActive;
     this.saveMs = o.saveMs ?? 5;
     this.storageMs = o.storageMs ?? 1;
-    this.mockOptions = o.mock ?? {};
+    this.mockOptions = { ...o.mock, scope: o.scope ?? o.mock?.scope ?? STORAGE_SCOPE_V14 };
     this.liveSensors = !!o.liveSensors;
   }
 
@@ -107,7 +109,7 @@ export class MockStorageFirmware {
   storageReply(): string {
     return [
       "storage_api: 1", `backend: ${this.backend}`, "schema: 14", `state: ${this.state}`, `dirty: ${this.dirty || this.state === "defaults" || this.lastError === "newer_settings" ? 1 : 0}`,
-      `generation: ${this.generation}`, `last_error: ${this.lastError}`, `scope: ${STORAGE_SCOPE_V14}`,
+      `generation: ${this.generation}`, `last_error: ${this.lastError}`, `scope: ${this.mockOptions.scope}`,
       `armed: ${this.armed ? 1 : 0}`, `bench_active: ${this.benchActive ? 1 : 0}`, `calibration_active: ${this.calibrationActive ? 1 : 0}`,
       "flight_enabled: 0", `accel_cal_saved: ${this.accelCalSaved}`, `stored_schema: ${this.storedSchema}`, "storage_end: 1",
     ].join("\r\n") + "\r\n";

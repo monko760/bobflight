@@ -34,7 +34,9 @@ import { MockBeaconSettings } from "./beacon-mock";
 import { MockLevelTuning } from "./level-tuning-mock";
 import { MockCrsfTelemetry } from "./crsf-telemetry-mock";
 import { MockPidExtras } from "./pid-extras-mock";
-import { PID_EXTRAS_KEYS } from "./storage";
+import { MockProfiles } from "./profiles-mock";
+import { formatFw9g } from "./level-tuning-mock";
+import { PID_EXTRAS_DEFAULTS, PID_EXTRAS_KEYS, isPidExtrasKey, profileSelectorFor, scopeHasProfiles } from "./storage";
 import { LEVEL_TUNING_KEYS } from "./storage";
 import { DEFAULT_SETTING_VALUES } from "./settings";
 import { restoreReplyFailed } from "./backup-restore";
@@ -76,6 +78,8 @@ export interface MockSerialOptions {
   settingsLoadError?: boolean;
   failsafeActive?: boolean;
   boardId?: string;
+  /** `storage` / export scope (default: current firmware). A scope without `profiles` models pre-P2 firmware: no profile commands. */
+  scope?: string;
   /** Explicit simulation only; default output-unavailable mock stays fail closed. */
   benchReady?: boolean;
   /**
@@ -147,6 +151,15 @@ export class MockSerial extends EventEmitter {
   private readonly crsfTelemetry = new MockCrsfTelemetry();
   /** N12 PID extras (schema 14, scope ...,crsf_telemetry,pid_extras). */
   private readonly pidExtras = new MockPidExtras();
+  /** P2 PID and rate profiles (schema 14, scope ...,pid_extras,profiles). The live values stay in settings / pidExtras. */
+  private readonly profiles = new MockProfiles({
+    read: (k) => (isPidExtrasKey(k) ? this.pidExtras.value(k) : this.settings[k as SettingsKey]),
+    write: (k, v) => { if (isPidExtrasKey(k)) this.pidExtras.setValue(k, v); else this.settings[k as SettingsKey] = v; },
+    defaultValue: (k) => (isPidExtrasKey(k) ? PID_EXTRAS_DEFAULTS[k] : DEFAULT_SETTING_VALUES[k as SettingsKey]),
+    format: (k, v) => (isPidExtrasKey(k) ? formatFw9g(v) : formatFwFloat(v)),
+  });
+  private readonly scopeText: string;
+  private scope(): string { return this.scopeText; }
   /** dshot_bidir after power-up (RAM-only): the RPM scenario's when one is given, else the loop-rate scenario's. */
   private bootBidir(): boolean {
     return this.rpmFilterScenario !== undefined ? MockRpmFilter.scenarioBidir(this.rpmFilterScenario) : mockLoopRateBidir(this.loopRateScenario);
@@ -187,6 +200,7 @@ export class MockSerial extends EventEmitter {
     this.telemByMotor = { ...(opts.dshotTelemByMotor ?? {}) };
     this.loopRateScenario = opts.loopRateScenario ?? "missing";
     this.gyroHealthScenario = opts.gyroHealthScenario ?? "missing";
+    this.scopeText = opts.scope ?? STORAGE_SCOPE_V14;
     this.blackbox = new MockOnboardBlackbox(opts.blackboxCard ?? "none");
     this.gyroNotch = new MockGyroNotch(opts.gyroNotchScenario ?? "off");
     // The RPM mock reads this transport's dshot_bidir, so the report and `get dshot_bidir` never disagree.
@@ -208,7 +222,7 @@ export class MockSerial extends EventEmitter {
   private storageReply(): string {
     return [
       "storage_api: 1", "backend: host_sim", "schema: 14", `state: ${this.storageState}`, `dirty: ${this.storageState === "dirty" ? 1 : 0}`,
-      `generation: ${this.storageGeneration}`, "last_error: none", `scope: ${STORAGE_SCOPE_V14}`,
+      `generation: ${this.storageGeneration}`, "last_error: none", `scope: ${this.scope()}`,
       `armed: ${this.armed ? 1 : 0}`, `bench_active: ${this.bench.active ? 1 : 0}`, "calibration_active: 0",
       "flight_enabled: 0", "accel_cal_saved: no", "stored_schema: 14", "storage_end: 1",
     ].join("\r\n") + "\r\n";
@@ -235,7 +249,7 @@ export class MockSerial extends EventEmitter {
       `# firmware: ${VERSION}`,
       `# kind: ${full ? "dump" : "diff"}`,
       "# mode_count: 8",
-      `# scope: ${STORAGE_SCOPE_V14}`,
+      `# scope: ${this.scope()}`,
       "# excludes: gyro_calibration",
       "# accel_calibrated: no",
       "# accel_bias: 0 0 0",
@@ -261,7 +275,9 @@ export class MockSerial extends EventEmitter {
       "rpm_filter_harmonics", "rpm_filter_min_hz", "rpm_filter_q_x100", "motor_poles",
       "rate_center_roll", "rate_center_pitch", "rate_center_yaw", "rate_expo_roll", "rate_expo_pitch", "rate_expo_yaw",
     ];
+    const profiles = scopeHasProfiles(this.scope());
     for (const key of ordered) {
+      if (profiles && profileSelectorFor(key)) continue; // listed per profile below
       if ((isGyroNotchKey(key) && !this.gyroNotch.supported) || (isRpmFilterKey(key) && !this.rpmFilter.supported)) continue;
       const value = settingValue(key);
       if (full || value !== settingDefault(key)) lines.push(`set ${key} ${formatFwFloat(value)}`);
@@ -291,7 +307,7 @@ export class MockSerial extends EventEmitter {
     /* N9 CRSF telemetry: dump lists it; diff only when disabled (default 1). */
     if (full || !this.crsfTelemetry.isDefault()) lines.push(`set crsf_telemetry ${this.crsfTelemetry.value()}`);
     /* N12 PID extras: dump lists all seven; diff only non-default ones. */
-    for (const k of PID_EXTRAS_KEYS) {
+    for (const k of profiles ? [] : PID_EXTRAS_KEYS) {
       if (full || !this.pidExtras.isDefault(k)) lines.push(`set ${k} ${this.pidExtras.exportValue(k)}`);
     }
     if (this.motorDirection.supported) {
@@ -316,6 +332,8 @@ export class MockSerial extends EventEmitter {
       const current = `${parts[0]},${parts[1]},${parts[2]},${parts[3]},${parts[4]}`;
       if (full || current !== baseline) lines.push(cmd);
     });
+    /* P2: all six profiles, then the active selectors, as the last block. */
+    if (profiles) lines.push(...this.profiles.exportLines(full));
     lines.push("# config_end: 1");
     return lines.join("\r\n") + "\r\n";
   }
@@ -369,6 +387,8 @@ export class MockSerial extends EventEmitter {
     // Fresh session: reset settings store to defaults (disconnect reset).
     this.modesPorts.reset();
     this.settings = cloneDefaultSettingValues();
+    this.pidExtras.reset();
+    this.profiles.reset();
     this.storageState = "saved";
     this.dshotKbps = 300;
     this.align = { roll: 0, pitch: 0, yaw: 0 };
@@ -501,6 +521,7 @@ export class MockSerial extends EventEmitter {
     {const lt=this.levelTuning.handle(line,this.armed,this.bench.active);if(lt!==null){if(line.startsWith("set ")&&!restoreReplyFailed(lt))this.markDirty();this.emitData(lt);return;}}
     {const ct=this.crsfTelemetry.handle(line,this.armed,this.bench.active);if(ct!==null){if(line.startsWith("set ")&&!restoreReplyFailed(ct))this.markDirty();this.emitData(ct);return;}}
     {const pe=this.pidExtras.handle(line,this.armed,this.bench.active);if(pe!==null){if(line.startsWith("set ")&&!restoreReplyFailed(pe))this.markDirty();this.emitData(pe);return;}}
+    if(scopeHasProfiles(this.scope())){const pf=this.profiles.handle(line,this.armed,this.bench.active);if(pf!==null){if(line.startsWith("set ")&&!restoreReplyFailed(pf))this.markDirty();this.emitData(pf);return;}}
     {const md=this.motorDirection.handle(line,this.armed,this.bench.active);if(md!==null){if(line.startsWith("set ")&&!restoreReplyFailed(md))this.markDirty();this.emitData(md);return;}}
     const pm = this.modesPorts.handle(line,this.armed,this.bench.active);
     if(pm!==null){if(/^(mode_range |control_)/.test(line)&&!restoreReplyFailed(pm))this.markDirty();this.emitData(pm);return;}

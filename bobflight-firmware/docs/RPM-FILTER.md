@@ -107,9 +107,9 @@ rpm_filter_end: 1
 
 ## Export size
 
-The Configurator's `CONFIG_EXPORT_MAX_BYTES` is **3072** bytes. `tests/host_storage_cli.c` prints and
+The Configurator's `CONFIG_EXPORT_MAX_BYTES` is **8192** bytes (3072 before PID and rate profiles). `tests/host_storage_cli.c` prints and
 checks the calibrated schema 13 worst case (above 1800 bytes, with at least 64 bytes of headroom under
-3072).
+8192). The schema 14 worst case with all six profiles is 4599 bytes.
 
 **Configurators:** the current Configurator accepts only schema 13 exports and rejects every other
 schema, whatever its size. Use a matching Configurator.

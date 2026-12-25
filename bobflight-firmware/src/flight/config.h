@@ -212,6 +212,40 @@ unsigned config_tpa_breakpoint(void);
 bool config_iterm_relax(void);
 unsigned config_iterm_relax_cutoff_hz(void);
 
+/* P2 PID and rate profiles (schema 14, append-only; LAYOUT_BYTES 356 -> 544).
+ * Three PID profiles and three rate profiles, each with its own active selector
+ * (pid_profile, rate_profile: 1..3, default 1). config_get(), config_get_key(),
+ * config_set_key(), config_pid_extras_*() and config_defaults_group() always act on
+ * the ACTIVE profiles, so every pre-P2 reader and command keeps working. Selecting a
+ * profile stores the live values in the profile being left and makes the selected
+ * one live at once (the PID and rate code read the live values on every update).
+ *   PID profile  : pid_{roll,pitch,yaw}_{p,i,d}, dterm_lpf_hz and the seven N12 PID
+ *                  extras (feedforward, TPA, I-term relax). The I-term limit is a
+ *                  fixed constant in pid.c, not a setting, so it is the same in all.
+ *   rate profile : rate_{max,center,expo}_{roll,pitch,yaw}
+ * min_throttle, airmode and every other setting are shared by all profiles. */
+#define CONFIG_PROFILE_COUNT 3u
+#define CONFIG_PID_PROFILE_KEY_COUNT 17u
+#define CONFIG_RATE_PROFILE_KEY_COUNT 9u
+/** Active profile, 1..3. */
+unsigned config_pid_profile(void);
+unsigned config_rate_profile(void);
+/** Make profile 1..3 active; false (nothing changed) for any other number. The caller checks armed / motor test. */
+bool config_pid_profile_select(unsigned profile);
+bool config_rate_profile_select(unsigned profile);
+/** Member keys in export order: P/I/D x 9, dterm_lpf_hz, PID extras x 7 | max x 3, center x 3, expo x 3 (NULL past the end). */
+const char *config_pid_profile_key_name(unsigned index);
+const char *config_rate_profile_key_name(unsigned index);
+/** Read or write one member key of profile 1..3, active or not. Same domain checks as config_set_key / config_pid_extras_set. */
+bool config_profile_get(unsigned profile, const char *key, float *out);
+bool config_profile_set(unsigned profile, const char *key, float value);
+/** Default of a member key (the same defaults table as config_get_default_key / config_pid_extras_default). */
+bool config_profile_default(const char *key, float *out);
+
+/* Upper bound of one `dump all` / `diff all` reply, also CONFIG_EXPORT_MAX_BYTES in the
+ * Configurator (protocol/src/storage.ts). The USB CDC transmit FIFO holds a whole one. */
+#define CONFIG_EXPORT_MAX_BYTES 8192u
+
 #ifdef __cplusplus
 }
 #endif

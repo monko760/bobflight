@@ -15,7 +15,10 @@
 #include "hal_f7_priv.h"
 #include "board/board.h"
 #include "tusb.h"
+#include "flight/config.h"
 #include <string.h>
+
+_Static_assert(CFG_TUD_CDC_TX_BUFSIZE >= CONFIG_EXPORT_MAX_BYTES, "a full dump all must fit the CDC transmit FIFO");
 
 static bool g_usb_up;
 

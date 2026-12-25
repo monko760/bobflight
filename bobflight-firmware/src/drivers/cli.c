@@ -61,6 +61,7 @@ static void cli_write_str(const char *s)
 #include "drivers/level_cli.h"
 #include "drivers/telemetry_cli.h"
 #include "drivers/pid_extras_cli.h"
+#include "drivers/profiles_cli.h"
 #include "drivers/crsf_telemetry.h"
 #include "drivers/defaults_cli.h"
 
@@ -91,6 +92,7 @@ static void cmd_help(void)
         "  power_config <divider> <mV/A or 0> <offset_mV> <cells or 0> <warn_V> <critical_V> <mAh> - until reboot\r\n"
         "  get      - get <key> (incl. erpm_m1..m4, dshot_telem_m1..m4, dshot_bidir)\r\n"
         "  set      - set <key> <value> (dshot_bidir on|off is RAM-only)\r\n"
+        "  get|set pid_profile / rate_profile <1|2|3> - active PID / rate profile (disarmed; PID and rate keys act on it)\r\n"
         "  storage  - backend, dirty state and verified-save status\r\n"
         "  save     - verify/write supported settings to controller flash\r\n"
         "  diff all / dump all - export changed / all supported settings\r\n"
@@ -345,6 +347,10 @@ static void cmd_get(const char *key)
     if (cmd_get_pid_extras(key)) {
         return;
     }
+    /* P2 active PID / rate profile. */
+    if (cmd_get_profile(key)) {
+        return;
+    }
     if (strcmp(key, "loop_rate_hz") == 0) {
         snprintf(buf, sizeof(buf), "loop_rate_hz=%lu\r\n", (unsigned long)loop_rate_setting_get());
         cli_write_str(buf);
@@ -396,6 +402,10 @@ static void cmd_set(const char *key, const char *valstr)
     }
     /* N12 PID extras: strict float/integer/0|1 checks, disarmed, no bench test, no gyro calibration. */
     if (cmd_set_pid_extras(key, valstr)) {
+        return;
+    }
+    /* P2 active PID / rate profile: exactly 1|2|3, disarmed, no bench test, no gyro calibration. */
+    if (cmd_set_profile(key, valstr)) {
         return;
     }
     /* motor_direction (schema 10): motor-test refusal and token check. */

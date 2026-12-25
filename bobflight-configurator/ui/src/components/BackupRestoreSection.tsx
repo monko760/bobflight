@@ -4,6 +4,7 @@ import { useHost } from "../hooks/useHost";
 import {
   parseBackupFile,
   parseStorage,
+  planRestoreCommands,
   matchBackupBoard,
   restoreRefusalReason,
   runRestoreSequence,
@@ -130,8 +131,10 @@ export function BackupRestoreSection({
 
   const liveStorage = storage ?? panelStorage;
   const board = parsed ? matchBackupBoard(parsed.board, connectedBoard) : null;
+  /** What Apply sends on the connected firmware (P2: a backup without profile lines goes to profile 1). */
+  const plan = parsed ? planRestoreCommands(parsed.commands, liveStorage?.scope) : null;
   const refusal = parsed
-    ? restoreRefusalReason({
+    ? plan?.refusal ?? restoreRefusalReason({
         connected,
         postFlashGate,
         armed: !!liveStorage?.armed,
@@ -190,13 +193,16 @@ export function BackupRestoreSection({
         /* keep the last verified board */
       }
       let rebootNeeded = false;
+      // Planned again from the scope read just now: another board may be connected.
+      const live = planRestoreCommands(parsed.commands, liveStorage?.scope);
+      if (live.refusal) { if (mounted.current) setError(live.refusal); return; }
       const outcome = await runRestoreSequence({
         send: async (cmd) => {
           const reply = await host.sendBackupCommand!(cmd, { signal: abort.current?.signal });
           if (/reboot/i.test(reply) || /^set align_board_/.test(cmd) || /^set loop_rate_hz /.test(cmd)) rebootNeeded = true;
           return reply;
         },
-        commands: parsed.commands,
+        commands: live.commands,
         guards: {
           connected: host.getConnectionStatus() === "connected" && !postFlashGate,
           postFlashGate,
@@ -207,7 +213,7 @@ export function BackupRestoreSection({
           lastError: liveStorage?.lastError,
           backupBoard: parsed.board,
           connectedBoard: liveBoard,
-          commandCount: parsed.commands.length,
+          commandCount: live.commands.length,
         },
         shouldCancel: () => cancel.current,
         signal: abort.current.signal,
@@ -266,9 +272,9 @@ export function BackupRestoreSection({
             Board: {parsed.board} · Firmware: {parsed.firmware} · Schema: {parsed.schema}
           </p>
           <p data-testid="backup-restore-count">
-            {parsed.commands.length === 0
+            {plan!.commands.length === 0
               ? "This backup has 0 commands. There is nothing to apply."
-              : `${parsed.commands.length} command${parsed.commands.length === 1 ? "" : "s"} will be sent.`}
+              : `${plan!.commands.length} command${plan!.commands.length === 1 ? "" : "s"} will be sent.`}
           </p>
           <p className="muted" data-testid="backup-restore-cal-note">
             {CALIBRATION_NOTE}
@@ -284,7 +290,7 @@ export function BackupRestoreSection({
             className="console"
             style={{ minHeight: "6rem", maxHeight: "12rem" }}
           >
-            {parsed.commands.join("\n") || "(no commands)"}
+            {plan!.commands.join("\n") || "(no commands)"}
           </pre>
         </div>
       )}
