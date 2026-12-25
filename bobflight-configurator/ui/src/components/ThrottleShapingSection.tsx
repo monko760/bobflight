@@ -97,9 +97,11 @@ export interface ThrottleShapingSectionProps {
   postFlashGate?: boolean;
   refreshStatus?: () => Promise<unknown>;
   onBusyChange?: (saving: boolean) => void;
+  /** A rate profile switch is running. Saving now could write this draft into the other profile. */
+  locked?: boolean;
 }
 
-export function ThrottleShapingSection({ storage, ready, usingFallback, host, connectionStatus, postFlashGate, refreshStatus, onBusyChange }: ThrottleShapingSectionProps) {
+export function ThrottleShapingSection({ storage, ready, usingFallback, host, connectionStatus, postFlashGate, refreshStatus, onBusyChange, locked }: ThrottleShapingSectionProps) {
   const supported = !!storage && scopeHasThrottleShaping(storage.scope);
   const [loaded, setLoaded] = useState<Draft | null>(null);
   const [draft, setDraft] = useState<Draft | null>(null);
@@ -165,7 +167,7 @@ export function ThrottleShapingSection({ storage, ready, usingFallback, host, co
   const connected = connectionStatus === "connected";
   const draftOk = !!draft && THROTTLE_SHAPING_KEYS.every((k) => throttleShapingDraftValid(k, draft[k]));
   const dirty = !!draft && !!loaded && THROTTLE_SHAPING_KEYS.some((k) => !sameValue(draft[k], loaded[k]));
-  const canSave = !!draft && !!loaded && draftOk && dirty && !busy && !blocked && !postFlashGate
+  const canSave = !!draft && !!loaded && draftOk && dirty && !busy && !locked && !blocked && !postFlashGate
     && canSaveStorage(storage, connected, busy);
 
   function update(key: ThrottleShapingKey, raw: string) {

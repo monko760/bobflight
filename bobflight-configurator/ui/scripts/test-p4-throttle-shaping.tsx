@@ -209,6 +209,49 @@ async function main() {
     await r.done();
   });
 
+
+  await test("profile switch is disabled while throttle shaping saves", async () => {
+    const r = await mount({ saveMs: 250 });
+    await loaded();
+    change("throttle_mid", "40");
+    change("throttle_expo", "80");
+    change("throttle_limit_type", "scale");
+    change("throttle_limit_percent", "60");
+    change("throttle_boost", "25");
+    r.fw.log.length = 0;
+    click("Save Throttle Shaping");
+    await waitFor(() => r.fw.log.some((l) => l.startsWith("set throttle_")), "first throttle set");
+    assert.ok(isDisabled(input("rate_profile")), "rate profile selector disabled during throttle save");
+    change("rate_profile", "2");
+    await waitFor(() => !!byTestId("throttle-shaping-message"), "throttle save finished", 8000);
+    const sets = r.fw.log.filter((l) => l.startsWith("set "));
+    assert.ok(!sets.includes("set rate_profile 2"), "switch during save must not be sent: " + sets.join(", "));
+    assert.deepEqual(sets.filter((l) => l.startsWith("set throttle_")), [
+      "set throttle_mid 40", "set throttle_expo 80", "set throttle_limit_type scale", "set throttle_limit_percent 60", "set throttle_boost 25",
+    ]);
+    assert.equal((await r.host.sendCommand("get rate_profile")).trim(), "rate_profile=1");
+    assert.match(await r.host.sendCommand("get throttle_limit_type" as never), /throttle_limit_type=scale/);
+    await r.done();
+  });
+
+  await test("Save Throttle Shaping is disabled while a rate profile switch runs", async () => {
+    const r = await mount();
+    await loaded();
+    change("throttle_mid", "40");
+    change("throttle_limit_type", "clip");
+    change("throttle_limit_percent", "60");
+    r.fw.log.length = 0;
+    change("rate_profile", "2");
+    const save = button("Save Throttle Shaping");
+    assert.ok(save, "Save Throttle Shaping stays visible during a switch");
+    assert.ok(isDisabled(save), "Save Throttle Shaping disabled during profile switch");
+    flushSync(() => reactProps(save).onClick({}));
+    await waitFor(() => chosen("rate_profile") === "2" && !isDisabled(input("rate_profile")), "switch finished");
+    await sleep(80);
+    assert.deepEqual(r.fw.log.filter((l) => l.startsWith("set throttle_")), [], "profile 1 edits must not be written during the switch");
+    await r.done();
+  });
+
   console.log("PASS P4 throttle shaping UI: " + passed + " tests");
 }
 

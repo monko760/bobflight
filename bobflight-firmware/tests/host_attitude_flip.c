@@ -48,6 +48,7 @@ bool rx_frame_fresh(void){return true;}
 void rx_poll(void){}
 void cli_poll(void){}
 void failsafe_tick(uint32_t t){(void)t;}
+failsafe_stage_t failsafe_stage(void) { return FAILSAFE_STAGE_IDLE; }
 bool failsafe_command_override(float s[4]){if(!override)return false;s[0]=s[1]=s[2]=0.f;return true;}
 bool dshot_is_healthy(void){return true;}
 void dshot_write(const float m[4]){memcpy(motors,m,sizeof(motors));}

@@ -6,7 +6,6 @@
 #undef main
 #include "flight/blackbox_capture.h"
 #include "flight/flight_recorder.h"
-failsafe_stage_t failsafe_stage(void){return override?FAILSAFE_STAGE_HOLD:FAILSAFE_STAGE_IDLE;}
 /* Schema 3 gather stubs: prove the production hook passes the context every
  * PID loop and reads the slow inputs only for samples that will be logged. */
 #include "drivers/blackbox_inputs.h"

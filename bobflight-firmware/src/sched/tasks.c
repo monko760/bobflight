@@ -386,8 +386,13 @@ void loop_mixer_dshot(void)
      * Receiver memory intentionally retains the last real pilot frame. */
     float failsafe_sticks[4] = {0.f, 0.f, 0.f, 0.f};
     const bool fs_throttle = failsafe_command_override(failsafe_sticks);
-    if (fs_throttle)
+    if (fs_throttle) {
         throttle = failsafe_sticks[3];
+        /* HOLD keeps the pilot's last stick: keep its curve and limit too (no boost),
+         * so losing the link never raises motor output. LAND throttle stays as set. */
+        if (failsafe_stage() == FAILSAFE_STAGE_HOLD)
+            throttle = throttle_shape_limit(throttle);
+    }
 
     /* P4 throttle shaping, limit and boost: live pilot throttle in normal flight only.
      * Never applied to the failsafe throttle override, and bench output below

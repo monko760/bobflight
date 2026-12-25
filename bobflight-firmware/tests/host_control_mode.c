@@ -48,6 +48,7 @@ bool rx_frame_fresh(void){return fresh;}
 void rx_poll(void){}
 void cli_poll(void){}
 void failsafe_tick(uint32_t t){(void)t;}
+failsafe_stage_t failsafe_stage(void) { return override ? FAILSAFE_STAGE_HOLD : FAILSAFE_STAGE_IDLE; }
 bool failsafe_command_override(float s[4]){
     if(!override)return false;
     s[0]=s[1]=s[2]=0.f;

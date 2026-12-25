@@ -1386,10 +1386,106 @@ static void sc_p4(void)
     CHECK(e3 <= s2 + 0.01f && e3 <= e2 + 0.01f);          /* clip ceiling holds during the punch */
     CHECK(fabsf(e2 - s2) < 0.01f);
 
+
+    /* Failsafe HOLD keeps the pilot's shaped and limited throttle, without boost.
+     * LAND keeps failsafe_throttle unshaped. DROP cuts the motors. */
+    float hold_before[3] = {0}, hold_during[3] = {0};
+    for (unsigned type = 0; type < 3; type++) {
+        boot(CONTROL_MODE_ACRO);
+        p4_set("throttle_mid", 50.f);
+        p4_set("throttle_expo", 0.f);
+        p4_set("throttle_limit_type", (float)type);
+        p4_set("throttle_limit_percent", 40.f);
+        p4_set("throttle_boost", 100.f);
+        CHECK(config_set_failsafe_procedure(FAILSAFE_PROCEDURE_DROP));
+        CHECK(config_failsafe_set("failsafe_delay_ms", 1000.f));
+        takeoff_hover();
+        run_s(1.0f);
+        rc_cmd[3] = 0.9f;
+        run_s(0.8f);
+        double acc = 0.0;
+        for (int i = 0; i < 200; i++) { sim_tick(); acc += motor_mean(); }
+        hold_before[type] = (float)(acc / 200.0);
+        link_up = false;
+        int saw_hold = 0;
+        acc = 0.0; int n = 0;
+        for (int i = 0; i < (int)(0.9f * 4000); i++) {
+            sim_tick();
+            if (failsafe_stage() == FAILSAFE_STAGE_HOLD && (int)(hal_millis()) > 0) {
+                saw_hold = 1;
+                if (i > (int)(0.35f * 4000)) { acc += motor_mean(); n++; }
+            }
+        }
+        CHECK(saw_hold);
+        CHECK(failsafe_stage() == FAILSAFE_STAGE_HOLD);
+        hold_during[type] = n ? (float)(acc / n) : -1.f;
+        CHECK(fabsf(hold_during[type] - hold_before[type]) < 0.03f);
+        if (type != 0) CHECK(hold_during[type] < 0.55f);
+        link_up = true;
+        disarm_end();
+    }
+    CHECK(fabsf(hold_before[0] - 0.9f) < 0.05f);
+
+    /* LAND procedure throttle is the configured failsafe_throttle, not shaped. */
+    boot(CONTROL_MODE_ACRO);
+    p4_set("throttle_limit_type", 1.f);
+    p4_set("throttle_limit_percent", 40.f);
+    p4_set("throttle_expo", 0.f);
+    CHECK(config_set_failsafe_procedure(FAILSAFE_PROCEDURE_LAND));
+    CHECK(config_failsafe_set("failsafe_delay_ms", 200.f));
+    CHECK(config_failsafe_set("failsafe_off_delay_ms", 2000.f));
+    CHECK(config_failsafe_set("failsafe_throttle", 0.30f));
+    takeoff_hover();
+    run_s(1.0f);
+    rc_cmd[3] = 0.9f;
+    run_s(0.6f);
+    link_up = false;
+    float land_mean = 0.f; int land_n = 0;
+    for (int i = 0; i < (int)(1.6f * 4000); i++) {
+        sim_tick();
+        if (failsafe_stage() == FAILSAFE_STAGE_PROCEDURE && arming_state() == ARM_ARMED) {
+            land_mean += motor_mean(); land_n++;
+        }
+    }
+    if (land_n) land_mean /= (float)land_n;
+    CHECK(land_n > 100);
+    CHECK(fabsf(land_mean - 0.30f) < 0.03f);
+    link_up = true;
+    disarm_end();
+
+    /* DROP after the hold window cuts motors even with a throttle limit. */
+    boot(CONTROL_MODE_ACRO);
+    p4_set("throttle_limit_type", 2.f);
+    p4_set("throttle_limit_percent", 40.f);
+    CHECK(config_set_failsafe_procedure(FAILSAFE_PROCEDURE_DROP));
+    CHECK(config_failsafe_set("failsafe_delay_ms", 300.f));
+    takeoff_hover();
+    run_s(1.0f);
+    rc_cmd[3] = 0.9f;
+    run_s(0.5f);
+    link_up = false;
+    float drop_max = 1.f;
+    int drop_cut = 0;
+    for (int i = 0; i < (int)(1.5f * 4000); i++) {
+        sim_tick();
+        if (arming_state() != ARM_ARMED) {
+            drop_cut = 1;
+            drop_max = 0.f;
+            for (int m = 0; m < 4; m++) if (motors_cmd[m] > drop_max) drop_max = motors_cmd[m];
+        }
+    }
+    CHECK(drop_cut);
+    CHECK(drop_max == 0.f);
+    link_up = true;
+    disarm_end();
+    /* Keep the next run on the same millisecond phase as the existing drop window. */
+    run_s(0.25f);
+
     record("p4_throttle_shaping", g_fail == before,
-           "expo80 hover step %.4f vs linear %.4f, mid %.4f/%.4f, full %.4f/%.4f | full off %.4f scale60 %.4f clip60 %.4f, half scale %.4f clip %.4f off %.4f | punch early %.4f -> boost %.4f, settled %.4f/%.4f, clip60 punch %.4f boost %.4f",
+           "expo80 hover step %.4f vs linear %.4f, mid %.4f/%.4f, full %.4f/%.4f | full off %.4f scale60 %.4f clip60 %.4f, half scale %.4f clip %.4f off %.4f | punch early %.4f -> boost %.4f, settled %.4f/%.4f, clip60 punch %.4f boost %.4f | HOLD off/scale/clip %.4f/%.4f/%.4f -> %.4f/%.4f/%.4f, LAND %.4f, DROP max %.4f",
            ex_up - ex_mid, lin_up - lin_mid, ex_mid, lin_mid, ex_full, lin_full, full_off, full_scale, full_clip, half_scale, half_clip, half_off,
-           e0, e1, s0, s1, e2, e3);
+           e0, e1, s0, s1, e2, e3,
+           hold_before[0], hold_before[1], hold_before[2], hold_during[0], hold_during[1], hold_during[2], land_mean, drop_max);
 }
 
 typedef void (*scenario_fn)(void);
