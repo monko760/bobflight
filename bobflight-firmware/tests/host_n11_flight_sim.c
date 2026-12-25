@@ -83,6 +83,13 @@ void __wrap_dshot_write(const float motor[4])
     __real_dshot_write(motor);
 }
 
+/* P1 hardening: the production PID trace (pid_trace_*, the same snapshot blackbox
+ * records) lets the closed loop observe the N12 feedforward, TPA and I-term relax
+ * contributions directly. Enabling it does not change any PID output. */
+static pid_trace_t tr;
+static bool tr_valid;
+static void trace_sample(void) { tr_valid = pid_trace_read(&tr) && tr.valid; }
+
 /* ---------------- simulation ---------------- */
 static sim_plant_t plant;
 static bool link_up = true;
@@ -110,6 +117,7 @@ static void sim_tick(void)
         scheduler_run();
     }
     sim_plant_step(&plant, motors_cmd, SIM_PLANT_DT);
+    trace_sample();
     float e[3];
     sim_plant_euler_deg(&plant, e);
     if (!finite3(e, 3) || !finite3(plant.omega, 3) || !finite3(plant.q, 4) || !finite3(motors_cmd, 4) ||
@@ -159,6 +167,7 @@ static void boot(control_mode_t mode)
     mixer_init();
     dshot_init();
     scheduler_init(8000, 2);
+    pid_trace_enable(true);
     sim_plant_params_t p;
     sim_plant_default_params(&p);
     sim_plant_reset(&plant, &p, 0.f); /* on the ground, supported: accel reads 1 g */
@@ -184,7 +193,7 @@ static float hover_throttle(void)
 /* ---------------- reporting ---------------- */
 typedef struct {
     const char *name;
-    char metrics[400];
+    char metrics[900];
     bool pass;
 } result_t;
 static result_t results[9];
@@ -307,6 +316,8 @@ static void sc_acro(void)
 
 /* Pitch: same step / limit / return check on the pitch stick (rc_cmd[1]).
  * Pitch Euler sign follows the plant sensor frame, so magnitudes are compared. */
+static float g_angle_t90[2]; /* P1: time to 90 % of the limit, [roll, pitch] */
+
 static void angle_case_pitch(float limit, float max_rate, float *plateau, float *overshoot, float *peak_rate, float *ret, float *cross_roll)
 {
     boot(CONTROL_MODE_ANGLE);
@@ -316,6 +327,7 @@ static void angle_case_pitch(float limit, float max_rate, float *plateau, float 
     run_s(1.5f);
     rc_cmd[1] = 1.0f;
     float pk = 0.f, pr = 0.f, cr = 0.f;
+    int t90 = -1;
     for (int i = 0; i < (int)(2.0f * 4000); i++) {
         sim_tick();
         float e[3], g[3];
@@ -324,7 +336,9 @@ static void angle_case_pitch(float limit, float max_rate, float *plateau, float 
         if (fabsf(e[1]) > pk) pk = fabsf(e[1]);
         if (fabsf(g[1]) > pr) pr = fabsf(g[1]);
         if (fabsf(e[0]) > cr) cr = fabsf(e[0]);
+        if (t90 < 0 && fabsf(e[1]) >= 0.9f * limit) t90 = i;
     }
+    g_angle_t90[1] = t90 < 0 ? 99.f : (float)t90 / 4000.f;
     float e[3];
     sim_plant_euler_deg(&plant, e);
     *plateau = fabsf(e[1]);
@@ -347,6 +361,7 @@ static void angle_case(float limit, float max_rate, float *plateau, float *overs
     run_s(1.5f);
     rc_cmd[0] = 1.0f;
     float pk = 0.f, pr = 0.f;
+    int t90 = -1;
     for (int i = 0; i < (int)(2.0f * 4000); i++) {
         sim_tick();
         float e[3], g[3];
@@ -354,7 +369,9 @@ static void angle_case(float limit, float max_rate, float *plateau, float *overs
         sim_plant_gyro_dps(&plant, g);
         if (e[0] > pk) pk = e[0];
         if (fabsf(g[0]) > pr) pr = fabsf(g[0]);
+        if (t90 < 0 && e[0] >= 0.9f * limit) t90 = i;
     }
+    g_angle_t90[0] = t90 < 0 ? 99.f : (float)t90 / 4000.f;
     float e[3];
     sim_plant_euler_deg(&plant, e);
     *plateau = e[0];
@@ -371,7 +388,9 @@ static void sc_angle(void)
     int before = g_fail;
     float p1, o1, r1, b1, p2, o2, r2, b2;
     angle_case(25.f, 200.f, &p1, &o1, &r1, &b1);
+    const float roll_t90_a = g_angle_t90[0], roll_peak_a = r1;
     angle_case(45.f, 120.f, &p2, &o2, &r2, &b2);
+    const float roll_t90_b = g_angle_t90[0], roll_peak_b = r2;
     CHECK(fabsf(p1 - 25.f) < 2.5f);
     CHECK(o1 < 3.f);
     CHECK(r1 < 200.f * 1.15f);
@@ -383,7 +402,16 @@ static void sc_angle(void)
     /* N12 CI hardening (QA N11 follow-up): pitch step / limit coverage. */
     float q1, v1, s1, c1, x1, q2, v2, s2, c2, x2;
     angle_case_pitch(25.f, 200.f, &q1, &v1, &s1, &c1, &x1);
+    const float pitch_t90_a = g_angle_t90[1], pitch_peak_a = s1;
     angle_case_pitch(45.f, 120.f, &q2, &v2, &s2, &c2, &x2);
+    const float pitch_t90_b = g_angle_t90[1], pitch_peak_b = s2;
+    /* P1 (QA follow-up): the airframe is symmetric in roll and pitch, so the pitch
+     * step must rise like the roll step. A weakened pitch Angle strength (e.g.
+     * halved) still reaches the limit but rises late with a lower peak rate. */
+    CHECK(pitch_t90_a < roll_t90_a * 1.12f && pitch_t90_a > roll_t90_a * 0.88f);
+    CHECK(pitch_t90_b < roll_t90_b * 1.12f && pitch_t90_b > roll_t90_b * 0.88f);
+    CHECK(fabsf(pitch_peak_a - roll_peak_a) < 0.10f * roll_peak_a);
+    CHECK(fabsf(pitch_peak_b - roll_peak_b) < 0.10f * roll_peak_b);
     CHECK(fabsf(q1 - 25.f) < 2.5f);
     CHECK(v1 < 3.f);
     CHECK(s1 < 200.f * 1.15f);
@@ -750,6 +778,342 @@ static void extras_flight(bool on, float *max_ang, float *end_ang, float *max_ra
     disarm_end();
 }
 
+
+/* ---------------- P1: N12 closed-loop fault detection ----------------
+ * QA (#129) found the original n12_pid_extras scenario caught only 2 of 19
+ * injected feedforward / TPA / I-term relax faults. The checks below fly the
+ * real stack and read the production PID trace each 4 kHz tick:
+ *   feedforward term = sum - P - I - D (sum is the unclamped PID sum),
+ *   TPA scale        = P / error (and D against a PT1 model of -d(gyro)/dt),
+ *   relax            = how much I accumulates right after a step.
+ * Each check compares against the configured gains, so a wrong gain, sign,
+ * filter, throttle source or axis mapping fails the scenario. */
+/* onset FF / step (dps) / gain, roll axis, unfaulted firmware: 257.013 / 201.20 / 0.004 */
+#define FF_STEP_GAIN 319.36f
+static float tr_ff(int a) { return tr.sum[a] - tr.p[a] - tr.i[a] - tr.d[a]; }
+
+typedef struct {
+    float onset_ff;    /* FF term on the first tick of the step */
+    float peak_ff;     /* largest |FF| during the hold, signed */
+    float hold_ff;     /* FF term at the end of the hold */
+    float release_ff;  /* FF term on the first tick after release */
+    float step_dps;
+} ff_obs_t;
+
+static void ff_axis_step(int a, ff_obs_t *o)
+{
+    memset(o, 0, sizeof(*o));
+    rc_cmd[a] = 0.5f;
+    bool started = false, released = false;
+    float prev_sp = 0.f;
+    const int hold = (int)(0.3f * 4000);
+    for (int i = 0; i < hold + (int)(0.3f * 4000); i++) {
+        if (i == hold) rc_cmd[a] = 0.f;
+        sim_tick();
+        if (!tr_valid) continue;
+        const float sp = tr.setpoint[a], ff = tr_ff(a);
+        if (!started && fabsf(sp) > 1.f && fabsf(prev_sp) < 1.f) {
+            started = true;
+            o->onset_ff = ff;
+            o->step_dps = sp;
+        }
+        if (started && !released && i < hold) {
+            if (fabsf(ff) > fabsf(o->peak_ff)) o->peak_ff = ff;
+            o->hold_ff = ff;
+        }
+        if (started && !released && i >= hold && fabsf(sp) < 1.f) {
+            released = true;
+            o->release_ff = ff;
+        }
+        prev_sp = sp;
+    }
+}
+
+/* Feedforward: distinct gains per axis, steps on roll, pitch and yaw. */
+static void check_feedforward(float *onset_out)
+{
+    const float gain[3] = {0.004f, 0.012f, 0.008f};
+    boot(CONTROL_MODE_ACRO);
+    CHECK(config_pid_extras_set("pid_roll_f", gain[0]));
+    CHECK(config_pid_extras_set("pid_pitch_f", gain[1]));
+    CHECK(config_pid_extras_set("pid_yaw_f", gain[2]));
+    takeoff_hover();
+    run_s(1.5f);
+    ff_obs_t o[3];
+    for (int a = 0; a < 3; a++) ff_axis_step(a, &o[a]);
+    /* Reference: the roll onset FF for gain 0.004 is a fixed multiple of the step. */
+    for (int a = 0; a < 3; a++) {
+        const float expect = o[0].onset_ff * (gain[a] / gain[0]) * (o[a].step_dps / o[0].step_dps);
+        /* sign and size follow this axis's own gain (pitch must not use the roll gain) */
+        CHECK(o[a].onset_ff * o[a].step_dps > 0.f);
+        CHECK(fabsf(o[a].onset_ff - expect) < 0.08f * fabsf(expect));
+        /* absolute size: the filtered step response scales with this axis's gain
+         * (FF_STEP_GAIN measured on the unfaulted firmware), so a uniformly
+         * over/under-scaled feedforward is caught too. */
+        CHECK(o[a].step_dps != 0.f &&
+              fabsf(o[a].onset_ff / o[a].step_dps - FF_STEP_GAIN * gain[a]) < 0.08f * FF_STEP_GAIN * gain[a]);
+        /* filtered: the peak is the onset value and it decays while the stick is held */
+        CHECK(fabsf(o[a].peak_ff - o[a].onset_ff) < 0.02f * fabsf(o[a].onset_ff) + 1e-6f);
+        CHECK(fabsf(o[a].hold_ff) < 0.02f * fabsf(o[a].onset_ff) + 1e-4f);
+        /* release is a step the other way */
+        CHECK(o[a].release_ff * o[a].step_dps < 0.f);
+        CHECK(fabsf(fabsf(o[a].release_ff) - fabsf(o[a].onset_ff)) < 0.08f * fabsf(o[a].onset_ff));
+        onset_out[a] = o[a].onset_ff;
+    }
+    CHECK(arming_state() == ARM_ARMED);
+    disarm_end();
+}
+
+/* Feedforward decay shape: filtered FF falls to 10 % well after the step, unfiltered
+ * FF is a one-tick impulse. Count ticks from onset until |FF| < 10 % of onset. */
+static void check_feedforward_decay(int *decay_out)
+{
+    boot(CONTROL_MODE_ACRO);
+    CHECK(config_pid_extras_set("pid_roll_f", 0.004f));
+    takeoff_hover();
+    run_s(1.5f);
+    rc_cmd[0] = 0.5f;
+    float onset = 0.f;
+    int decay = -1, since = -1;
+    float prev_sp = 0.f;
+    for (int i = 0; i < (int)(0.3f * 4000); i++) {
+        sim_tick();
+        if (!tr_valid) continue;
+        const float sp = tr.setpoint[0], ff = tr_ff(0);
+        if (since < 0 && fabsf(sp) > 1.f && fabsf(prev_sp) < 1.f) { since = 0; onset = ff; }
+        else if (since >= 0) {
+            since++;
+            if (decay < 0 && fabsf(ff) < 0.1f * fabsf(onset)) decay = since;
+        }
+        prev_sp = sp;
+    }
+    rc_cmd[0] = 0.f;
+    run_s(0.3f);
+    /* PT1 at dterm_lpf_hz 53 Hz: ~28 ticks. Unfiltered: 1 tick. */
+    CHECK(decay >= 15 && decay <= 45);
+    *decay_out = decay;
+    disarm_end();
+}
+
+/* First PID tick after arming with the roll stick already deflected: feedforward
+ * must be zero (no derivative kick from the zeroed previous setpoint). */
+static void check_feedforward_first_tick(float *first_ff)
+{
+    if (now_us < 1000000u) now_us = 1000000;
+    opens = 0;
+    link_up = true;
+    gyro_ok = true;
+    accel_null = false;
+    memset(motors_cmd, 0, sizeof(motors_cmd));
+    memset(&board, 0, sizeof(board));
+    strcpy(board.board_id, "kakute_f7_hdv");
+    board.motor_count = 4;
+    board.rx_uart = 4;
+    board.rx_pin = HAL_PIN_PACK(0, 1);
+    for (unsigned i = 0; i < 4; i++) board.motors[i] = (board_motor_ch_t){HAL_PIN_PACK(1, i), 3, i + 1};
+    config_init();
+    config_level_defaults();
+    config_pid_extras_defaults();
+    config_failsafe_defaults();
+    mode_range_init();
+    rx_init();
+    failsafe_init();
+    arming_init();
+    arming_set_gyro_healthy(true);
+    attitude_init();
+    rates_init();
+    pid_init();
+    mixer_init();
+    dshot_init();
+    scheduler_init(8000, 2);
+    pid_trace_enable(true);
+    sim_plant_params_t p;
+    sim_plant_default_params(&p);
+    sim_plant_reset(&plant, &p, 0.f);
+    CHECK(config_pid_extras_set("pid_roll_f", 0.01f));
+    rc_cmd[0] = 0.5f;
+    rc_cmd[1] = rc_cmd[2] = rc_cmd[3] = 0.f;
+    arm_switch_on = false;
+    for (int i = 0; i < 40; i++) sim_tick();
+    CHECK(arming_state() == ARM_DISARMED);
+    CHECK(control_mode_set(CONTROL_MODE_ACRO));
+    arm_switch_on = true;
+    rc_send();
+    float first = 0.f;
+    bool seen = false;
+    for (int i = 0; i < 40; i++) {
+        sim_tick();
+        if (!seen && tr_valid && fabsf(tr.setpoint[0]) > 1.f) { seen = true; first = tr_ff(0); }
+    }
+    CHECK(arming_state() == ARM_ARMED);
+    CHECK(seen);
+    CHECK(fabsf(first) < 1e-3f);
+    *first_ff = first;
+    disarm_end();
+}
+
+/* TPA: returns mean P/error and the D ratio against a PT1 model, for roll steps
+ * at the given throttle. */
+static void tpa_measure(float throttle, float pitch_stick, float *p_ratio, float *d_ratio)
+{
+    rc_cmd[3] = throttle;
+    rc_cmd[0] = 0.f;
+    rc_cmd[1] = pitch_stick;
+    run_s(0.8f);
+    rc_cmd[0] = 0.3f;
+    const float dt = 0.00025f;
+    const float alpha = dt / (1.f / (2.f * 3.14159265f * 53.f) + dt);
+    float df = 0.f, gp = 0.f;
+    bool have = false;
+    double num = 0.0, den = 0.0, pr = 0.0;
+    int cnt = 0;
+    for (int i = 0; i < (int)(0.3f * 4000); i++) {
+        sim_tick();
+        if (!tr_valid) continue;
+        const float g = tr.gyro[0];
+        float d = have ? -(g - gp) / dt : 0.f;
+        gp = g;
+        have = true;
+        df = df + alpha * (d - df);
+        const float model = 0.00005f * df;
+        num += (double)tr.d[0] * model;
+        den += (double)model * model;
+        const float e = tr.setpoint[0] - tr.gyro[0];
+        if (fabsf(e) > 5.f) { pr += (double)(tr.p[0] / e); cnt++; }
+    }
+    rc_cmd[0] = 0.f;
+    run_s(0.3f);
+    rc_cmd[1] = 0.f;
+    *p_ratio = cnt ? (float)(pr / cnt) : 0.f;
+    *d_ratio = den > 0.0 ? (float)(num / den) : 0.f;
+}
+
+static float tpa_expect(float thr, float rate, float bp)
+{
+    if (thr <= bp || bp >= 1.f) return 1.f;
+    float s = 1.f - rate * ((thr - bp) / (1.f - bp));
+    if (s < 1.f - rate) s = 1.f - rate;
+    return s;
+}
+
+static void check_tpa(float *p_out, float *d_out)
+{
+    boot(CONTROL_MODE_ACRO);
+    CHECK(config_pid_extras_set("tpa_rate", 40.f));
+    CHECK(config_pid_extras_set("tpa_breakpoint", 50.f));
+    takeoff_hover();
+    run_s(1.0f);
+    float p_lo, d_lo, p_mid, d_mid, p_hi, d_hi, p_pitch, d_pitch;
+    tpa_measure(0.30f, 0.f, &p_lo, &d_lo);
+    tpa_measure(0.75f, 0.f, &p_mid, &d_mid);
+    tpa_measure(0.95f, 0.f, &p_hi, &d_hi);
+    /* Low throttle with the pitch stick deflected: TPA must follow throttle, not pitch. */
+    tpa_measure(0.30f, 0.8f, &p_pitch, &d_pitch);
+    const float kp = 0.002f;
+    CHECK(fabsf(p_lo - kp) < 0.02f * kp);
+    CHECK(fabsf(d_lo - 1.f) < 0.03f);
+    const float e_mid = tpa_expect(0.75f, 0.40f, 0.50f);
+    const float e_hi = tpa_expect(0.95f, 0.40f, 0.50f);
+    CHECK(fabsf(p_mid - kp * e_mid) < 0.02f * kp);
+    CHECK(fabsf(p_hi - kp * e_hi) < 0.02f * kp);
+    CHECK(fabsf(d_mid - e_mid) < 0.03f);
+    CHECK(fabsf(d_hi - e_hi) < 0.03f);
+    CHECK(fabsf(p_pitch - kp) < 0.02f * kp);
+    p_out[0] = p_lo / kp; p_out[1] = p_mid / kp; p_out[2] = p_hi / kp; p_out[3] = p_pitch / kp;
+    d_out[0] = d_lo; d_out[1] = d_mid; d_out[2] = d_hi;
+    CHECK(arming_state() == ARM_ARMED);
+    disarm_end();
+
+    /* Breakpoint matters: with breakpoint 80 %, throttle 0.75 is below it (no cut)
+     * and 0.95 is above it. */
+    boot(CONTROL_MODE_ACRO);
+    CHECK(config_pid_extras_set("tpa_rate", 40.f));
+    CHECK(config_pid_extras_set("tpa_breakpoint", 80.f));
+    takeoff_hover();
+    run_s(1.0f);
+    float p_a, d_a, p_b, d_b;
+    tpa_measure(0.75f, 0.f, &p_a, &d_a);
+    tpa_measure(0.95f, 0.f, &p_b, &d_b);
+    CHECK(fabsf(p_a - kp) < 0.02f * kp);
+    CHECK(fabsf(p_b - kp * tpa_expect(0.95f, 0.40f, 0.80f)) < 0.02f * kp);
+    CHECK(fabsf(d_b - tpa_expect(0.95f, 0.40f, 0.80f)) < 0.03f);
+    disarm_end();
+}
+
+/* I-term relax: I accumulated 10 and 40 ticks after a roll step, and 40 ticks
+ * after a yaw step. */
+static void relax_measure(bool on, float cutoff, float *di10, float *di40, float *yaw40)
+{
+    boot(CONTROL_MODE_ACRO);
+    if (on) {
+        CHECK(config_pid_extras_set("iterm_relax", 1.f));
+        CHECK(config_pid_extras_set("iterm_relax_cutoff_hz", cutoff));
+    }
+    takeoff_hover();
+    run_s(1.0f);
+    float prev_sp = 0.f, i_before = 0.f;
+    int since = -1;
+    *di10 = *di40 = 0.f;
+    for (int i = 0; i < (int)(0.3f * 4000); i++) {
+        if (i == 4) rc_cmd[0] = 0.5f;
+        const float before = tr.i[0];
+        sim_tick();
+        if (!tr_valid) continue;
+        const float sp = tr.setpoint[0];
+        if (since < 0 && fabsf(sp) > 1.f && fabsf(prev_sp) < 1.f) { since = 0; i_before = before; }
+        else if (since >= 0) {
+            since++;
+            if (since == 20) *di10 = tr.i[0] - i_before;
+            if (since == 160) *di40 = tr.i[0] - i_before;
+        }
+        prev_sp = sp;
+    }
+    rc_cmd[0] = 0.f;
+    run_s(0.6f);
+    prev_sp = 0.f; since = -1; *yaw40 = 0.f;
+    for (int i = 0; i < (int)(0.3f * 4000); i++) {
+        if (i == 4) rc_cmd[2] = 0.5f;
+        const float before = tr.i[2];
+        sim_tick();
+        if (!tr_valid) continue;
+        const float sp = tr.setpoint[2];
+        if (since < 0 && fabsf(sp) > 1.f && fabsf(prev_sp) < 1.f) { since = 0; i_before = before; }
+        else if (since >= 0) {
+            since++;
+            if (since == 40) *yaw40 = tr.i[2] - i_before;
+        }
+        prev_sp = sp;
+    }
+    rc_cmd[2] = 0.f;
+    CHECK(arming_state() == ARM_ARMED);
+    disarm_end();
+}
+
+static void check_relax(float *ratio_out)
+{
+    float off10, off40, offyaw, on10, on40, onyaw, c5_10, c5_40, c5_yaw, c50_10, c50_40, c50_yaw;
+    relax_measure(false, 15.f, &off10, &off40, &offyaw);
+    relax_measure(true, 15.f, &on10, &on40, &onyaw);
+    relax_measure(true, 5.f, &c5_10, &c5_40, &c5_yaw);
+    relax_measure(true, 50.f, &c50_10, &c50_40, &c50_yaw);
+    CHECK(off10 > 0.0003f && off40 > 0.002f);
+    /* 20 ticks after the step relax still holds I near zero; by 160 ticks it has
+     * accumulated a fraction of the unrelaxed I, in the same direction. */
+    const float r10 = off10 != 0.f ? on10 / off10 : 99.f;
+    const float r40 = off40 != 0.f ? on40 / off40 : 99.f;
+    CHECK(r10 < 0.20f && r10 > -0.05f);
+    CHECK(r40 > 0.12f && r40 < 0.45f);
+    /* yaw is never relaxed */
+    CHECK(fabsf(onyaw - offyaw) < 0.05f * fabsf(offyaw));
+    /* cutoff shapes the relax window: 5 Hz relaxes longer, 50 Hz shorter */
+    CHECK(c5_40 < 0.30f * on40);
+    CHECK(c50_40 > 1.8f * on40 && c50_40 < 0.90f * off40);
+    ratio_out[0] = r10;
+    ratio_out[1] = off40 != 0.f ? on40 / off40 : 0.f;
+    ratio_out[2] = off40 != 0.f ? c5_40 / off40 : 0.f;
+    ratio_out[3] = off40 != 0.f ? c50_40 / off40 : 0.f;
+}
+
 static void sc_pid_extras(void)
 {
     int before = g_fail;
@@ -757,9 +1121,18 @@ static void sc_pid_extras(void)
     uint32_t h0, h1;
     extras_flight(false, &a0, &e0, &r0, &m0, &h0);
     extras_flight(true, &a1, &e1, &r1, &m1, &h1);
+    /* P1: closed-loop detection of feedforward / TPA / I-term relax faults. */
+    float ff[3] = {0}, tp[4] = {0}, td[3] = {0}, rr[4] = {0}, first_ff = 0.f;
+    int decay = -1;
+    check_feedforward(ff);
+    check_feedforward_decay(&decay);
+    check_feedforward_first_tick(&first_ff);
+    check_tpa(tp, td);
+    check_relax(rr);
     record("n12_pid_extras", g_fail == before,
-           "defaults: max|rate| %.1f dps, max motor %.3f, final tilt %.2f deg, steady hash %08x | FF 0.005 + TPA 30@50 + relax: max|rate| %.1f dps, max motor %.3f, final tilt %.2f deg",
-           r0, m0, e0, h0, r1, m1, e1);
+           "defaults: max|rate| %.1f dps, max motor %.3f, final tilt %.2f deg, steady hash %08x | FF 0.005 + TPA 30@50 + relax: max|rate| %.1f dps, max motor %.3f, final tilt %.2f deg | FF onset r/p/y %.1f/%.1f/%.1f, decay %d ticks, first-tick FF %.4f | TPA P scale %.3f/%.3f/%.3f (low/75%%/95%%), pitch-stick low %.3f, D scale %.3f/%.3f/%.3f | relax I ratio @10 %.3f, @40 %.3f, cutoff5 %.3f, cutoff50 %.3f",
+           r0, m0, e0, h0, r1, m1, e1, ff[0], ff[1], ff[2], decay, first_ff,
+           tp[0], tp[1], tp[2], tp[3], td[0], td[1], td[2], rr[0], rr[1], rr[2], rr[3]);
 }
 
 typedef void (*scenario_fn)(void);

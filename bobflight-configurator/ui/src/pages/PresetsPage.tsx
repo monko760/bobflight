@@ -365,6 +365,11 @@ export function PresetsPage() {
         blocked={busy || applying || !connected}
         onPending={setStoragePending}
         onRestored={() => { void loadPreview(selectedRef.current); }}
+        onSaved={() => {
+          // P1: a verified Save to controller persists the RAM-only preset; clear that banner.
+          // A failed Save never reaches onSaved, so the banner stays visible.
+          setMessage((m) => (m === RAM_ONLY_MESSAGE ? "" : m));
+        }}
       />
     </div>
   );

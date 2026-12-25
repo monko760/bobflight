@@ -1,0 +1,87 @@
+# Copyright 2026 Robert Leclercq — SPDX-License-Identifier: Apache-2.0
+"""Actual host firmware CLI: full `dump all` round trip through restore, per board.
+
+P1 QA hardening: tmotor_f7_v2 has a fixed receiver UART (boards/tmotor_f7_v2.yaml
+`uarts: []`) but `dump all` exports `receiver_uart 2`; replaying that line used to
+answer `receiver UART refused`, so a full dump could not be restored.
+
+For every board: export `dump all`, replay every exported command line into a fresh
+host session, and require that no line is refused and that the re-exported dump is
+byte-identical. Also checks receiver_uart selection rules are unchanged:
+  dummy        : rx_uart 0, every receiver_uart refused
+  kakute_f7_hdv: 1,2,3,4,6,7 selectable
+  matek_f722_px: 1..4 selectable, 6 refused
+  tmotor_f7_v2 : only the fixed UART 2 accepted (no-op); 1, 3, 4, 6, 7 refused
+"""
+import os
+import subprocess
+import sys
+
+exe, board = sys.argv[1], sys.argv[2]
+
+
+def run(cmds):
+    p = subprocess.run([exe], input=("\n".join(cmds) + "\n").encode(), stdout=subprocess.PIPE,
+                       stderr=subprocess.PIPE, timeout=60, check=True, env=dict(os.environ))
+    return p.stdout.decode().replace("\r", "").split("\n")
+
+
+def dump_lines(lines):
+    start = lines.index(next(l for l in lines if l.startswith("# bobflight_config:")))
+    end = lines.index("# config_end: 1", start)
+    return lines[start:end + 1]
+
+
+def commands(dump):
+    return [l for l in dump if l and not l.startswith("#")]
+
+
+def rx_uart(lines):
+    vals = [l.split(":", 1)[1].strip() for l in lines if l.startswith("receiver_uart: ")]
+    assert vals, lines
+    return vals[-1]
+
+
+# 1. Export.
+dump = dump_lines(run(["dump all"]))
+cmds = commands(dump)
+rx_lines = [c for c in cmds if c.startswith("receiver_uart ")]
+if board == "dummy":
+    assert rx_lines == [], rx_lines
+else:
+    assert len(rx_lines) == 1, rx_lines
+
+# 2. Restore into a fresh session: move settings away from the dump first where possible.
+disturb = ["set pid_roll_p 0.003", "receiver_map TAER"]
+out = run(disturb + cmds + ["dump all"])
+bad = [l for l in out if "refused" in l or l.startswith("set failed") or l.startswith("unknown")]
+assert not bad, (board, bad)
+last = max(i for i, l in enumerate(out) if l.startswith("# bobflight_config:"))
+restored = dump_lines(out[last:])
+assert restored == dump, (board, [a for a, b in zip(restored, dump) if a != b], len(restored), len(dump))
+
+# 3. receiver_uart rules per board.
+APPLIED = "receiver UART applied (explicit save required)"
+REFUSED = "receiver UART refused"
+expect = {
+    "dummy": {"1": REFUSED, "2": REFUSED, "3": REFUSED, "4": REFUSED, "6": REFUSED, "7": REFUSED},
+    "kakute_f7_hdv": {"1": APPLIED, "2": APPLIED, "3": APPLIED, "4": APPLIED, "6": APPLIED, "7": APPLIED},
+    "matek_f722_px": {"1": APPLIED, "2": APPLIED, "3": APPLIED, "4": APPLIED, "6": REFUSED, "7": REFUSED},
+    "tmotor_f7_v2": {"1": REFUSED, "2": APPLIED, "3": REFUSED, "4": REFUSED, "6": REFUSED, "7": REFUSED},
+}[board]
+for uart, want in expect.items():
+    lines = run(["receiver_uart " + uart, "ports"])
+    got = [l for l in lines if l.startswith("receiver UART ")]
+    assert got == [want], (board, uart, got, want)
+    after = rx_uart(lines)
+    if board == "tmotor_f7_v2":
+        assert after == "2", (uart, after)
+    elif want == APPLIED:
+        assert after == uart, (board, uart, after)
+
+# tmotor: the accepted fixed-UART line leaves the exported dump unchanged.
+if board == "tmotor_f7_v2":
+    again = dump_lines(run(["receiver_uart 2", "dump all"]))
+    assert again == dump, [a for a, b in zip(again, dump) if a != b]
+
+print("PASS dump/restore round trip + receiver_uart rules:", board)

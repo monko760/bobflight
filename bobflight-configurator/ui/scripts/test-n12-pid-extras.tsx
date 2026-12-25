@@ -280,4 +280,72 @@ await test("real client (createHostWithTransport): PID extras loads, saves 0.000
   await host.disconnect();
 });
 
-console.log("PASS N12 PID extras section: " + passed + "/9");
+
+// P1 (QA PR #129 follow-up): swapping from an N12 board to a pre-N12 board while the PID
+// tab stays open must not send a stale N12 get (which the old board answers "unknown key").
+async function swapRig() {
+  const sent: string[] = [];
+  const state = { old: false, connected: true };
+  const host = {
+    getConnectionStatus: () => (state.connected ? "connected" : "disconnected"),
+    connect: async () => {},
+    sendCommand: async (cmd: string) => {
+      sent.push(cmd);
+      if (!state.connected) throw new Error("not connected");
+      const scope = state.old ? STORAGE_SCOPE_V14_N9 : STORAGE_SCOPE_V14_N12;
+      if (cmd === "storage") return storageReply({ scope, values: {} });
+      const m = /^get (\w+)$/.exec(cmd);
+      if (m) {
+        if (KEYS.includes(m[1])) return state.old ? "unknown key\r\n" : m[1] + "=" + defaults()[m[1] as keyof ReturnType<typeof defaults>] + "\r\n";
+        if (m[1] in N7) return m[1] + "=" + N7[m[1]] + "\r\n";
+        if (m[1] in PID) return m[1] + "=" + PID[m[1]] + "\r\n";
+        return "unknown key\r\n";
+      }
+      return "unknown — try help\r\n";
+    },
+    getAllSettings: async () => { sent.push("<getAllSettings>"); return { ...PID }; },
+    getSetting: async (k: string) => ({ key: k, value: PID[k] }),
+    setSetting: async (k: string, v: string) => "ok " + k + "=" + v,
+    saveSettings: async () => "saved: flash verified",
+  };
+  const ctx: Record<string, unknown> = {
+    host, connectionStatus: "connected", status: {}, postFlashGate: false,
+    refreshStatus: async () => {}, setLastError: () => {},
+  };
+  (globalThis as Record<string, unknown>).__setupTestHost = ctx;
+  const root: Root = createRoot(container as never);
+  const rerender = () => flushSync(() => root.render(<PidPage />));
+  rerender();
+  return { sent, root, state, ctx, rerender };
+}
+
+await test("N12 -> pre-N12 board swap with the PID tab open sends no stale N12 get and shows no unknown key", async () => {
+  const r = await swapRig();
+  assert.ok(await waitFor(() => !!button("Save PID extras") && field("tpa_breakpoint").value === "65"), "N12 section loaded: " + text());
+  r.state.connected = false; r.ctx.connectionStatus = "disconnected"; r.rerender();
+  await sleep(50);
+  const at = r.sent.length;
+  r.state.old = true;
+  r.state.connected = true; r.ctx.connectionStatus = "connected"; r.rerender();
+  await sleep(800);
+  const after = r.sent.slice(at);
+  assert.equal(n12Gets(after).length, 0, "no N12 get after swap: " + after.join(","));
+  assert.ok(!text().includes("unknown key"), "no unknown key flash: " + text());
+  assert.equal(container.findAll((e) => e.getAttribute("data-testid") === "pid-extras-error").length, 0, text());
+  assert.ok(container.findAll((e) => e.getAttribute("data-testid") === "pid-extras-unsupported").length === 1, "section honestly disabled: " + text());
+  flushSync(() => r.root.unmount());
+});
+
+await test("N12 -> N12 reconnect with the PID tab open still reloads PID extras", async () => {
+  const r = await swapRig();
+  assert.ok(await waitFor(() => !!button("Save PID extras") && field("tpa_breakpoint").value === "65"), "N12 section loaded: " + text());
+  r.state.connected = false; r.ctx.connectionStatus = "disconnected"; r.rerender();
+  await sleep(50);
+  const at = r.sent.length;
+  r.state.connected = true; r.ctx.connectionStatus = "connected"; r.rerender();
+  assert.ok(await waitFor(() => n12Gets(r.sent.slice(at)).length === 7, 4000), "seven N12 gets after N12 reconnect: " + r.sent.slice(at).join(","));
+  assert.ok(await waitFor(() => !!button("Save PID extras") && field("tpa_breakpoint").value === "65"), text());
+  flushSync(() => r.root.unmount());
+});
+
+console.log("PASS N12 PID extras section: " + passed + " tests");
