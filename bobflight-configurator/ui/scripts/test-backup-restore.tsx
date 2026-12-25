@@ -108,6 +108,18 @@ const emptyDiff = [
   "# config_end: 1", "",
 ].join("\n");
 
+/** P2: the same export as firmware without profiles writes it: profile 1's settings and no selector lines. */
+function profileOneOnly(raw: string): string {
+  const active: Record<string, string> = { pid: "1", rate: "1" };
+  return raw.split("\n").filter((line) => {
+    const selector = /^set (pid|rate)_profile ([123])/.exec(line);
+    if (selector) { active[selector[1]] = selector[2]; return false; }
+    if (/^set rate_/.test(line)) return active.rate === "1";
+    if (/^set (?:pid_|dterm_lpf_hz |tpa_|iterm_)/.test(line)) return active.pid === "1";
+    return true;
+  }).join("\n");
+}
+
 async function main() {
   await test("preview card shows filename, kind, identity, commands, and honest notes; empty diff disables Apply", async () => {
     const r = await rig();
@@ -172,7 +184,7 @@ async function main() {
     assert.equal(r.fw.count("save"), savesBefore);
     assert.match(pageText(), /unsaved changes/);
     // N4: a schema 13 export has the pre-N4 scope (no ,failsafe) and no failsafe lines.
-    const carry = dump.replace("# schema: 14", "# schema: 13").replace(",failsafe,beacon,modes_aux,level_tuning,crsf_telemetry,pid_extras", "").replace("# mode_count: 8", "# mode_count: 4").split("\n").filter((l) => !l.startsWith("set failsafe_") && !l.startsWith("set dshot_beacon_") && !/^mode_range (BEEPER|PREARM|AIRMODE|FAILSAFE) /.test(l) && !/^set (angle_|horizon_transition_pct )/.test(l) && !l.startsWith("set crsf_telemetry") && !/^set (?:pid_(?:roll|pitch|yaw)_f|tpa_rate|tpa_breakpoint|iterm_relax|iterm_relax_cutoff_hz) /.test(l)).join("\n");
+    const carry = profileOneOnly(dump).replace("# schema: 14", "# schema: 13").replace(",failsafe,beacon,modes_aux,level_tuning,crsf_telemetry,pid_extras,profiles", "").replace("# mode_count: 8", "# mode_count: 4").split("\n").filter((l) => !l.startsWith("set failsafe_") && !l.startsWith("set dshot_beacon_") && !/^mode_range (BEEPER|PREARM|AIRMODE|FAILSAFE) /.test(l) && !/^set (angle_|horizon_transition_pct )/.test(l) && !l.startsWith("set crsf_telemetry") && !/^set (?:pid_(?:roll|pitch|yaw)_f|tpa_rate|tpa_breakpoint|iterm_relax|iterm_relax_cutoff_hz) /.test(l)).join("\n");
     assert.equal(parseBackupFile(carry).schema, "13");
     await r.host.sendBackupCommand!("set rate_max_roll 800");
     await pick(carry, "schema13-carry.txt");
@@ -458,7 +470,8 @@ async function main() {
     assert.ok(await waitFor(() => held("data-motor-direction", "held") === "props-out" && held("data-rpm", "motor_poles") === "14", 6000), pageText());
     await pick(dump, "motors-props-in.txt");
     click("Apply backup to RAM");
-    assert.ok(await waitFor(() => /Applied .* RAM only/.test(pageText()), 8000), pageText());
+    // P2: a full backup holds six profiles, so the restore sends about 130 commands.
+    assert.ok(await waitFor(() => /Applied .* RAM only/.test(pageText()), 20000), pageText());
     assert.ok(await waitFor(() => held("data-motor-direction", "held") === "props-in" && held("data-rpm", "motor_poles") === "12", 6000), pageText());
     assert.equal(held("data-motor-direction", "yaw-m1"), "+1");
     assert.equal(held("data-motor-direction", "yaw-m2"), "-1");

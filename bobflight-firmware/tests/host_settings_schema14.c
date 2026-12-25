@@ -18,7 +18,7 @@
 #include "bobflight/version.h"
 #include "../src/drivers/config_store.c"
 #include "../src/drivers/persist.c"
-static char out[4096];
+static char out[CONFIG_EXPORT_MAX_BYTES+1024u];
 static void cli_write_str(const char *s){assert(strlen(out)+strlen(s)<sizeof out);strcat(out,s);}
 const char *control_mode_name(void){return manual_mode==CONTROL_MODE_ACRO?"acro":manual_mode==CONTROL_MODE_HORIZON?"horizon":"angle";}
 #include "../src/drivers/defaults_cli.h"
@@ -95,9 +95,15 @@ static void test_defaults_single_source(void){
  /* Export diff on fresh defaults lists no set/mode_range lines: same source. */
  reboot();out[0]=0;cmd_config_export(false);
  CHECK(strstr(out,"# schema: 14\r\n")&&!strstr(out,"\r\nset ")&&!strstr(out,"\r\nmode_range "),"fresh diff not empty:\n%s",out);
- /* Every exported key has a default and is a config key (no second table). */
- CHECK(sizeof(g_export_keys)/sizeof(g_export_keys[0])==config_key_count(),"export key count %zu vs %zu",sizeof(g_export_keys)/sizeof(g_export_keys[0]),config_key_count());
- for(size_t i=0;i<config_key_count();i++){bool found=false;for(size_t j=0;j<config_key_count();j++)if(!strcmp(g_export_keys[j],config_key_name(i)))found=true;CHECK(found,"%s not exported",config_key_name(i));}
+ /* Every config key is exported exactly once (no second table): shared keys from
+  * g_export_keys, the other 19 (P/I/D, dterm_lpf_hz, rates) from the P2 profile key lists. */
+ const size_t shared=sizeof(g_export_keys)/sizeof(g_export_keys[0]);
+ CHECK(shared+10u+CONFIG_RATE_PROFILE_KEY_COUNT==config_key_count(),"export key count %zu + 19 vs %zu",shared,config_key_count());
+ for(size_t i=0;i<config_key_count();i++){unsigned found=0;const char *k=config_key_name(i),*n;
+  for(size_t j=0;j<shared;j++)if(!strcmp(g_export_keys[j],k))found++;
+  for(unsigned j=0;(n=config_pid_profile_key_name(j))!=NULL;j++)if(!strcmp(n,k))found++;
+  for(unsigned j=0;(n=config_rate_profile_key_name(j))!=NULL;j++)if(!strcmp(n,k))found++;
+  CHECK(found==1,"%s exported %u times",k,found);}
 }
 
 static void test_migration(void){

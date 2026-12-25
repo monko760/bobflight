@@ -14,7 +14,7 @@
 /* These commands report stored configuration, never telemetry or arm state as settings. */
 static void cmd_storage(void)
 {
-    char buf[1000];
+    char buf[1200];
     unsigned flight_enabled=0;
 #if defined(BOBFLIGHT_FLIGHT_ENABLE) && BOBFLIGHT_FLIGHT_ENABLE
     flight_enabled=1;
@@ -22,7 +22,7 @@ static void cmd_storage(void)
     int n = snprintf(buf, sizeof(buf),
         "storage_api: 1\r\nbackend: %s\r\nschema: %u\r\nstate: %s\r\n"
         "dirty: %u\r\ngeneration: %lu\r\nlast_error: %s\r\n"
-        "scope: pid_rates,receiver_uart,receiver_map,mode_ranges,control_selection,accel_calibration,power,dshot,min_throttle,airmode,gyro_lpf_hz,dterm_lpf_hz,pid_yaw_d,loop_rate_hz,gyro_notch1_hz,gyro_notch1_cutoff_hz,gyro_notch2_hz,gyro_notch2_cutoff_hz,rpm_filter_harmonics,rpm_filter_min_hz,rpm_filter_q_x100,motor_poles,motor_direction,align_board_roll,align_board_pitch,align_board_yaw,actual_rates,failsafe,beacon,modes_aux,level_tuning,crsf_telemetry,pid_extras\r\n"
+        "scope: pid_rates,receiver_uart,receiver_map,mode_ranges,control_selection,accel_calibration,power,dshot,min_throttle,airmode,gyro_lpf_hz,dterm_lpf_hz,pid_yaw_d,loop_rate_hz,gyro_notch1_hz,gyro_notch1_cutoff_hz,gyro_notch2_hz,gyro_notch2_cutoff_hz,rpm_filter_harmonics,rpm_filter_min_hz,rpm_filter_q_x100,motor_poles,motor_direction,align_board_roll,align_board_pitch,align_board_yaw,actual_rates,failsafe,beacon,modes_aux,level_tuning,crsf_telemetry,pid_extras,profiles\r\n"
         "armed: %u\r\nbench_active: %u\r\ncalibration_active: %u\r\nflight_enabled: %u\r\n"
         /* Additive (D1): after every field existing parsers read, before the end marker. */
         "accel_cal_saved: %s\r\n"
@@ -63,29 +63,61 @@ static bool export_append(char *out, size_t cap, size_t *used, const char *forma
  * replays onto defaults). Default VALUES come from config_get_default_key(),
  * the single defaults source in flight/config.c (N3). */
 static const char *const g_export_keys[] = {
-    "rate_max_roll", "rate_max_pitch", "rate_max_yaw",
-    "pid_roll_p", "pid_roll_i", "pid_roll_d",
-    "pid_pitch_p", "pid_pitch_i", "pid_pitch_d",
-    "pid_yaw_p", "pid_yaw_i", "pid_yaw_d",
-    "min_throttle", "airmode", "gyro_lpf_hz", "dterm_lpf_hz",
+    "min_throttle", "airmode", "gyro_lpf_hz",
     "gyro_notch1_cutoff_hz", "gyro_notch1_hz",
     "gyro_notch2_cutoff_hz", "gyro_notch2_hz",
     "rpm_filter_harmonics", "rpm_filter_min_hz", "rpm_filter_q_x100", "motor_poles",
-    "align_board_roll", "align_board_pitch", "align_board_yaw",
-    "rate_center_roll", "rate_center_pitch", "rate_center_yaw",
-    "rate_expo_roll", "rate_expo_pitch", "rate_expo_yaw"
+    "align_board_roll", "align_board_pitch", "align_board_yaw"
 };
+
+/* P2: the profile keys, one block per profile (`set pid_profile N` then its keys).
+ * dump: all three profiles, then the active selector.
+ * diff: only profiles with non-default keys and only their non-default keys; selector
+ * lines only when a profile other than 1 is involved, so a tune that only uses
+ * profile 1 exports exactly the pre-P2 lines. Replays onto defaults, like every
+ * other diff line. */
+static bool export_profiles(char *out, size_t cap, size_t *used, bool full, const char *selector,
+                            const char *(*key_name)(unsigned), unsigned active)
+{
+    bool changed[CONFIG_PROFILE_COUNT + 1u] = {false};
+    bool selectors = full || active != 1u;
+    for (unsigned p = 1; p <= CONFIG_PROFILE_COUNT; ++p) {
+        const char *key;
+        for (unsigned i = 0; (key = key_name(i)) != NULL; ++i) {
+            float value, def;
+            if (!config_profile_get(p, key, &value) || !config_profile_default(key, &def)) return false;
+            if (value != def) changed[p] = true;
+        }
+        if (p != 1u && changed[p]) selectors = true;
+    }
+    unsigned current = 0;
+    for (unsigned p = 1; p <= CONFIG_PROFILE_COUNT; ++p) {
+        const char *key;
+        if (!full && !changed[p]) continue;
+        if (selectors && !export_append(out, cap, used, "set %s %u\r\n", selector, p)) return false;
+        current = p;
+        for (unsigned i = 0; (key = key_name(i)) != NULL; ++i) {
+            float value, def;
+            if (!config_profile_get(p, key, &value) || !config_profile_default(key, &def)) return false;
+            if ((full || value != def) && !export_append(out, cap, used, "set %s %.9g\r\n", key, (double)value)) return false;
+        }
+    }
+    if (selectors && current != active) return export_append(out, cap, used, "set %s %u\r\n", selector, active);
+    return true;
+}
 
 static void cmd_config_export(bool full)
 {
-    /* Configurator CONFIG_EXPORT_MAX_BYTES: 3072 (schema 14; N4 adds at most four short failsafe lines).
-     * Worst-case calibrated dump remains bounded and is tested in host_storage_cli. */
-    char out[3072]; size_t used = 0;
+    /* Same limit as the Configurator's CONFIG_EXPORT_MAX_BYTES. The worst-case calibrated
+     * dump is bounded and tested in host_storage_cli. Static: too big for the CLI stack.
+     * Single caller context (CLI). .dma is the MCU's large SRAM (not zeroed at boot;
+     * every byte sent is written first). */
+    static char out[CONFIG_EXPORT_MAX_BYTES] __attribute__((section(".dma"))); size_t used = 0;
     const board_t *b = board_get();
     bool ok = export_append(out, sizeof(out), &used,
         "# bobflight_config: 1\r\n# schema: %u\r\n# board: %s\r\n"
         "# firmware: %s\r\n# kind: %s\r\n# mode_count: %u\r\n"
-        "# scope: pid_rates,receiver_uart,receiver_map,mode_ranges,control_selection,accel_calibration,power,dshot,min_throttle,airmode,gyro_lpf_hz,dterm_lpf_hz,pid_yaw_d,loop_rate_hz,gyro_notch1_hz,gyro_notch1_cutoff_hz,gyro_notch2_hz,gyro_notch2_cutoff_hz,rpm_filter_harmonics,rpm_filter_min_hz,rpm_filter_q_x100,motor_poles,motor_direction,align_board_roll,align_board_pitch,align_board_yaw,actual_rates,failsafe,beacon,modes_aux,level_tuning,crsf_telemetry,pid_extras\r\n"
+        "# scope: pid_rates,receiver_uart,receiver_map,mode_ranges,control_selection,accel_calibration,power,dshot,min_throttle,airmode,gyro_lpf_hz,dterm_lpf_hz,pid_yaw_d,loop_rate_hz,gyro_notch1_hz,gyro_notch1_cutoff_hz,gyro_notch2_hz,gyro_notch2_cutoff_hz,rpm_filter_harmonics,rpm_filter_min_hz,rpm_filter_q_x100,motor_poles,motor_direction,align_board_roll,align_board_pitch,align_board_yaw,actual_rates,failsafe,beacon,modes_aux,level_tuning,crsf_telemetry,pid_extras,profiles\r\n"
         "# excludes: gyro_calibration\r\n",
         (unsigned)CONFIG_STORE_SCHEMA, b ? b->board_id : "unknown", BOBFLIGHT_VERSION_STRING, full ? "dump" : "diff", (unsigned)MODE_COUNT);
     gyro_calibration_info_t cal;gyro_calibration_info(&cal);
@@ -140,14 +172,6 @@ static void cmd_config_export(bool full)
     /* N9 CRSF telemetry: dump lists it; diff only when disabled (default 1). */
     if (ok && (full || !config_crsf_telemetry()))
         ok = export_append(out, sizeof(out), &used, "set crsf_telemetry %u\r\n", config_crsf_telemetry() ? 1u : 0u);
-    /* N12 PID extras: dump lists all seven; diff only the non-default ones. */
-    for (unsigned i = 0; ok && i < CONFIG_PID_EXTRAS_COUNT; ++i) {
-        const char *key = config_pid_extras_key_name(i);
-        float value = 0.f, def = 0.f;
-        ok = config_pid_extras_get(key, &value) && config_pid_extras_default(key, &def);
-        if (ok && (full || value != def))
-            ok = export_append(out, sizeof(out), &used, "set %s %.9g\r\n", key, (double)value);
-    }
     /* Schema 10 motor_direction token (default props-out). */
     if (ok && (full || config_motor_direction() != MOTOR_DIRECTION_PROPS_OUT))
         ok = export_append(out, sizeof(out), &used, "set motor_direction %s\r\n",
@@ -174,6 +198,9 @@ static void cmd_config_export(bool full)
                 mode_range_name((mode_id_t)i), m->enabled ? 1u : 0u,
                 (unsigned)m->aux_channel, (unsigned)m->min_us, (unsigned)m->max_us);
     }
+    /* P2: all PID profiles, then all rate profiles; each block ends on the active one. */
+    if (ok) ok = export_profiles(out, sizeof(out), &used, full, "pid_profile", config_pid_profile_key_name, config_pid_profile());
+    if (ok) ok = export_profiles(out, sizeof(out), &used, full, "rate_profile", config_rate_profile_key_name, config_rate_profile());
     if (ok) ok = export_append(out, sizeof(out), &used, "# config_end: 1\r\n");
     cli_write_str(ok ? out : "config export failed: invalid_or_oversize\r\n");
 }

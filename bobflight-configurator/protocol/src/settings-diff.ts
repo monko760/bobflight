@@ -9,6 +9,7 @@
  * export command lines.
  */
 import { BackupFileError, parseBackupFile, type ParsedBackupFile } from "./backup-restore";
+import { profileSelectorFor, type ProfileSelector } from "./storage";
 
 export const SETTINGS_DIFF_GROUPS = [
   "PID",
@@ -35,6 +36,7 @@ export const SETTINGS_DIFF_BACKUP_NOTE =
 export const SETTINGS_DIFF_EMPTY_TEXT = "No settings differ from defaults.";
 
 export interface SettingsDiffRow {
+  /** Unique per row. P2: settings of profiles 2 and 3 carry the profile, e.g. `PID profile 2: set pid_roll_p`. */
   key: string;
   command: string;
   value: string;
@@ -97,6 +99,8 @@ export interface ConfigurationExportDiff {
 export type SettingsDiffReportInput = ChangedSettingsResult | ConfigurationExportDiff;
 
 interface NormalizedEntry {
+  /** P2: "PID profile 2: " / "Rate profile 3: " for settings of those profiles; "" for profile 1 and shared settings. */
+  scope: string;
   entry: string;
   value: string;
   raw: string;
@@ -171,7 +175,7 @@ export function settingsDiffGroup(line: string): SettingsDiffGroup {
  * Unknown valid lines stay deterministic: the whole line is the key and the
  * value is empty, so nothing is dropped or crashed on.
  */
-export function normalizeExportEntry(line: string): NormalizedEntry {
+export function normalizeExportEntry(line: string): Omit<NormalizedEntry, "scope"> {
   const raw = line;
   const group = settingsDiffGroup(line);
   const parts = line.split(" ");
@@ -215,28 +219,44 @@ function parseExport(raw: string): ParsedBackupFile {
   }
 }
 
-function entriesFrom(parsed: ParsedBackupFile): Map<string, NormalizedEntry> {
-  const map = new Map<string, NormalizedEntry>();
-  for (const line of exportCommandLines(parsed.raw)) {
+const PROFILE_LABEL: Record<ProfileSelector, string> = { pid_profile: "PID profile", rate_profile: "Rate profile" };
+
+/**
+ * P2: export lines as comparable settings. A selector line only says which profile the
+ * lines after it belong to, so each selector becomes one entry: the profile left active
+ * at the end. Settings of profile 1 keep their plain name, so a backup made before
+ * profiles existed compares with profile 1.
+ */
+function profileEntries(raw: string): NormalizedEntry[] {
+  const active: Record<ProfileSelector, string> = { pid_profile: "1", rate_profile: "1" };
+  const last = new Map<ProfileSelector, NormalizedEntry>();
+  const out: NormalizedEntry[] = [];
+  for (const line of exportCommandLines(raw)) {
     const normalized = normalizeExportEntry(line);
-    map.set(normalized.entry, normalized);
+    const key = setKey(line);
+    if (key === "pid_profile" || key === "rate_profile") {
+      active[key] = normalized.value;
+      last.set(key, { ...normalized, scope: "" });
+      continue;
+    }
+    const owner = key ? profileSelectorFor(key) : null;
+    const scope = owner && active[owner] !== "1" ? `${PROFILE_LABEL[owner]} ${active[owner]}: ` : "";
+    out.push({ ...normalized, scope, entry: `${scope}${normalized.entry}` });
   }
-  return map;
+  return [...out, ...last.values()];
+}
+
+function entriesFrom(parsed: ParsedBackupFile): Map<string, NormalizedEntry> {
+  return new Map(profileEntries(parsed.raw).map((e) => [e.entry, e]));
 }
 
 /** Parse live `diff all` output into grouped changed-vs-defaults rows. */
 export function parseChangedSettings(diffRaw: string): ChangedSettingsResult {
   const parsed = parseExport(diffRaw);
-  const rows: SettingsDiffRow[] = exportCommandLines(parsed.raw).map((line) => {
-    const normalized = normalizeExportEntry(line);
-    return {
-      key: normalized.entry,
-      command: line,
-      value: normalized.value,
-      raw: line,
-      group: normalized.group,
-    };
-  });
+  // A selector left at 1 is the default: it only closed the profile blocks of the export.
+  const rows: SettingsDiffRow[] = profileEntries(parsed.raw)
+    .filter((e) => !(parsed.kind === "diff" && /^set (?:pid|rate)_profile 1$/.test(e.raw)))
+    .map((e) => ({ key: e.entry, command: `${e.scope}${e.raw}`, value: e.value, raw: e.raw, group: e.group }));
   const groups = emptyGroups();
   for (const row of rows) groups[row.group].push(row);
   return {
@@ -304,9 +324,9 @@ export function diffConfigurationExports(controllerDumpRaw: string, backupRaw: s
         });
       }
     } else if (saved && !current) {
-      onlyInBackup.push({ entry: key, value: saved.value, group: saved.group, raw: saved.raw });
+      onlyInBackup.push({ entry: key, value: saved.value, group: saved.group, raw: `${saved.scope}${saved.raw}` });
     } else if (current && !saved) {
-      onlyOnController.push({ entry: key, value: current.value, group: current.group, raw: current.raw });
+      onlyOnController.push({ entry: key, value: current.value, group: current.group, raw: `${current.scope}${current.raw}` });
     }
   }
   const controllerId = identityOf(controller);

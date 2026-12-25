@@ -4,7 +4,7 @@ get/set crsf_telemetry (strict 0|1, default 1); rejects 01, 00, +1, 2, -1, 1.0, 
 set marks storage dirty; defaults pid|rates|filters unchanged and never touch it;
 `receiver` report adds telemetry_enabled / telemetry_tx_frames / telemetry_tx_errors
 before receiver_end; dump all lists it, diff all only when 0; storage + export scope
-end in ,crsf_telemetry (32 tokens); save + reboot round trip; worst-case dump <= 3072."""
+end in ,crsf_telemetry (32 tokens); save + reboot round trip; worst-case dump <= 8192."""
 import os, subprocess, sys
 exe, board = sys.argv[1], sys.argv[2]
 def run(cmds, reinit=False):
@@ -57,8 +57,8 @@ lines, _ = run(['set crsf_telemetry 0', 'dump all', 'diff all'])
 assert [l for l in lines if l.startswith('set crsf_telemetry')] == ['set crsf_telemetry 0', 'set crsf_telemetry 0'], lines
 lines, _ = run(['storage', 'diff all', 'dump all'])
 scopes = values(lines, 'scope') + values(lines, '# scope')
-assert len(scopes) == 3 and all(s.endswith(',actual_rates,failsafe,beacon,modes_aux,level_tuning,crsf_telemetry,pid_extras') for s in scopes), scopes
-assert all(len(s.split(',')) == 33 for s in scopes), scopes
+assert len(scopes) == 3 and all(s.endswith(',actual_rates,failsafe,beacon,modes_aux,level_tuning,crsf_telemetry,pid_extras,profiles') for s in scopes), scopes
+assert all(len(s.split(',')) == 34 for s in scopes), scopes
 
 # Worst-case export.
 worst = ['set rate_max_roll 1234.567', 'set rate_max_pitch 1234.567', 'set rate_max_yaw 1234.567',
@@ -81,7 +81,7 @@ lines, raw = run(worst + ['dump all'])
 text = raw.decode().replace('\r', '')
 s = text.rindex('# bobflight_config: 1'); e = text.index('# config_end: 1', s) + len('# config_end: 1\n')
 size = len(text[s:e].replace('\n', '\r\n').encode())
-assert size <= 3072, size
+assert size <= 8192, size
 assert 'set crsf_telemetry 0' in text[s:e]
 refused = [l for l in lines if l.startswith('set failed') or l.startswith('mode_range refused')]
 assert not refused, refused
@@ -90,4 +90,4 @@ assert not refused, refused
 lines, _ = run(['set crsf_telemetry 0', 'save', 'reboot', ' ' * 64, 'get crsf_telemetry', 'storage'], reinit=True)
 assert rb(lines) == ['crsf_telemetry=0'], rb(lines)
 assert values(lines, 'state')[-1] == 'saved', lines
-print(f'PASS N9 CRSF telemetry CLI ({board}): default 1, strict 0|1, dirty, receiver additive fields, defaults untouched, dump/diff, scope ,crsf_telemetry (32), worst-case dump {size} bytes <= 3072, save+reboot')
+print(f'PASS N9 CRSF telemetry CLI ({board}): default 1, strict 0|1, dirty, receiver additive fields, defaults untouched, dump/diff, scope ,crsf_telemetry (32), worst-case dump {size} bytes <= 8192, save+reboot')

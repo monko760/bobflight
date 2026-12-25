@@ -5,8 +5,8 @@ get/set pid_roll_f, pid_pitch_f, pid_yaw_f (float 0.0..0.02, default 0.0), tpa_r
 iterm_relax (strict 0|1, default 0), iterm_relax_cutoff_hz (strict int 5..50, default 15);
 rejects 01, 2, 76, 19, 4, 0.03, nan, inf, negatives, fractions on integer keys;
 set marks storage dirty; armed / bench refusals; defaults pid|rates|filters unchanged and
-never touch these keys; dump all lists all seven, diff all only non-defaults; storage +
-export scope end in ,pid_extras (33 tokens); save + reboot round trip; worst-case dump <= 3072."""
+never touch these keys; dump all lists all seven per PID profile (P2), diff all only non-defaults; storage +
+export scope end in ,pid_extras,profiles (34 tokens); save + reboot round trip; worst-case dump <= 8192."""
 import os, subprocess, sys
 exe, board = sys.argv[1], sys.argv[2]
 KEYS = ['pid_roll_f', 'pid_pitch_f', 'pid_yaw_f', 'tpa_rate', 'tpa_breakpoint', 'iterm_relax', 'iterm_relax_cutoff_hz']
@@ -76,14 +76,14 @@ assert gets(lines) == ['pid_roll_f=0.00999999978', 'iterm_relax=1'], gets(lines)
 
 # Exports.
 lines, _ = run(['dump all', 'diff all'])
-assert [l for l in lines if any(l.startswith('set ' + k + ' ') for k in KEYS)] == [f'set {k} {DEFAULTS[k]}' for k in KEYS], lines
+assert [l for l in lines if any(l.startswith('set ' + k + ' ') for k in KEYS)] == [f'set {k} {DEFAULTS[k]}' for k in KEYS] * 3, lines
 lines, _ = run(['set pid_yaw_f 0.004', 'set tpa_breakpoint 70', 'dump all', 'diff all'])
 got = [l for l in lines if any(l.startswith('set ' + k + ' ') for k in KEYS)]
-assert got == [f'set {k} {DEFAULTS[k]}' for k in KEYS[:2]] + ['set pid_yaw_f 0.00400000019', 'set tpa_rate 0', 'set tpa_breakpoint 70', 'set iterm_relax 0', 'set iterm_relax_cutoff_hz 15', 'set pid_yaw_f 0.00400000019', 'set tpa_breakpoint 70'], got
+assert got == [f'set {k} {DEFAULTS[k]}' for k in KEYS[:2]] + ['set pid_yaw_f 0.00400000019', 'set tpa_rate 0', 'set tpa_breakpoint 70', 'set iterm_relax 0', 'set iterm_relax_cutoff_hz 15'] + [f'set {k} {DEFAULTS[k]}' for k in KEYS] * 2 + ['set pid_yaw_f 0.00400000019', 'set tpa_breakpoint 70'], got
 lines, _ = run(['storage', 'diff all', 'dump all'])
 scopes = values(lines, 'scope') + values(lines, '# scope')
-assert len(scopes) == 3 and all(s.endswith(',actual_rates,failsafe,beacon,modes_aux,level_tuning,crsf_telemetry,pid_extras') for s in scopes), scopes
-assert all(len(s.split(',')) == 33 for s in scopes), scopes
+assert len(scopes) == 3 and all(s.endswith(',actual_rates,failsafe,beacon,modes_aux,level_tuning,crsf_telemetry,pid_extras,profiles') for s in scopes), scopes
+assert all(len(s.split(',')) == 34 for s in scopes), scopes
 
 # Worst-case export.
 worst = ['set rate_max_roll 1234.567', 'set rate_max_pitch 1234.567', 'set rate_max_yaw 1234.567',
@@ -108,7 +108,7 @@ lines, raw = run(worst + ['dump all'])
 text = raw.decode().replace('\r', '')
 s = text.rindex('# bobflight_config: 1'); e = text.index('# config_end: 1', s) + len('# config_end: 1\n')
 size = len(text[s:e].replace('\n', '\r\n').encode())
-assert size <= 3072, size
+assert size <= 8192, size
 assert 'set pid_roll_f 0.012345679' in text[s:e] or 'set pid_roll_f' in text[s:e], text[s:e]
 refused = [l for l in lines if l.startswith('set failed') or l.startswith('mode_range refused')]
 assert not refused, refused
@@ -130,4 +130,4 @@ assert 'set pid_roll_f 4.99999987e-05' in lines3, lines3
 lines, _ = run(['set pid_pitch_f 0.015', 'set tpa_rate 30', 'set iterm_relax 1', 'save', 'reboot', ' ' * 64, 'get pid_pitch_f', 'get tpa_rate', 'get iterm_relax', 'storage'], reinit=True)
 assert gets(lines) == ['pid_pitch_f=0.0149999997', 'tpa_rate=30', 'iterm_relax=1'], gets(lines)
 assert values(lines, 'state')[-1] == 'saved', lines
-print(f'PASS N12 PID extras CLI ({board}): defaults, get/set all 7, strict validation ({nbad} bad rejected), dirty, defaults untouched, dump/diff, scope ,pid_extras (33), worst-case dump {size} bytes <= 3072, save+reboot')
+print(f'PASS N12 PID extras CLI ({board}): defaults, get/set all 7, strict validation ({nbad} bad rejected), dirty, defaults untouched, dump/diff, scope ,pid_extras,profiles (34), worst-case dump {size} bytes <= 8192, save+reboot')

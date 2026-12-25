@@ -40,6 +40,30 @@ Load rules:
 - A longer layout (written by newer firmware) is refused with `last_error: newer_settings`; Save is refused
   too, so the newer record is never overwritten by firmware that would drop its fields.
 
+### PID and rate profiles (P2)
+
+Three PID profiles and three rate profiles, appended to schema 14 (`layout_bytes` 356 -> **544**, 480 bytes
+still free). `storage` appends `,profiles` to `scope`.
+
+| Bytes | Contents |
+|---|---|
+| 0..71, 188..191, 340..355 | profile 1, at the offsets these settings always had |
+| 356, 357 | active `pid_profile` and `rate_profile` (1..3) |
+| 358..359 | zero |
+| 360..415, 416..471 | PID profiles 2 and 3: 9 x P/I/D, `dterm_lpf_hz`, 3 x feedforward (float32), then `tpa_rate`, `tpa_breakpoint`, `iterm_relax`, `iterm_relax_cutoff_hz` (uint8) |
+| 472..507, 508..543 | rate profiles 2 and 3: 9 x float32 |
+
+- CLI: `get|set pid_profile` and `get|set rate_profile`, exactly `1`, `2` or `3`. A switch is refused while
+  armed or during a motor test or manual gyro calibration, before anything changes. It is live at once and
+  marks settings unsaved. `get`, `set` and `defaults pid|rates|filters` act on the active profile.
+- Every other setting is shared by all profiles. The I-term limit is a firmware constant, not a setting.
+- Every shorter layout and schema 13 load with their tune as profile 1; profiles 2 and 3 take the defaults.
+- `dump all` writes all six profiles and ends each group with the active selector. `diff all` writes the
+  settings that differ from defaults in every profile, with selector lines only when a profile other than 1
+  is active or tuned.
+- Firmware from before profiles refuses a saved 544-byte layout (`newer_settings`) and overwrites nothing.
+  Export a backup before going back to it.
+
 ### Migration 13 -> 14
 
 - The store still reads a sealed schema 13 record (256-byte payload, same header, CRC and commit rules).

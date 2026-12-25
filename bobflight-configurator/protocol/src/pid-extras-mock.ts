@@ -14,6 +14,8 @@ export class MockPidExtras {
   private v: Record<PidExtrasKey, number> = { ...PID_EXTRAS_DEFAULTS };
   isDefault(key: PidExtrasKey): boolean { return Math.fround(this.v[key]) === Math.fround(PID_EXTRAS_DEFAULTS[key]); }
   exportValue(key: PidExtrasKey): string { return formatFw9g(this.v[key]); }
+  value(key: PidExtrasKey): number { return this.v[key]; }
+  setValue(key: PidExtrasKey, value: number): void { this.v[key] = Math.fround(value); }
   reset(): void { this.v = { ...PID_EXTRAS_DEFAULTS }; }
   handle(line: string, armed: boolean, benchActive = false): string | null {
     const g = /^get (\S+)$/.exec(line);

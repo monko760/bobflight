@@ -6,7 +6,7 @@ defaults 25, 4, 200, 10; integer / float bounds and junk rejection; set marks st
 dirty; armed refusal; defaults pid|rates|filters unchanged (pid = 11 keys) and never
 touch the N7 keys; dump all lists all four, diff all only non-default ones;
 storage + export scope end in ,level_tuning (31 tokens); save + reboot round trip;
-worst-case calibrated dump stays within CONFIG_EXPORT_MAX_BYTES (3072)."""
+worst-case calibrated dump stays within CONFIG_EXPORT_MAX_BYTES (8192)."""
 import os, subprocess, sys
 exe, board = sys.argv[1], sys.argv[2]
 def run(cmds, reinit=False):
@@ -96,8 +96,8 @@ assert d == ['set angle_strength 1.23456788', 'set horizon_transition_pct 0',
              'set angle_limit_deg 25', 'set angle_strength 1.23456788', 'set angle_max_rate_dps 200', 'set horizon_transition_pct 0'], d
 lines, raw = run(['storage', 'diff all', 'dump all'])
 scopes = values(lines, 'scope') + values(lines, '# scope')
-assert len(scopes) == 3 and all(s.endswith(',actual_rates,failsafe,beacon,modes_aux,level_tuning,crsf_telemetry,pid_extras') for s in scopes), scopes
-assert all(len(s.split(",")) == 33 for s in scopes), scopes
+assert len(scopes) == 3 and all(s.endswith(',actual_rates,failsafe,beacon,modes_aux,level_tuning,crsf_telemetry,pid_extras,profiles') for s in scopes), scopes
+assert all(len(s.split(",")) == 34 for s in scopes), scopes
 
 # Worst-case export size: every exported value non-default and long.
 worst = ['set rate_max_roll 1234.567', 'set rate_max_pitch 1234.567', 'set rate_max_yaw 1234.567',
@@ -119,7 +119,7 @@ lines, raw = run(worst + ['dump all'])
 blocks = export_block(raw, 'dump')
 assert blocks, lines
 size = len(blocks[-1].replace('\n', '\r\n').encode())
-assert size <= 3072, size
+assert size <= 8192, size
 assert 'set angle_strength 1.23456788' in blocks[-1] and 'set horizon_transition_pct 90' in blocks[-1], blocks[-1]
 refused = [l for l in lines if l.startswith('set failed') or l.startswith('mode_range refused')]
 assert not refused, refused
@@ -130,4 +130,4 @@ lines, _ = run(['set angle_limit_deg 45', 'set angle_strength 6.5', 'set angle_m
                 'save', 'reboot', PAD] + GETALL + ['storage'], reinit=True)
 assert rb(lines) == ['angle_limit_deg=45', 'angle_strength=6.5', 'angle_max_rate_dps=350', 'horizon_transition_pct=30'], rb(lines)
 assert values(lines, 'state')[-1] == 'saved', lines
-print(f'PASS N7 level tuning CLI ({board}): defaults, set/get, integer/float bounds + junk rejection, dirty, armed guard in cmd_set, defaults groups untouched (pid 11), diff/dump, scope ,level_tuning (31), worst-case dump {size} bytes <= 3072, save+reboot')
+print(f'PASS N7 level tuning CLI ({board}): defaults, set/get, integer/float bounds + junk rejection, dirty, armed guard in cmd_set, defaults groups untouched (pid 11), diff/dump, scope ,level_tuning (31), worst-case dump {size} bytes <= 8192, save+reboot')

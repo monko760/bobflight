@@ -62,9 +62,11 @@ static const char *const g_config_keys[] = {
 size_t config_key_count(void){return sizeof(g_config_keys)/sizeof(g_config_keys[0]);}
 const char *config_key_name(size_t idx){if(idx<config_key_count())return g_config_keys[idx];return NULL;}
 
+static void profiles_reset(void);
 void config_defaults(void){
  g_cfg=g_defaults;
  g_motor_direction=MOTOR_DIRECTION_PROPS_OUT;
+ profiles_reset();
 }
 
 static float *slot_in(bf_config_t *c,const char *key);
@@ -407,3 +409,81 @@ unsigned config_tpa_rate(void){return (unsigned)g_pid_extras[3];}
 unsigned config_tpa_breakpoint(void){return (unsigned)g_pid_extras[4];}
 bool config_iterm_relax(void){return g_pid_extras[5]!=0.f;}
 unsigned config_iterm_relax_cutoff_hz(void){return (unsigned)g_pid_extras[6];}
+
+/* P2 PID and rate profiles (see config.h). g_cfg and g_pid_extras hold the ACTIVE
+ * profiles; g_pid_slots / g_rate_slots hold the others. The slot of an active
+ * profile is stale until that profile is left, so it is never read directly. */
+static const char *const g_pid_profile_keys[CONFIG_PID_PROFILE_KEY_COUNT]={
+ "pid_roll_p","pid_roll_i","pid_roll_d","pid_pitch_p","pid_pitch_i","pid_pitch_d","pid_yaw_p","pid_yaw_i","pid_yaw_d",
+ "dterm_lpf_hz","pid_roll_f","pid_pitch_f","pid_yaw_f","tpa_rate","tpa_breakpoint","iterm_relax","iterm_relax_cutoff_hz"};
+static const char *const g_rate_profile_keys[CONFIG_RATE_PROFILE_KEY_COUNT]={
+ "rate_max_roll","rate_max_pitch","rate_max_yaw","rate_center_roll","rate_center_pitch","rate_center_yaw",
+ "rate_expo_roll","rate_expo_pitch","rate_expo_yaw"};
+/* Zero-initialised at boot; config_init() -> config_defaults() fills them before any use. */
+static float g_pid_slots[CONFIG_PROFILE_COUNT][CONFIG_PID_PROFILE_KEY_COUNT];
+static float g_rate_slots[CONFIG_PROFILE_COUNT][CONFIG_RATE_PROFILE_KEY_COUNT];
+static unsigned g_pid_active,g_rate_active; /* 0-based */
+static int key_in(const char *const *keys,unsigned count,const char *key){
+ if(!key)return -1;
+ for(unsigned i=0;i<count;i++)if(!strcmp(key,keys[i]))return (int)i;
+ return -1;
+}
+static bool live_get(const char *key,float *out){return config_is_pid_extras_key(key)?config_pid_extras_get(key,out):config_get_key(key,out);}
+static bool live_set(const char *key,float v){return config_is_pid_extras_key(key)?config_pid_extras_set(key,v):config_set_key(key,v);}
+bool config_profile_default(const char *key,float *out){
+ if(key_in(g_pid_profile_keys,CONFIG_PID_PROFILE_KEY_COUNT,key)<0&&key_in(g_rate_profile_keys,CONFIG_RATE_PROFILE_KEY_COUNT,key)<0)return false;
+ return config_is_pid_extras_key(key)?config_pid_extras_default(key,out):config_get_default_key(key,out);
+}
+static void profiles_reset(void){
+ g_pid_active=g_rate_active=0u;
+ for(unsigned p=0;p<CONFIG_PROFILE_COUNT;p++){
+  for(unsigned i=0;i<CONFIG_PID_PROFILE_KEY_COUNT;i++)(void)config_profile_default(g_pid_profile_keys[i],&g_pid_slots[p][i]);
+  for(unsigned i=0;i<CONFIG_RATE_PROFILE_KEY_COUNT;i++)(void)config_profile_default(g_rate_profile_keys[i],&g_rate_slots[p][i]);
+ }
+ config_pid_extras_defaults();
+}
+unsigned config_pid_profile(void){return g_pid_active+1u;}
+unsigned config_rate_profile(void){return g_rate_active+1u;}
+const char *config_pid_profile_key_name(unsigned i){return i<CONFIG_PID_PROFILE_KEY_COUNT?g_pid_profile_keys[i]:NULL;}
+const char *config_rate_profile_key_name(unsigned i){return i<CONFIG_RATE_PROFILE_KEY_COUNT?g_rate_profile_keys[i]:NULL;}
+bool config_pid_profile_select(unsigned profile){
+ if(profile<1u||profile>CONFIG_PROFILE_COUNT)return false;
+ if(profile-1u==g_pid_active)return true;
+ for(unsigned i=0;i<CONFIG_PID_PROFILE_KEY_COUNT;i++)(void)live_get(g_pid_profile_keys[i],&g_pid_slots[g_pid_active][i]);
+ g_pid_active=profile-1u;
+ for(unsigned i=0;i<CONFIG_PID_PROFILE_KEY_COUNT;i++)(void)live_set(g_pid_profile_keys[i],g_pid_slots[g_pid_active][i]);
+ return true;
+}
+bool config_rate_profile_select(unsigned profile){
+ if(profile<1u||profile>CONFIG_PROFILE_COUNT)return false;
+ if(profile-1u==g_rate_active)return true;
+ for(unsigned i=0;i<CONFIG_RATE_PROFILE_KEY_COUNT;i++)(void)live_get(g_rate_profile_keys[i],&g_rate_slots[g_rate_active][i]);
+ g_rate_active=profile-1u;
+ for(unsigned i=0;i<CONFIG_RATE_PROFILE_KEY_COUNT;i++)(void)live_set(g_rate_profile_keys[i],g_rate_slots[g_rate_active][i]);
+ return true;
+}
+/* Slot of a member key, or NULL for a bad profile / non-member key. *active: the live value is the current one. */
+static float *profile_slot(unsigned profile,const char *key,bool *active){
+ if(profile<1u||profile>CONFIG_PROFILE_COUNT)return NULL;
+ int i=key_in(g_pid_profile_keys,CONFIG_PID_PROFILE_KEY_COUNT,key);
+ if(i>=0){*active=profile-1u==g_pid_active;return &g_pid_slots[profile-1u][i];}
+ i=key_in(g_rate_profile_keys,CONFIG_RATE_PROFILE_KEY_COUNT,key);
+ if(i>=0){*active=profile-1u==g_rate_active;return &g_rate_slots[profile-1u][i];}
+ return NULL;
+}
+bool config_profile_get(unsigned profile,const char *key,float *out){
+ bool active=false;const float *slot=profile_slot(profile,key,&active);
+ if(!slot||!out)return false;
+ if(active)return live_get(key,out);
+ *out=*slot;return true;
+}
+bool config_profile_set(unsigned profile,const char *key,float value){
+ bool active=false;float *slot=profile_slot(profile,key,&active);
+ if(!slot)return false;
+ if(active)return live_set(key,value);
+ /* Reuse the live domain check, then put the live value back: one set of bounds. */
+ float keep=0.f;
+ if(!live_get(key,&keep)||!live_set(key,value))return false;
+ (void)live_get(key,slot);(void)live_set(key,keep);
+ return true;
+}

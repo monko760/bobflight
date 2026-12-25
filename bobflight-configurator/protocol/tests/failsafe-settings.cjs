@@ -5,7 +5,7 @@ const assert = require("node:assert/strict");
 const p = require("../dist");
 const PRE = p.STORAGE_SCOPE_V14_PRE_N4, N4 = p.STORAGE_SCOPE_V14_N4;
 assert.equal(N4, PRE + ",failsafe");
-assert.equal(p.STORAGE_SCOPE_V14, p.STORAGE_SCOPE_V14_N12, "mock/current schema 14 scope is N12 (N9 + ,pid_extras)");
+assert.equal(p.STORAGE_SCOPE_V14, p.STORAGE_SCOPE_V14_P2, "mock/current schema 14 scope is P2 (N12 + ,profiles)");
 
 function storage(scope, schema = 14) {
   return `storage_api: 1\nbackend: flash\nschema: ${schema}\nstate: saved\ndirty: 0\ngeneration: 2\nlast_error: none\nscope: ${scope}\narmed: 0\nbench_active: 0\ncalibration_active: 0\nflight_enabled: 0\naccel_cal_saved: no\nstored_schema: 14\nstorage_end: 1\n`;

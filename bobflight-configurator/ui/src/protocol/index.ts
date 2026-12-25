@@ -46,6 +46,8 @@ export {scopeHasPidExtras,STORAGE_SCOPE_V14_N12,PID_EXTRAS_KEYS,PID_EXTRAS_DEFAU
 export type {PidExtrasKey} from "@bobflight/protocol";
 export type {ModeName} from "@bobflight/protocol";
 export {parseStorage,parseConfigurationExport,canSaveStorage,isVerifiedFlashSave,StorageReplyError,StorageFreshInstallError,StorageFirmwareUpdateError,STORAGE_SCHEMA,STORAGE_CARRY_OVER_TEXT,STORAGE_FIRMWARE_UPDATE_TEXT,STORAGE_DOWNGRADE_NOTE,STORAGE_NEWER_SETTINGS_TEXT} from "@bobflight/protocol";
+export {scopeHasProfiles,STORAGE_SCOPE_V14_P2,PROFILE_SELECTORS,PROFILE_NUMBERS,PID_PROFILE_KEYS,RATE_PROFILE_KEYS,isProfileCliCommand,parseProfileReply,profileSelectorFor,type ProfileSelector,type ProfileNumber} from "@bobflight/protocol";
+export {planRestoreCommands,RESTORE_NEEDS_PROFILES_TEXT} from "@bobflight/protocol";
 export {parseBackupFile,matchBackupBoard,restoreRefusalReason,restoreReplyFailed,runRestoreSequence,assertSafeBackupCommand,isUnsafeBackupCommand,BackupFileError,BACKUP_BLOCKED_LAST_ERRORS} from "@bobflight/protocol";
 export type {ParsedBackupFile,BoardMatchResult,RestoreGuardState,RestoreProgress,RestoreSequenceOptions,RestoreSequenceResult} from "@bobflight/protocol";
 export {BOBFLIGHT_PRESETS,PRESET_CATEGORIES,PRESET_FORBIDDEN_COMMANDS,presetById,filterBobFlightPresets,checkPresetCompatibility,buildPresetPreview,applyPresetSequence,applyPresetRefusalReason,assertSafePresetCommand,isUnsafePresetCommand,presetDumpExport} from "@bobflight/protocol";

@@ -82,7 +82,7 @@ export function StoragePanel({revision=0,blocked=false,requiredScope,onPending,o
   <button className="ghost" disabled={!connected||panelBusy||blocked} onClick={()=>{requestRefresh({dirty:storageDirty(state),confirm:browserConfirm,refresh:()=>void run('refresh')});}}>Refresh storage</button>{' '}
   <button disabled={!connected||!state||panelBusy||blocked} onClick={()=>void run('diff')}>Export changes</button>{' '}
   <button disabled={!connected||!state||panelBusy||blocked} onClick={()=>void run('dump')}>Export full configuration</button>
-  <p className="muted" data-testid="diff-same-output">Export changes sends <code>diff all</code>. On current firmware, <code>diff</code> and <code>diff all</code> print the same changed-settings report. There is no profile split.</p>
+  <p className="muted" data-testid="diff-same-output">Export changes sends <code>diff all</code>. On current firmware, <code>diff</code> and <code>diff all</code> print the same changed-settings report. With PID and rate profiles, it covers all of them.</p>
   {state&&<AccelCalSavedNote raw={storageRaw}/>}
   {state&&state.storedSchema==='13'&&<div data-testid="storage-schema13">
    <p data-testid="storage-carry-over">{STORAGE_CARRY_OVER_TEXT}</p>

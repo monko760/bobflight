@@ -3,6 +3,7 @@ import { MockBeaconSettings } from "../../../protocol/src/beacon-mock";
 import { MockLevelTuning } from "../../../protocol/src/level-tuning-mock";
 import { MockCrsfTelemetry } from "../../../protocol/src/crsf-telemetry-mock";
 import { MockPidExtras } from "../../../protocol/src/pid-extras-mock";
+import { MockProfiles } from "../../../protocol/src/profiles-mock";
 /* Copyright 2026 Robert Leclercq. SPDX-License-Identifier: Apache-2.0 */
 import { boardIdMockVersion, type BoardIdMockScenario } from "@bobflight/protocol";
 import { ARM_REFUSED_PREFIX, mockArmRefusal, mockArmSwitchEdge, mockLegacyArm, type ArmCliMockScenario, type MockArmGateState } from "@bobflight/protocol";
@@ -37,6 +38,10 @@ import {
   isLevelTuningCliCommand,
   isCrsfTelemetryCliCommand,
   isPidExtrasCliCommand,
+  isProfileCliCommand,
+  isPidExtrasKey,
+  PID_EXTRAS_DEFAULTS,
+  formatFwFloat,
   type RpmFilterMockScenario,
   MockMotorDirection,
   type MotorDirectionMockScenario,
@@ -130,6 +135,13 @@ export class MockBobFlightHost implements BobFlightHost {
   private readonly levelTuning = new MockLevelTuning();
   private readonly crsfTelemetry = new MockCrsfTelemetry();
   private readonly pidExtras = new MockPidExtras();
+  /** P2 PID and rate profiles; the live values stay in settings / pidExtras. */
+  private readonly profiles = new MockProfiles({
+    read: (k) => (isPidExtrasKey(k) ? this.pidExtras.value(k) : Number(this.settings[k as SettingsKey])),
+    write: (k, v) => { if (isPidExtrasKey(k)) this.pidExtras.setValue(k, v); else this.settings[k as SettingsKey] = formatFwFloat(v); },
+    defaultValue: (k) => (isPidExtrasKey(k) ? PID_EXTRAS_DEFAULTS[k] : Number(cloneDefaultSettings()[k as SettingsKey])),
+    format: (_k, v) => formatFwFloat(v),
+  });
 
   constructor(opts?: { connectDelayMs?: number; gyroHealthy?: boolean; loopRateScenario?: LoopRateMockScenario; gyroNotchScenario?: GyroNotchMockScenario; rpmFilterScenario?: RpmFilterMockScenario; motorDirectionScenario?: MotorDirectionMockScenario; receiverLinkScenario?: ReceiverLinkMockScenario; gyroHealthScenario?: GyroHealthMockScenario; boardIdScenario?: BoardIdMockScenario; armCli?: ArmCliMockScenario }) {
     this.armCli = opts?.armCli ?? "check";
@@ -242,7 +254,7 @@ export class MockBobFlightHost implements BobFlightHost {
 
   async sendCommand(cmd: CliCommand): Promise<string> {
     if (/[\r\n]/.test(cmd)) throw new Error(`unsupported CLI command: ${String(cmd)}`);
-    if (!isModeRangeCommand(cmd) && !isControlSourceCommand(cmd) && !ALLOWED_CLI_COMMANDS.includes(cmd) && !/^(receiver|receiver_map (?:AETR|TAER)|receiver_uart [123467]|motor_test [0-4]|motor_pulse [1-4] (?:[0-9]|[1-9][0-9]|100)|motor_seq|dshot(?: (?:300|600))?)$/.test(cmd) && !/^(get erpm_m[1-4]|get dshot_telem_m[1-4]|get dshot_bidir|set dshot_bidir (?:on|off))$/.test(cmd) && !isGyroNotchCliCommand(cmd) && !isRpmFilterCliCommand(cmd) && !isFailsafeCliCommand(cmd) && !isBeaconCliCommand(cmd) && !isLevelTuningCliCommand(cmd) && !isCrsfTelemetryCliCommand(cmd) && !isPidExtrasCliCommand(cmd)) {
+    if (!isModeRangeCommand(cmd) && !isControlSourceCommand(cmd) && !ALLOWED_CLI_COMMANDS.includes(cmd) && !/^(receiver|receiver_map (?:AETR|TAER)|receiver_uart [123467]|motor_test [0-4]|motor_pulse [1-4] (?:[0-9]|[1-9][0-9]|100)|motor_seq|dshot(?: (?:300|600))?)$/.test(cmd) && !/^(get erpm_m[1-4]|get dshot_telem_m[1-4]|get dshot_bidir|set dshot_bidir (?:on|off))$/.test(cmd) && !isGyroNotchCliCommand(cmd) && !isRpmFilterCliCommand(cmd) && !isFailsafeCliCommand(cmd) && !isBeaconCliCommand(cmd) && !isLevelTuningCliCommand(cmd) && !isCrsfTelemetryCliCommand(cmd) && !isPidExtrasCliCommand(cmd) && !isProfileCliCommand(cmd)) {
       throw new Error(`unsupported CLI command: ${String(cmd)}`);
     }
     if (this.status !== "connected") {
@@ -421,6 +433,7 @@ export class MockBobFlightHost implements BobFlightHost {
     {const lt=this.levelTuning.handle(cmd,this.armed,this.bench.active);if(lt!==null)return lt;}
     {const ct=this.crsfTelemetry.handle(cmd,this.armed,this.bench.active);if(ct!==null)return ct;}
     {const pe=this.pidExtras.handle(cmd,this.armed,this.bench.active);if(pe!==null)return pe;}
+    {const pf=this.profiles.handle(cmd,this.armed,this.bench.active);if(pf!==null)return pf;}
     {const md=this.motorDirection.handle(cmd,this.armed,this.bench.active);if(md!==null)return md;}
     const sensorReply = mockSensorReply(cmd, this.armed);
     if (sensorReply !== null) return sensorReply;

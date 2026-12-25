@@ -1,15 +1,15 @@
 /* Copyright 2026 Robert Leclercq — SPDX-License-Identifier: Apache-2.0
  * N12 PID extras persistence: real config_store.c + persist.c over the in-memory
  * two-slot flash.
- *  - schema stays 14; LAYOUT_BYTES is 356 (340 + 3 x float32 pid_roll_f/pid_pitch_f/
+ *  - schema stays 14; N12 raised LAYOUT_BYTES to 356 (340 + 3 x float32 pid_roll_f/pid_pitch_f/
  *    pid_yaw_f at 340..351 + uint8 tpa_rate 352, tpa_breakpoint 353, iterm_relax 354,
  *    iterm_relax_cutoff_hz 355);
- *  - fresh records store the defaults 0, 0, 0, 0, 65, 0, 15; bytes 356..1023 stay zero;
+ *  - fresh records store the defaults 0, 0, 0, 0, 65, 0, 15; bytes 544..1023 stay zero;
  *  - save/load round trip of non-default values; a change marks storage dirty;
  *  - pre-N12 schema 14 records (layout 340, 336, 320, 288, 276, 260) and schema 13
  *    records load with the defaults and keep existing settings (incl. N9 crsf_telemetry);
  *  - out-of-range / NaN floats and invalid bytes are refused (invalid_settings);
- *  - a newer layout (360) is refused as newer_settings.
+ *  - a newer layout (548) is refused as newer_settings.
  * Host evidence only; not hardware flash.
  */
 #include <assert.h>
@@ -45,18 +45,18 @@ static bool is_nondefault(void){return gx("pid_roll_f")==0.0125f&&gx("pid_pitch_
 int main(void){
  const uint32_t tag=rd(settings_v13_record+8);
  CHECK(CONFIG_STORE_SCHEMA==14,"schema stays 14");
- CHECK(LAYOUT_BYTES==356u,"LAYOUT_BYTES %u",(unsigned)LAYOUT_BYTES);
+ CHECK(LAYOUT_BYTES==544u,"LAYOUT_BYTES %u",(unsigned)LAYOUT_BYTES);
  CHECK(PID_EXTRAS_F_OFFSET==340u&&TPA_RATE_OFFSET==352u&&ITERM_RELAX_CUTOFF_OFFSET==355u,"N12 offsets");
 
- /* Fresh save: layout 356, defaults, rest zero. */
+ /* Fresh save: layout 544, defaults, rest zero. */
  memset(flash,255,sizeof flash);reboot();
  CHECK(is_defaults(),"boot defaults");
  CHECK(persist_save(),"fresh save: %s",persist_last_error());
  uint8_t rec[PAYLOAD_BYTES];memcpy(rec,saved,sizeof rec);
- CHECK(get32(rec+256)==356u,"saved layout %u",(unsigned)get32(rec+256));
+ CHECK(get32(rec+256)==544u,"saved layout %u",(unsigned)get32(rec+256));
  CHECK(getfloat(rec+340)==0.f&&getfloat(rec+344)==0.f&&getfloat(rec+348)==0.f,"saved f defaults");
  CHECK(rec[352]==0u&&rec[353]==65u&&rec[354]==0u&&rec[355]==15u,"saved tpa/relax defaults %u %u %u %u",rec[352],rec[353],rec[354],rec[355]);
- for(unsigned i=356;i<PAYLOAD_BYTES;i++)if(rec[i]){CHECK(0,"reserved %u",i);break;}
+ for(unsigned i=544;i<PAYLOAD_BYTES;i++)if(rec[i]){CHECK(0,"reserved %u",i);break;}
 
  /* Round trip. */
  CHECK(configure_reference_aircraft(),"reference aircraft");
@@ -81,9 +81,9 @@ int main(void){
   CHECK(persist_load(),"pre-N12 layout %u load: %s",(unsigned)layouts[li],persist_last_error());
   CHECK(is_defaults(),"pre-N12 layout %u defaults",(unsigned)layouts[li]);
   CHECK(!memcmp(saved,n12,layouts[li]),"pre-N12 layout %u keeps its bytes",(unsigned)layouts[li]);
-  CHECK(get32(saved+256)==356u&&!persist_load_failed(),"pre-N12 layout %u upgraded",(unsigned)layouts[li]);
+  CHECK(get32(saved+256)==544u&&!persist_load_failed(),"pre-N12 layout %u upgraded",(unsigned)layouts[li]);
   CHECK(!config_crsf_telemetry()||layouts[li]<=336u,"pre-N12 layout %u keeps crsf_telemetry",(unsigned)layouts[li]);
-  CHECK(persist_save()&&get32(saved+256)==356u,"save after pre-N12 load writes 356");
+  CHECK(persist_save()&&get32(saved+256)==544u,"save after pre-N12 load writes 544");
  }
 
  /* Schema 13 record: migrates, defaults. */
@@ -91,7 +91,7 @@ int main(void){
  set_nondefault();
  CHECK(persist_load(),"v13 load: %s",persist_last_error());
  CHECK(is_defaults()&&!strcmp(persist_stored_schema(),"13"),"v13 defaults");
- CHECK(get32(saved+256)==356u,"v13 upgraded layout");
+ CHECK(get32(saved+256)==544u,"v13 upgraded layout");
 
  /* Invalid stored values. */
  struct{unsigned off;uint8_t v[4];unsigned n;const char*why;}bad[8];unsigned nb=0;
@@ -113,20 +113,20 @@ int main(void){
  {uint8_t b[PAYLOAD_BYTES];memcpy(b,n12,sizeof b);putfloat(b+340,0.02f);putfloat(b+344,0.f);b[352]=75u;b[353]=20u;b[354]=0u;b[355]=50u;
   memset(flash,255,sizeof flash);put_record(0,14,tag,7,b,1024,true);reboot();
   CHECK(persist_load()&&gx("pid_roll_f")==0.02f&&gx("tpa_rate")==75.f&&gx("tpa_breakpoint")==20.f&&gx("iterm_relax_cutoff_hz")==50.f,"boundary values load: %s",persist_last_error());}
- /* Nonzero bytes beyond layout 356 are corruption. */
- {uint8_t b[PAYLOAD_BYTES];memcpy(b,n12,sizeof b);b[356]=1;
+ /* Nonzero bytes beyond layout 544 are corruption. */
+ {uint8_t b[PAYLOAD_BYTES];memcpy(b,n12,sizeof b);b[544]=1;
   memset(flash,255,sizeof flash);put_record(0,14,tag,7,b,1024,true);reboot();
-  CHECK(!persist_load()&&!strcmp(persist_last_error(),"invalid_settings"),"nonzero beyond 356");}
+  CHECK(!persist_load()&&!strcmp(persist_last_error(),"invalid_settings"),"nonzero beyond 544");}
  /* Nonzero bytes beyond layout 340 in a pre-N12 record are corruption. */
  {uint8_t pre[PAYLOAD_BYTES];memcpy(pre,n12,sizeof pre);wr(pre+256,340u);memset(pre+340,0,PAYLOAD_BYTES-340);pre[353]=65;
   memset(flash,255,sizeof flash);put_record(0,14,tag,7,pre,1024,true);reboot();
   CHECK(!persist_load()&&!strcmp(persist_last_error(),"invalid_settings"),"nonzero reserved in 340 record");}
- /* Newer layout 360 refused. */
- {uint8_t pre[PAYLOAD_BYTES];memcpy(pre,n12,sizeof pre);wr(pre+256,360u);
+ /* Newer layout 548 refused. */
+ {uint8_t pre[PAYLOAD_BYTES];memcpy(pre,n12,sizeof pre);wr(pre+256,548u);
   memset(flash,255,sizeof flash);put_record(0,14,tag,7,pre,1024,true);reboot();
-  CHECK(!persist_load()&&!strcmp(persist_last_error(),"newer_settings"),"newer layout 360: %s",persist_last_error());}
+  CHECK(!persist_load()&&!strcmp(persist_last_error(),"newer_settings"),"newer layout 548: %s",persist_last_error());}
 
  if(failures){fprintf(stderr,"%d failure(s)\n",failures);return 1;}
- puts("PASS N12 PID extras persistence: schema 14, layout 356 round trip, pre-N12 layouts 340/336/320/288/276/260 and schema 13 load defaults, out-of-range/NaN/invalid bytes refused, newer 360 refused");
+ puts("PASS N12 PID extras persistence: schema 14, layout 544 round trip, pre-N12 layouts 340/336/320/288/276/260 and schema 13 load defaults, out-of-range/NaN/invalid bytes refused, newer 548 refused");
  return 0;
 }

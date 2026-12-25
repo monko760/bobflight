@@ -68,9 +68,11 @@ export interface PidExtrasSectionProps {
   connectionStatus: string;
   postFlashGate?: boolean;
   refreshStatus?: () => Promise<unknown>;
+  /** P2: true while this section's Save runs, so the PID profile is not switched between its writes. */
+  onBusyChange?: (saving: boolean) => void;
 }
 
-export function PidExtrasSection({ storage, ready, usingFallback, host, connectionStatus, postFlashGate, refreshStatus }: PidExtrasSectionProps) {
+export function PidExtrasSection({ storage, ready, usingFallback, host, connectionStatus, postFlashGate, refreshStatus, onBusyChange }: PidExtrasSectionProps) {
   const supported = !!storage && scopeHasPidExtras(storage.scope);
   const [loaded, setLoaded] = useState<Draft | null>(null);
   const [draft, setDraft] = useState<Draft | null>(null);
@@ -155,6 +157,7 @@ export function PidExtrasSection({ storage, ready, usingFallback, host, connecti
     saveLock.current = true;
     const token = epoch.current;
     setBusy(true); setError(""); setMessage("");
+    onBusyChange?.(true);
     let sent = 0;
     try {
       for (const k of PID_EXTRAS_KEYS) {
@@ -182,6 +185,7 @@ export function PidExtrasSection({ storage, ready, usingFallback, host, connecti
       }
     } finally {
       saveLock.current = false;
+      onBusyChange?.(false);
       if (token === epoch.current) setBusy(false);
     }
   }

@@ -20,14 +20,14 @@ const dump = (scope, cmds = [], modeCount = '8', schema = '14') => ['# bobflight
 
 const KEYS = ['pid_roll_f', 'pid_pitch_f', 'pid_yaw_f', 'tpa_rate', 'tpa_breakpoint', 'iterm_relax', 'iterm_relax_cutoff_hz'];
 
-test('storage: scopes 27..33 accepted; current N12 scope ends ,pid_extras (33 tokens)', () => {
-  assert.equal(p.STORAGE_SCOPE_V14, p.STORAGE_SCOPE_V14_N12);
+test('storage: scopes 27..34 accepted; N12 scope ends ,pid_extras (33 tokens), P2 scope ends ,profiles (34)', () => {
+  assert.equal(p.STORAGE_SCOPE_V14, p.STORAGE_SCOPE_V14_P2);
   assert.equal(p.STORAGE_SCOPE_V14_N12, p.STORAGE_SCOPE_V14_N9 + ',pid_extras');
-  const all = [p.STORAGE_SCOPE_V14_PRE_N4, p.STORAGE_SCOPE_V14_N4, p.STORAGE_SCOPE_V14_N8, p.STORAGE_SCOPE_V14_N6, p.STORAGE_SCOPE_V14_N7, p.STORAGE_SCOPE_V14_N9, p.STORAGE_SCOPE_V14_N12];
-  assert.deepEqual(all.map((s) => s.split(',').length), [27, 28, 29, 30, 31, 32, 33]);
-  assert.equal(p.STORAGE_SCOPE_V14_ACCEPTED.length, 7);
+  const all = [p.STORAGE_SCOPE_V14_PRE_N4, p.STORAGE_SCOPE_V14_N4, p.STORAGE_SCOPE_V14_N8, p.STORAGE_SCOPE_V14_N6, p.STORAGE_SCOPE_V14_N7, p.STORAGE_SCOPE_V14_N9, p.STORAGE_SCOPE_V14_N12, p.STORAGE_SCOPE_V14_P2];
+  assert.deepEqual(all.map((s) => s.split(',').length), [27, 28, 29, 30, 31, 32, 33, 34]);
+  assert.equal(p.STORAGE_SCOPE_V14_ACCEPTED.length, 8);
   for (const s of all) { assert.equal(p.isAcceptedV14Scope(s), true, s); assert.equal(p.parseStorage(storage(s)).scope, s); }
-  assert.equal(p.isAcceptedV14Scope(p.STORAGE_SCOPE_V14_N12 + ',extra'), false);
+  assert.equal(p.isAcceptedV14Scope(p.STORAGE_SCOPE_V14_P2 + ',extra'), false);
   assert.equal(p.isAcceptedV14Scope(p.STORAGE_SCOPE_V14_N12.replace(',pid_extras', ',pid_extrasx')), false);
   assert.equal(p.scopeHasPidExtras(p.STORAGE_SCOPE_V14_N12), true);
   assert.equal(p.scopeHasPidExtras(p.STORAGE_SCOPE_V14_N9), false);
@@ -38,10 +38,11 @@ test('storage: scopes 27..33 accepted; current N12 scope ends ,pid_extras (33 to
 
 test('older-firmware: pre-N12 schema 14 (N9 scope) flagged missing pid_extras; N12 silent', () => {
   const live = (scope) => p.readVerifiedLiveStorage(storage(scope));
-  assert.deepEqual(p.detectOlderFirmware(live(p.STORAGE_SCOPE_V14_N9)).missingScopes, ['pid_extras']);
-  assert.equal(p.detectOlderFirmware(live(p.STORAGE_SCOPE_V14_N9)).expectedScope, p.STORAGE_SCOPE_V14_N12);
-  assert.deepEqual(p.detectOlderFirmware(live(p.STORAGE_SCOPE_V14_N7)).missingScopes, ['crsf_telemetry', 'pid_extras']);
-  assert.equal(p.detectOlderFirmware(live(p.STORAGE_SCOPE_V14_N12)), null);
+  assert.deepEqual(p.detectOlderFirmware(live(p.STORAGE_SCOPE_V14_N9)).missingScopes, ['pid_extras', 'profiles']);
+  assert.equal(p.detectOlderFirmware(live(p.STORAGE_SCOPE_V14_N9)).expectedScope, p.STORAGE_SCOPE_V14_P2);
+  assert.deepEqual(p.detectOlderFirmware(live(p.STORAGE_SCOPE_V14_N7)).missingScopes, ['crsf_telemetry', 'pid_extras', 'profiles']);
+  assert.deepEqual(p.detectOlderFirmware(live(p.STORAGE_SCOPE_V14_N12)).missingScopes, ['profiles'], 'pre-P2 (N12) schema 14 flagged missing profiles');
+  assert.equal(p.detectOlderFirmware(live(p.STORAGE_SCOPE_V14_P2)), null);
 });
 
 test('value validation: binary32-safe pid_*_f [0, 0.02]; strict integers for TPA/cutoff; strict 0|1', () => {
@@ -99,8 +100,9 @@ test('export: N12 set lines accepted only with pid_extras in # scope; strict val
 });
 
 test('export: %.9g exponent feedforward lines import; dump with 0.00005 round-trips', () => {
-  const cmds = ['set pid_roll_f 4.99999987e-05', 'set pid_pitch_f 9.99999975e-05', 'set pid_yaw_f 1e-2', 'set pid_yaw_f 5E-5'];
+  const cmds = ['set pid_roll_f 4.99999987e-05', 'set pid_pitch_f 9.99999975e-05', 'set pid_yaw_f 1e-2'];
   assert.equal(p.parseConfigurationExport(dump(p.STORAGE_SCOPE_V14_N12, cmds), 'dump').kind, 'dump');
+  assert.equal(p.parseConfigurationExport(dump(p.STORAGE_SCOPE_V14_N12, ['set pid_yaw_f 5E-5']), 'dump').kind, 'dump');
   for (const bad of ['set pid_roll_f 3e-2', 'set pid_pitch_f 1e', 'set pid_yaw_f 1e-5e-2', 'set tpa_rate 3e1', 'set iterm_relax_cutoff_hz 1.5e1'])
     assert.throws(() => p.parseConfigurationExport(dump(p.STORAGE_SCOPE_V14_N12, [bad]), 'dump'), /PID extras|Unsupported export command|Invalid/, bad);
 });

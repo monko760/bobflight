@@ -43,7 +43,7 @@ test('catalog: ten built-in presets covering rates/tune/level/safety/radio', () 
 });
 
 test('every built-in preset validates against parseConfigurationExport schema 14 + STORAGE_SCOPE_V14 and has zero forbidden commands', () => {
-  assert.equal(p.STORAGE_SCOPE_V14, p.STORAGE_SCOPE_V14_N12);
+  assert.equal(p.STORAGE_SCOPE_V14, p.STORAGE_SCOPE_V14_P2);
   for (const preset of p.BOBFLIGHT_PRESETS) {
     const raw = p.presetDumpExport(preset);
     const parsed = p.parseConfigurationExport(raw, 'dump');
@@ -151,6 +151,60 @@ test('buildPresetPreview: changed vs unchanged rows and missing keys', () => {
 });
 
 const okGuards = { connected: true, postFlashGate: false, armed: false, benchActive: false, calibrationActive: false };
+
+/** The same dump with six profiles: `profiles[n]` overrides the defaults of PID and rate profile n + 1. */
+const sixProfileDump = (profiles, activePid, activeRate) => {
+  const own = (selector) => DEFAULT_DUMP_CMDS.filter((c) => p.profileSelectorFor(c.split(' ')[1]) === selector);
+  const cmds = DEFAULT_DUMP_CMDS.filter((c) => !p.profileSelectorFor(c.split(' ')[1]));
+  for (const [selector, active] of [['pid_profile', activePid], ['rate_profile', activeRate]]) {
+    profiles.forEach((values, i) => {
+      cmds.push(`set ${selector} ${i + 1}`);
+      for (const c of own(selector)) { const key = c.split(' ')[1]; cmds.push(key in values ? `set ${key} ${values[key]}` : c); }
+    });
+    cmds.push(`set ${selector} ${active}`);
+  }
+  return dump(p.STORAGE_SCOPE_V14_P2, cmds);
+};
+
+test('buildPresetPreview: every rate and tune preset compares with the active profile, not the last one in the dump', () => {
+  const profiles = [
+    { rate_max_roll: 410, rate_expo_yaw: 0.11, pid_roll_p: 0.0011, dterm_lpf_hz: 61 },
+    { rate_max_roll: 420, rate_expo_yaw: 0.12, pid_roll_p: 0.0012, dterm_lpf_hz: 62 },
+    { rate_max_roll: 430, rate_expo_yaw: 0.13, pid_roll_p: 0.0013, dterm_lpf_hz: 63 },
+  ];
+  const defaults = Object.fromEntries(DEFAULT_DUMP_CMDS.map((c) => c.split(' ').slice(1)));
+  // The two selectors are independent, so every pair is checked.
+  for (const pid of [1, 2, 3]) for (const rate of [1, 2, 3]) {
+    const raw = sixProfileDump(profiles, pid, rate);
+    for (const preset of p.BOBFLIGHT_PRESETS) {
+      for (const row of p.buildPresetPreview(preset, raw).rows) {
+        const owner = p.profileSelectorFor(row.key);
+        const active = owner === 'pid_profile' ? profiles[pid - 1] : owner === 'rate_profile' ? profiles[rate - 1] : {};
+        const want = row.key in active ? String(active[row.key]) : defaults[row.key];
+        if (want !== undefined) assert.equal(row.currentValue, want, `${preset.id} ${row.key} with PID profile ${pid}, rate profile ${rate}`);
+      }
+    }
+  }
+});
+
+test('buildPresetPreview: a customized active profile is a change although profile 3 already matches the preset', () => {
+  const preset = p.presetById('rates-balanced-freestyle');
+  for (const active of [1, 2]) {
+    const profiles = [{}, {}, {}];
+    profiles[active - 1] = { rate_max_roll: 410 };
+    const preview = p.buildPresetPreview(preset, sixProfileDump(profiles, 1, active));
+    assert.equal(preview.changedCount, 1, 'rate profile ' + active);
+    assert.deepEqual(preview.rows.filter((r) => r.changed).map((r) => [r.key, r.currentValue, r.nextValue]), [['rate_max_roll', '410', '800']]);
+  }
+  assert.equal(p.buildPresetPreview(preset, sixProfileDump([{ rate_max_roll: 410 }, {}, {}], 1, 3)).changedCount, 0, 'the active profile matches');
+});
+
+test('buildPresetPreview: a dump without selector lines (pre-P2 firmware) reads as before', () => {
+  const preset = p.presetById('rates-balanced-freestyle');
+  const cmds = DEFAULT_DUMP_CMDS.map((c) => (c.startsWith('set rate_max_roll ') ? 'set rate_max_roll 410' : c));
+  const preview = p.buildPresetPreview(preset, dump(p.STORAGE_SCOPE_V14_N12, cmds));
+  assert.deepEqual(preview.rows.filter((r) => r.changed).map((r) => [r.key, r.currentValue]), [['rate_max_roll', '410']]);
+});
 
 (async () => {
   await atest('applyPresetSequence refuses disconnected / postFlashGate / armed / bench / calibration / incompatible', async () => {
