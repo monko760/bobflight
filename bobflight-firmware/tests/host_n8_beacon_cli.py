@@ -48,7 +48,7 @@ assert [l for l in lines if l.startswith('set dshot_beacon_')] == ['set dshot_be
     'set dshot_beacon_tone 2', 'set dshot_beacon_rx_lost 0', 'set dshot_beacon_rx_set 1'], lines
 lines = run(['storage', 'diff', 'dump'])
 scopes = values(lines, 'scope') + values(lines, '# scope')
-assert len(scopes) == 3 and all(s.endswith(',actual_rates,failsafe,beacon,modes_aux,level_tuning,crsf_telemetry,pid_extras,profiles') for s in scopes), scopes
+assert len(scopes) == 3 and all(s.endswith(',actual_rates,failsafe,beacon,modes_aux,level_tuning,crsf_telemetry,pid_extras,profiles,antigravity_dmin') for s in scopes), scopes
 assert values(lines, 'schema') == ['14'] and values(lines, '# schema') == ['14'] * 2, lines
 
 # defaults pid|rates|filters never touch beacon; 'defaults beacon' is an unknown group.

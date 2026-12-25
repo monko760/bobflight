@@ -50,7 +50,8 @@
     "test:n9-crsf-telemetry": "tsc && node tests/n9-crsf-telemetry.cjs",
     "test:n10-presets": "tsc && node tests/n10-presets.cjs",
     "test:n12-pid-extras": "tsc && node tests/n12-pid-extras.cjs",
-    "test:p2-profiles": "tsc && node tests/p2-profiles.cjs"
+    "test:p2-profiles": "tsc && node tests/p2-profiles.cjs",
+    "test:p3-antigravity-dmin": "tsc && node tests/p3-antigravity-dmin.cjs"
   },
   "engines": {
     "node": ">=18"

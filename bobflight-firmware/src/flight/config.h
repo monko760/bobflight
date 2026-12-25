@@ -219,13 +219,14 @@ unsigned config_iterm_relax_cutoff_hz(void);
  * the ACTIVE profiles, so every pre-P2 reader and command keeps working. Selecting a
  * profile stores the live values in the profile being left and makes the selected
  * one live at once (the PID and rate code read the live values on every update).
- *   PID profile  : pid_{roll,pitch,yaw}_{p,i,d}, dterm_lpf_hz and the seven N12 PID
- *                  extras (feedforward, TPA, I-term relax). The I-term limit is a
+ *   PID profile  : pid_{roll,pitch,yaw}_{p,i,d}, dterm_lpf_hz, the seven N12 PID
+ *                  extras (feedforward, TPA, I-term relax) and the seven P3
+ *                  Anti-Gravity / D-Min keys. The I-term limit is a
  *                  fixed constant in pid.c, not a setting, so it is the same in all.
  *   rate profile : rate_{max,center,expo}_{roll,pitch,yaw}
  * min_throttle, airmode and every other setting are shared by all profiles. */
 #define CONFIG_PROFILE_COUNT 3u
-#define CONFIG_PID_PROFILE_KEY_COUNT 17u
+#define CONFIG_PID_PROFILE_KEY_COUNT 24u
 #define CONFIG_RATE_PROFILE_KEY_COUNT 9u
 /** Active profile, 1..3. */
 unsigned config_pid_profile(void);
@@ -241,6 +242,33 @@ bool config_profile_get(unsigned profile, const char *key, float *out);
 bool config_profile_set(unsigned profile, const char *key, float value);
 /** Default of a member key (the same defaults table as config_get_default_key / config_pid_extras_default). */
 bool config_profile_default(const char *key, float *out);
+
+/* P3 Anti-Gravity and D-Min (schema 14, append-only; LAYOUT_BYTES 544 -> 628).
+ * Per PID profile, stored after the P2 profiles. Defaults reproduce the pre-P3 PID
+ * output bit for bit.
+ *   antigravity_gain       1.0..10.0  default 1.0  float; max I-term boost on fast throttle changes (1 = off)
+ *   antigravity_cutoff_hz  1..50      default 5    integer; PT1 cutoff tracking the throttle baseline
+ *   d_min_roll/pitch/yaw   0.0..0.05  default 0.0  float; resting D gain (0 = off: D stays at pid_*_d;
+ *                                     also off when d_min >= pid_*_d)
+ *   d_min_gain             0..100     default 37   integer; gyro / setpoint demand boost gain
+ *   d_min_advance          0..200     default 20   integer; setpoint-derivative advance weight (%)
+ * Like the N12 PID extras, outside any defaults pid|rates|filters group. */
+#define CONFIG_ANTIGRAVITY_DMIN_COUNT 7u
+bool config_is_antigravity_dmin_key(const char *key);
+/** True for the float keys antigravity_gain and d_min_roll/pitch/yaw. */
+bool config_antigravity_dmin_key_is_float(const char *key);
+const char *config_antigravity_dmin_key_name(unsigned index);
+bool config_antigravity_dmin_get(const char *key, float *out);
+bool config_antigravity_dmin_default(const char *key, float *out);
+bool config_antigravity_dmin_value_valid(const char *key, float value);
+bool config_antigravity_dmin_set(const char *key, float value);
+void config_antigravity_dmin_defaults(void);
+float config_antigravity_gain(void);
+unsigned config_antigravity_cutoff_hz(void);
+/** d_min of axis 0..2 (roll, pitch, yaw); 0 outside. */
+float config_d_min(unsigned axis);
+unsigned config_d_min_gain(void);
+unsigned config_d_min_advance(void);
 
 /* Upper bound of one `dump all` / `diff all` reply, also CONFIG_EXPORT_MAX_BYTES in the
  * Configurator (protocol/src/storage.ts). The USB CDC transmit FIFO holds a whole one. */

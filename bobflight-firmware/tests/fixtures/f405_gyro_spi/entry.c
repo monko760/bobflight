@@ -42,8 +42,17 @@ static void cs(void *ctx,bool selected){
 }
 void bf_f4_component_entry(void)
 {
- strcpy(board.board_id,"mltempf4");strcpy(board.mcu_family,"STM32F405");
- strcpy(board.gyro_chip,"MPU6000");strcpy(board.gyro_align,"CW180_DEG");
+ /* Byte copies: newlib strcpy's word path plus the emulator write hook
+  * raises UC_ERR_INSN_INVALID when source and destination share alignment
+  * but are not word-aligned. The copied strings are unchanged. */
+ {
+  static const char id[]="mltempf4", mcu[]="STM32F405", chip[]="MPU6000", align[]="CW180_DEG";
+  unsigned i;
+  for(i=0;i<sizeof(id);i++) board.board_id[i]=id[i];
+  for(i=0;i<sizeof(mcu);i++) board.mcu_family[i]=mcu[i];
+  for(i=0;i<sizeof(chip);i++) board.gyro_chip[i]=chip[i];
+  for(i=0;i<sizeof(align);i++) board.gyro_align[i]=align[i];
+ }
  board.gyro_spi_bus=1;board.gyro_cs_pin=HAL_PIN_PACK(0,4);
  board.gyro_sck_pin=HAL_PIN_PACK(0,5);board.gyro_miso_pin=HAL_PIN_PACK(0,6);board.gyro_mosi_pin=HAL_PIN_PACK(0,7);
  board.gyro_exti_pin=HAL_PIN_PACK(2,5);

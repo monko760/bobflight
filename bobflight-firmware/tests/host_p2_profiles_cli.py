@@ -16,9 +16,10 @@ from cli_state_harness import build_harness, run_harness
 exe, board = sys.argv[1], sys.argv[2]
 AXES = ('roll', 'pitch', 'yaw')
 EXTRAS = ['pid_roll_f', 'pid_pitch_f', 'pid_yaw_f', 'tpa_rate', 'tpa_breakpoint', 'iterm_relax', 'iterm_relax_cutoff_hz']
-PID = [f'pid_{a}_{t}' for a in AXES for t in 'pid'] + ['dterm_lpf_hz'] + EXTRAS
+P3 = ['antigravity_gain', 'antigravity_cutoff_hz', 'd_min_roll', 'd_min_pitch', 'd_min_yaw', 'd_min_gain', 'd_min_advance']
+PID = [f'pid_{a}_{t}' for a in AXES for t in 'pid'] + ['dterm_lpf_hz'] + EXTRAS + P3  # P3 keys follow the N12 extras
 RATE = [f'rate_{f}_{a}' for f in ('max', 'center', 'expo') for a in AXES]
-SCOPE_END = ',crsf_telemetry,pid_extras,profiles'
+SCOPE_END = ',crsf_telemetry,pid_extras,profiles,antigravity_dmin'
 
 
 def run(cmds, env=None):
@@ -108,6 +109,16 @@ def value(key, n):
         return str(10 * n)
     if key.endswith('_f'):
         return ('0.00390625', '0.0078125', '0.015625')[n - 1]
+    if key == 'antigravity_gain':
+        return ('1.5', '2.25', '3')[n - 1]
+    if key == 'antigravity_cutoff_hz':
+        return str(5 * n)
+    if key in ('d_min_roll', 'd_min_pitch', 'd_min_yaw'):
+        return ('0.015625', '0.03125', '0.046875')[n - 1]
+    if key == 'd_min_gain':
+        return str(30 + n)
+    if key == 'd_min_advance':
+        return str(20 * n)
     return ('0.125', '0.25', '0.5')[n - 1]
 
 
@@ -192,7 +203,9 @@ for sel, keys in (('pid_profile', PID), ('rate_profile', RATE)):
         LONG.append(f'set {sel} {n}')
         for k in keys:
             LONG.append(f'set {k} ' + ({'tpa_rate': '75', 'tpa_breakpoint': '95', 'iterm_relax': '1', 'iterm_relax_cutoff_hz': '50',
-                                       'dterm_lpf_hz': '123.456787'}.get(k) or
+                                       'dterm_lpf_hz': '123.456787',
+                                       'antigravity_gain': '9.87654305', 'antigravity_cutoff_hz': '50', 'd_min_gain': '100',
+                                       'd_min_advance': '200'}.get(k) or
                                       ('1234.56787' if k.startswith(('rate_max', 'rate_center')) else
                                        '0.0123456791' if k.startswith('rate_expo') else '0.0000123456791')))
 lines = run(LONG + ['set pid_profile 1', 'set rate_profile 1', 'dump all'])

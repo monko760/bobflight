@@ -408,6 +408,11 @@ if(BOBFLIGHT_HOST_SMOKE AND NOT CMAKE_CROSSCOMPILING)
   target_include_directories(bobflight_p2_profiles_persist_test PRIVATE tests)
   target_link_libraries(bobflight_p2_profiles_persist_test m)
   add_test(NAME p2_profiles_persist COMMAND bobflight_p2_profiles_persist_test)
+  # P3: Anti-Gravity and D-Min persistence (schema 14 append-only, layout 544 -> 628).
+  add_executable(bobflight_p3_antigravity_dmin_persist_test tests/host_p3_antigravity_dmin_persist.c src/sched/loop_rate_setting.c src/flight/config.c src/flight/mode_range.c src/drivers/sensor_calibration.c src/drivers/power.c)
+  target_include_directories(bobflight_p3_antigravity_dmin_persist_test PRIVATE tests)
+  target_link_libraries(bobflight_p3_antigravity_dmin_persist_test m)
+  add_test(NAME p3_antigravity_dmin_persist COMMAND bobflight_p3_antigravity_dmin_persist_test)
   # N6: radio-switch modes persistence (schema 14 append-only, layout 288 -> 320).
   add_executable(bobflight_n6_modes_persist_test tests/host_n6_modes_persist.c src/sched/loop_rate_setting.c src/flight/config.c src/flight/mode_range.c src/drivers/sensor_calibration.c src/drivers/power.c)
   target_include_directories(bobflight_n6_modes_persist_test PRIVATE tests)
@@ -835,6 +840,8 @@ if(BOBFLIGHT_HOST_SMOKE AND NOT CMAKE_CROSSCOMPILING)
     ${CMAKE_SOURCE_DIR}/tests/host_n12_pid_extras_cli.py $<TARGET_FILE:bobflight_host> ${BOBFLIGHT_BOARD})
   add_test(NAME p2_profiles_cli COMMAND ${Python3_EXECUTABLE}
     ${CMAKE_SOURCE_DIR}/tests/host_p2_profiles_cli.py $<TARGET_FILE:bobflight_host> ${BOBFLIGHT_BOARD})
+  add_test(NAME p3_antigravity_dmin_cli COMMAND ${Python3_EXECUTABLE}
+    ${CMAKE_SOURCE_DIR}/tests/host_p3_antigravity_dmin_cli.py $<TARGET_FILE:bobflight_host> ${BOBFLIGHT_BOARD})
   add_test(NAME p1_dump_restore_cli COMMAND ${Python3_EXECUTABLE}
     ${CMAKE_SOURCE_DIR}/tests/host_p1_dump_restore_cli.py $<TARGET_FILE:bobflight_host> ${BOBFLIGHT_BOARD})
   add_test(NAME defaults_scoped_cli COMMAND ${Python3_EXECUTABLE}

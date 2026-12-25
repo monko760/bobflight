@@ -415,7 +415,8 @@ unsigned config_iterm_relax_cutoff_hz(void){return (unsigned)g_pid_extras[6];}
  * profile is stale until that profile is left, so it is never read directly. */
 static const char *const g_pid_profile_keys[CONFIG_PID_PROFILE_KEY_COUNT]={
  "pid_roll_p","pid_roll_i","pid_roll_d","pid_pitch_p","pid_pitch_i","pid_pitch_d","pid_yaw_p","pid_yaw_i","pid_yaw_d",
- "dterm_lpf_hz","pid_roll_f","pid_pitch_f","pid_yaw_f","tpa_rate","tpa_breakpoint","iterm_relax","iterm_relax_cutoff_hz"};
+ "dterm_lpf_hz","pid_roll_f","pid_pitch_f","pid_yaw_f","tpa_rate","tpa_breakpoint","iterm_relax","iterm_relax_cutoff_hz",
+ "antigravity_gain","antigravity_cutoff_hz","d_min_roll","d_min_pitch","d_min_yaw","d_min_gain","d_min_advance"};
 static const char *const g_rate_profile_keys[CONFIG_RATE_PROFILE_KEY_COUNT]={
  "rate_max_roll","rate_max_pitch","rate_max_yaw","rate_center_roll","rate_center_pitch","rate_center_yaw",
  "rate_expo_roll","rate_expo_pitch","rate_expo_yaw"};
@@ -428,11 +429,11 @@ static int key_in(const char *const *keys,unsigned count,const char *key){
  for(unsigned i=0;i<count;i++)if(!strcmp(key,keys[i]))return (int)i;
  return -1;
 }
-static bool live_get(const char *key,float *out){return config_is_pid_extras_key(key)?config_pid_extras_get(key,out):config_get_key(key,out);}
-static bool live_set(const char *key,float v){return config_is_pid_extras_key(key)?config_pid_extras_set(key,v):config_set_key(key,v);}
+static bool live_get(const char *key,float *out){return config_is_antigravity_dmin_key(key)?config_antigravity_dmin_get(key,out):config_is_pid_extras_key(key)?config_pid_extras_get(key,out):config_get_key(key,out);}
+static bool live_set(const char *key,float v){return config_is_antigravity_dmin_key(key)?config_antigravity_dmin_set(key,v):config_is_pid_extras_key(key)?config_pid_extras_set(key,v):config_set_key(key,v);}
 bool config_profile_default(const char *key,float *out){
  if(key_in(g_pid_profile_keys,CONFIG_PID_PROFILE_KEY_COUNT,key)<0&&key_in(g_rate_profile_keys,CONFIG_RATE_PROFILE_KEY_COUNT,key)<0)return false;
- return config_is_pid_extras_key(key)?config_pid_extras_default(key,out):config_get_default_key(key,out);
+ return config_is_antigravity_dmin_key(key)?config_antigravity_dmin_default(key,out):config_is_pid_extras_key(key)?config_pid_extras_default(key,out):config_get_default_key(key,out);
 }
 static void profiles_reset(void){
  g_pid_active=g_rate_active=0u;
@@ -441,6 +442,7 @@ static void profiles_reset(void){
   for(unsigned i=0;i<CONFIG_RATE_PROFILE_KEY_COUNT;i++)(void)config_profile_default(g_rate_profile_keys[i],&g_rate_slots[p][i]);
  }
  config_pid_extras_defaults();
+ config_antigravity_dmin_defaults();
 }
 unsigned config_pid_profile(void){return g_pid_active+1u;}
 unsigned config_rate_profile(void){return g_rate_active+1u;}
@@ -487,3 +489,36 @@ bool config_profile_set(unsigned profile,const char *key,float value){
  (void)live_get(key,slot);(void)live_set(key,keep);
  return true;
 }
+
+/* P3 Anti-Gravity and D-Min (see config.h). Order: gain, cutoff, d_min roll/pitch/yaw, d_min_gain, d_min_advance. */
+static const char *const g_agd_keys[CONFIG_ANTIGRAVITY_DMIN_COUNT]={
+ "antigravity_gain","antigravity_cutoff_hz","d_min_roll","d_min_pitch","d_min_yaw","d_min_gain","d_min_advance"};
+static const float g_agd_defaults[CONFIG_ANTIGRAVITY_DMIN_COUNT]={1.f,5.f,0.f,0.f,0.f,37.f,20.f};
+static float g_agd[CONFIG_ANTIGRAVITY_DMIN_COUNT]={1.f,5.f,0.f,0.f,0.f,37.f,20.f};
+static int agd_index(const char *key){
+ if(!key)return -1;
+ for(int i=0;i<(int)CONFIG_ANTIGRAVITY_DMIN_COUNT;i++)if(!strcmp(key,g_agd_keys[i]))return i;
+ return -1;
+}
+bool config_is_antigravity_dmin_key(const char *key){return agd_index(key)>=0;}
+bool config_antigravity_dmin_key_is_float(const char *key){int i=agd_index(key);return i==0||(i>=2&&i<=4);}
+const char *config_antigravity_dmin_key_name(unsigned index){return index<CONFIG_ANTIGRAVITY_DMIN_COUNT?g_agd_keys[index]:NULL;}
+bool config_antigravity_dmin_get(const char *key,float *out){int i=agd_index(key);if(i<0||!out)return false;*out=g_agd[i];return true;}
+bool config_antigravity_dmin_default(const char *key,float *out){int i=agd_index(key);if(i<0||!out)return false;*out=g_agd_defaults[i];return true;}
+bool config_antigravity_dmin_value_valid(const char *key,float v){
+ int i=agd_index(key);
+ if(i<0||!isfinite(v))return false;
+ if(i==0)return v>=1.f&&v<=10.f;
+ if(i>=2&&i<=4)return v>=0.f&&v<=0.05f;
+ if(v!=floorf(v))return false;
+ if(i==1)return v>=1.f&&v<=50.f;
+ if(i==5)return v>=0.f&&v<=100.f;
+ return v>=0.f&&v<=200.f;
+}
+bool config_antigravity_dmin_set(const char *key,float v){int i=agd_index(key);if(i<0||!config_antigravity_dmin_value_valid(key,v))return false;g_agd[i]=config_antigravity_dmin_key_is_float(key)?v:(float)(int)v;return true;}
+void config_antigravity_dmin_defaults(void){for(int i=0;i<(int)CONFIG_ANTIGRAVITY_DMIN_COUNT;i++)g_agd[i]=g_agd_defaults[i];}
+float config_antigravity_gain(void){return g_agd[0];}
+unsigned config_antigravity_cutoff_hz(void){return (unsigned)g_agd[1];}
+float config_d_min(unsigned axis){return axis<3u?g_agd[2u+axis]:0.f;}
+unsigned config_d_min_gain(void){return (unsigned)g_agd[5];}
+unsigned config_d_min_advance(void){return (unsigned)g_agd[6];}
