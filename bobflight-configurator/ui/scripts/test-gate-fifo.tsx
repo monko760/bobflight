@@ -580,7 +580,7 @@ async function motorsTests() {
       assert.equal(r.pctDirSelectDisabled, 0, "motor_direction select usable");
       assert.equal(r.pctBusyTextVisible, 0, "no busy text");
       assert.equal(r.propsLost, 0, "props checkbox never cleared (M2)");
-      assert.equal(r.storageReadsBeforeSave, 1, "one storage read at mount: the Save box is not re-keyed on rate (M4)");
+      assert.equal(r.storageReadsBeforeSave, 2, "two storage reads at mount: the Save box (not re-keyed on rate, M4) and the P5 motor output limit section scope check");
       assert.equal(r.saveResult, "OK", "a user Save lands and verifies next to the 500 ms poll");
     });
   }
