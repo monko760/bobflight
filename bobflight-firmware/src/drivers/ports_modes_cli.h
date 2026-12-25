@@ -289,8 +289,9 @@ static void cmd_receiver_uart_handle(const char *line)
      * accepted so a full dump restores; any other UART stays refused. */
     const board_t *rx_board = board_get();
     const bool fixed_same = rx_board && rx_board->rx_uart > 0 && (unsigned)rx_board->rx_uart == (unsigned)uart_u32;
-    const bool selected = board_select_rx_uart((unsigned)uart_u32);
-    if (arming_state() != ARM_ARMED && !bench_motor_active() && (selected || fixed_same)) {
+    const bool allowed = arming_state() != ARM_ARMED && !bench_motor_active();
+    const bool selected = allowed && board_select_rx_uart((unsigned)uart_u32);
+    if (allowed && (selected || fixed_same)) {
         if (selected) {
             failsafe_reset_rx_link();
             rx_init();
