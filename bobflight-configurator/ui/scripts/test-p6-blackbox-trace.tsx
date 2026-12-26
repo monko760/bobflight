@@ -1,0 +1,509 @@
+/* Copyright 2026 Robert Leclercq — SPDX-License-Identifier: Apache-2.0 */
+/**
+ * P6 Blackbox trace viewer render test: offline .BBL/.CSV upload, SD-download
+ * handoff, axis/channel toggles, zoom/pan, cursor readout, error banners, and
+ * zero unintended CLI commands.
+ */
+import assert from "node:assert/strict";
+import { flushSync } from "react-dom";
+import { createRoot, type Root } from "react-dom/client";
+import { installFakeDom, type FakeElement } from "./fixtures/fakeDom";
+import { savedFiles } from "./fixtures/saveBlobStub";
+import { BlackboxPage } from "../src/pages/BlackboxPage";
+import { CommandGate } from "../src/protocol/commandGate";
+import { parseStatus, BobFlightCliClient, SdSectorReader, type CliCommand } from "@bobflight/protocol";
+import { SparseFat32Card, MockSdCliFirmware, SdSimTransportFactory } from "../../protocol/src/sd-read-mock";
+import { StorageActivity, isStorageCommand } from "../src/protocol/storageActivity";
+
+const { container } = installFakeDom();
+const sleep = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
+async function waitFor(pred: () => boolean, ms = 8000): Promise<boolean> {
+  const end = Date.now() + ms;
+  while (Date.now() < end) { if (pred()) return true; await sleep(5); }
+  return pred();
+}
+
+const isEl = (n: unknown): n is FakeElement => !!n && (n as FakeElement).nodeType === 1;
+function isHidden(e: FakeElement): boolean {
+  return e.hasAttribute("hidden") || e.getAttribute("aria-hidden") === "true" || e.style.display === "none";
+}
+function visibleText(n: FakeElement): string {
+  if (isHidden(n)) return "";
+  const kids = n.tagName === "DETAILS" && !n.hasAttribute("open") ? n.childNodes.filter((c) => isEl(c) && c.tagName === "SUMMARY") : n.childNodes;
+  return kids.map((c) => (isEl(c) ? visibleText(c) : c.textContent)).join("");
+}
+const byTestId = (id: string) => container.findAll((e) => e.getAttribute("data-testid") === id)[0] ?? null;
+function shown(id: string): string | null {
+  const el = byTestId(id);
+  if (!el) return null;
+  for (let p: FakeElement | null = el; p && p !== (container as unknown as FakeElement); p = p.parentNode as FakeElement | null) if (isHidden(p)) return null;
+  return visibleText(el);
+}
+const pageText = () => visibleText(container as unknown as FakeElement);
+function reactProps(e: FakeElement): Record<string, (ev: unknown) => void> {
+  const k = Object.keys(e).find((x) => x.startsWith("__reactProps$"));
+  assert.ok(k, "React props");
+  return (e as unknown as Record<string, Record<string, (ev: unknown) => void>>)[k];
+}
+function button(text: string): FakeElement {
+  const b = container.findAll((e) => e.tagName === "BUTTON" && visibleText(e).trim() === text)[0];
+  assert.ok(b, `button "${text}"; have: ${container.findAll((e) => e.tagName === "BUTTON").map((e) => visibleText(e).trim()).join(" | ")}`);
+  return b;
+}
+function click(text: string) {
+  const b = button(text);
+  flushSync(() => reactProps(b).onClick({}));
+}
+function clickId(id: string) {
+  const el = byTestId(id);
+  assert.ok(el, id);
+  flushSync(() => reactProps(el).onClick({}));
+}
+function setChecked(id: string, checked: boolean) {
+  const el = byTestId(id);
+  assert.ok(el, id);
+  flushSync(() => reactProps(el).onChange({ target: { checked }, currentTarget: { checked } }));
+}
+
+const FIELDS_71 = [
+  "loopIteration", "time",
+  "gyroADC[0]", "gyroADC[1]", "gyroADC[2]",
+  "gyroUnfilt[0]", "gyroUnfilt[1]", "gyroUnfilt[2]",
+  "setpoint[0]", "setpoint[1]", "setpoint[2]", "setpoint[3]",
+  "axisP[0]", "axisP[1]", "axisP[2]",
+  "axisI[0]", "axisI[1]", "axisI[2]",
+  "axisD[0]", "axisD[1]", "axisD[2]",
+  "bfOutput[0]", "bfOutput[1]", "bfOutput[2]",
+  "motor[0]", "motor[1]", "motor[2]", "motor[3]",
+  "rcCommand[0]", "rcCommand[1]", "rcCommand[2]", "rcCommand[3]",
+  "bfError[0]", "bfError[1]", "bfError[2]",
+  "bfArmed", "bfMode", "bfFailsafe",
+  "bfDtUs", "bfDropped", "bfSchema",
+  "bfPidValid", "bfGyroValid", "bfRxFresh", "bfOutputHealthy",
+  "accSmooth[0]", "accSmooth[1]", "accSmooth[2]",
+  "imuQuaternion[0]", "imuQuaternion[1]", "imuQuaternion[2]",
+  "bfAccelValid", "bfAttitudeValid",
+  "rssi", "bfRssiDbm[0]", "bfRssiDbm[1]", "bfLinkQuality", "bfLinkSnr", "bfRxAntenna", "bfRfMode", "bfLinkAgeMs", "bfLinkValid",
+  "eRPM[0]", "eRPM[1]", "eRPM[2]", "eRPM[3]",
+  "bfTelemOk", "bfFilterFlags", "bfEvents", "bfLoopCode", "bfOverruns",
+];
+function unsignedField(i: number) {
+  return i < 2 || (i >= 35 && i < 45) || (i >= 51 && i !== 54 && i !== 55 && i !== 57);
+}
+function zigzag(n: number) { return n < 0 ? (-n) * 2 - 1 : n * 2; }
+function uv(v: number) {
+  const out: number[] = [];
+  v = v >>> 0;
+  while (v >= 128) { out.push((v & 127) | 128); v >>>= 7; }
+  out.push(v);
+  return out;
+}
+function encodeBbl(frames = 20, extras: Array<Record<string, number>> = []): Uint8Array {
+  const names = FIELDS_71;
+  const signed = names.map((_, i) => (unsignedField(i) ? 0 : 1));
+  const header = [
+    "H Product:Blackbox flight data recorder by Nicholas Sherlock",
+    "H Firmware type:BobFlight",
+    "H BobFlight log_schema:4",
+    "H motor_poles:14",
+    "H Field I name:" + names.join(","),
+    "H Field I signed:" + signed.join(","),
+    "H Field I predictor:" + names.map(() => 0).join(","),
+    "H Field I encoding:" + names.map((_, i) => (unsignedField(i) ? 1 : 0)).join(","),
+    "H Field P predictor:" + names.map(() => 1).join(","),
+    "H Field P encoding:" + names.map(() => 0).join(","),
+    "",
+  ].join("\n");
+  const parts: number[] = [...Buffer.from(header, "ascii")];
+  let prev: number[] | null = null;
+  for (let j = 0; j < frames; j++) {
+    const extra = extras[j] ?? {};
+    const v = names.map(() => 0);
+    const set = (n: string, val: number) => { v[names.indexOf(n)] = val; };
+    set("loopIteration", j * 2);
+    set("time", extra.time ?? 10000 + j * 2000);
+    set("gyroADC[0]", extra.gyro0 ?? 250);
+    set("gyroADC[1]", extra.gyro1 ?? -125);
+    set("gyroADC[2]", extra.gyro2 ?? 40);
+    set("gyroUnfilt[0]", 260);
+    set("setpoint[0]", extra.set0 ?? 35);
+    set("setpoint[1]", -10);
+    set("setpoint[2]", 5);
+    set("setpoint[3]", extra.thr ?? 250);
+    set("axisP[0]", 100); set("axisP[1]", 80); set("axisP[2]", 60);
+    set("axisI[0]", -10); set("axisD[0]", 5); set("bfOutput[0]", 95);
+    set("motor[0]", 447); set("motor[1]", 847); set("motor[2]", 1247); set("motor[3]", 1647);
+    set("bfArmed", extra.armed ?? 1);
+    set("bfMode", 1);
+    set("bfFailsafe", extra.failsafe ?? 0);
+    set("bfDtUs", 1000);
+    set("bfDropped", extra.dropped ?? 0);
+    set("bfSchema", 4);
+    set("bfEvents", extra.events ?? (j === 0 ? 1 : j === frames - 1 ? 2 : 0));
+    const kind = j === 0 ? "I" : "P";
+    parts.push(kind === "I" ? 0x49 : 0x50);
+    for (let i = 0; i < names.length; i++) {
+      const bits = kind === "I" ? (unsignedField(i) ? (v[i] >>> 0) : zigzag(v[i] | 0)) : zigzag(((v[i] - (prev as number[])[i]) | 0));
+      parts.push(...uv(bits));
+    }
+    prev = v;
+  }
+  parts.push(0x45, 0xff, 0x45, 0x6e, 0x64, 0x20, 0x6f, 0x66, 0x20, 0x6c, 0x6f, 0x67, 0x00);
+  return Uint8Array.from(parts);
+}
+
+function csvLog(): string {
+  return [
+    "time_us,gyroADC[0],gyroADC[1],gyroADC[2],setpoint[0],setpoint[1],setpoint[2],setpoint[3],axisP[0],axisI[0],axisD[0],bfOutput[0],motor[0],motor[1],motor[2],motor[3],bfArmed,bfMode,bfFailsafe,bfDropped,bfEvents",
+    "10000,250,-125,40,35,-10,5,250,100,-10,5,95,447,847,1247,1647,1,1,0,0,1",
+    "12000,260,-125,40,36,-10,5,300,110,-10,5,96,447,847,1247,1647,1,1,0,0,0",
+    "14000,270,-125,40,37,-10,5,350,120,-10,5,97,447,847,1247,1647,0,1,0,1,2",
+  ].join("\n");
+}
+
+function fakeFile(name: string, data: Uint8Array | string) {
+  const bytes = typeof data === "string" ? new TextEncoder().encode(data) : data;
+  return {
+    name,
+    size: bytes.length,
+    arrayBuffer: async () => bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength),
+  };
+}
+
+async function upload(name: string, data: Uint8Array | string) {
+  const input = byTestId("bb-trace-file");
+  assert.ok(input, "file input");
+  const file = fakeFile(name, data);
+  await flushSync(() => reactProps(input).onChange({ target: { files: [file], value: "" }, currentTarget: { files: [file], value: "" } }));
+  await waitFor(() => !!shown("bb-trace-summary") || !!shown("bb-trace-error") || !!shown("bb-trace-truncation"));
+  if (shown("bb-trace-summary")) await waitFor(() => {
+    const w = shown("bb-trace-window") ?? "";
+    return w.length > 0 && w !== "0.000–1.000 s";
+  });
+}
+
+let passed = 0;
+async function test(name: string, fn: () => Promise<void>) {
+  try { await fn(); } catch (e) { console.log("FAIL " + name); throw e; }
+  passed++; console.log("PASS " + name);
+}
+
+function disconnectedHost(commands: string[]) {
+  return {
+    getConnectionStatus: () => "disconnected",
+    sendCommand: async (cmd: string) => { commands.push(cmd); throw new Error("offline viewer must not send " + cmd); },
+    storageActionPending: () => false,
+    onStorageActivity: () => () => {},
+  };
+}
+
+async function mountDisconnected() {
+  const commands: string[] = [];
+  const host = disconnectedHost(commands);
+  (globalThis as Record<string, unknown>).document = { hidden: false, addEventListener() {}, removeEventListener() {} };
+  const ctx: Record<string, unknown> = {
+    host, connectionStatus: "disconnected", lastError: null, setLastError: () => {}, version: null, status: null,
+    cliLines: [], appendCli: () => {}, clearCli: () => {}, postFlashGate: false, setPostFlashGate: () => {},
+    refreshStatus: async () => {},
+  };
+  (globalThis as Record<string, unknown>).__setupTestHost = ctx;
+  const root: Root = createRoot(container as never);
+  flushSync(() => root.render(<BlackboxPage visible={true} />));
+  return { commands, root, async done() { root.unmount(); } };
+}
+
+function writeCardFile(card: SparseFat32Card, name: string, bytes: Uint8Array) {
+  const payload = card.payload(name);
+  assert.equal(payload.length, bytes.length);
+  payload.set(bytes);
+  const f = card.files.find((x) => x.name === name)!;
+  const clusBytes = card.secPerClus * 512;
+  f.clusters.forEach((c, ci) => {
+    const chunk = bytes.subarray(ci * clusBytes, (ci + 1) * clusBytes);
+    for (let s = 0; s * 512 < chunk.length; s++) {
+      const sector = card.sector(card.clusterLba(c) + s);
+      sector.fill(0);
+      sector.set(chunk.subarray(s * 512, s * 512 + 512));
+    }
+  });
+}
+
+async function mountSd(bbl: Uint8Array) {
+  savedFiles().length = 0;
+  const card = new SparseFat32Card({ files: [{ name: "BFL00001.BBL", size: bbl.length, clusters: [3] }] });
+  writeCardFile(card, "BFL00001.BBL", bbl);
+  const fw = new MockSdCliFirmware({ card, readDelayMs: 1 });
+  const factory = new SdSimTransportFactory(fw);
+  const client = new BobFlightCliClient(factory);
+  await client.connect({ path: "sim://bobflight-sd", transport: "serial" });
+  await sleep(5);
+  let generation = 0;
+  const gate = new CommandGate(() => generation);
+  const reader = new SdSectorReader(gate, (cmd, opts) => client.sendCommand(cmd, opts), 4000);
+  const storage = new StorageActivity(120);
+  const host = {
+    getConnectionStatus: () => client.getConnectionStatus(),
+    sendCommand: (cmd: CliCommand) => {
+      const run = () => gate.run(() => client.sendCommand(cmd));
+      return isStorageCommand(cmd) ? storage.track(run) : run();
+    },
+    storageActionPending: () => storage.pending,
+    onStorageActivity: (cb: () => void) => storage.subscribe(cb),
+    readSdSector: (sector: number) => reader.read(sector),
+  };
+  let root: Root | null = null;
+  const rerender = () => { if (root) flushSync(() => root!.render(<BlackboxPage visible={true} />)); };
+  const ctx: Record<string, unknown> = {
+    host, connectionStatus: client.getConnectionStatus(), version: "BobFlight 0.1.0-sdsim", status: null, postFlashGate: false,
+    refreshStatus: async () => { const raw = await host.sendCommand("status"); ctx.status = parseStatus(raw); setTimeout(rerender, 0); },
+    pollAfterConnect: async () => {}, setLastError: () => {},
+  };
+  client.onStatus((s) => { generation++; ctx.connectionStatus = s; if (root) setTimeout(rerender, 0); });
+  (globalThis as Record<string, unknown>).__setupTestHost = ctx;
+  root = createRoot(container as never);
+  rerender();
+  assert.ok(await waitFor(() => fw.log.includes("blackbox status") && fw.log.includes("status") && !!ctx.status, 4000));
+  await sleep(20);
+  return {
+    fw, card, client, ctx, root, rerender,
+    mark: () => fw.log.length,
+    async done() { root!.unmount(); root = null; await client.disconnect(); await sleep(5); },
+  };
+}
+
+async function main() {
+  await test("offline .BBL upload shows summary, panes and events without CLI", async () => {
+    const page = await mountDisconnected();
+    assert.match(pageText(), /In-app Blackbox trace viewer/);
+    assert.match(pageText(), /Open log file/);
+    await upload("flight.bbl", encodeBbl(20));
+    assert.ok(shown("bb-trace-summary"), pageText().slice(-800));
+    assert.match(shown("bb-trace-stat-frames") ?? "", /20 \(I 1 \/ P 19\)/);
+    assert.ok(byTestId("bb-trace-pane-gyro") && byTestId("bb-trace-pane-pid") && byTestId("bb-trace-pane-motors"));
+    assert.match(shown("bb-trace-events") ?? "", /arm/);
+    assert.deepEqual(page.commands, []);
+    await page.done();
+  });
+
+  await test("offline .CSV upload opens a flight-trace log", async () => {
+    const page = await mountDisconnected();
+    await upload("flight.csv", csvLog());
+    assert.match(shown("bb-trace-stat-frames") ?? "", /3 \(I 0 \/ P 0\)/);
+    assert.match(shown("bb-trace-stat-duration") ?? "", /0\.004 s/);
+    assert.deepEqual(page.commands, []);
+    await page.done();
+  });
+
+  await test("axis switching and channel toggles", async () => {
+    const page = await mountDisconnected();
+    await upload("flight.bbl", encodeBbl(12));
+    clickId("bb-trace-axis-pitch");
+    assert.match(pageText(), /Gyro Pitch/);
+    clickId("bb-trace-axis-yaw");
+    assert.match(pageText(), /Gyro Yaw/);
+    clickId("bb-trace-axis-roll");
+    setChecked("bb-trace-toggle-unfilt", true);
+    assert.match(pageText(), /Unfiltered Roll/);
+    setChecked("bb-trace-toggle-p", false);
+    assert.equal(container.findAll((e) => e.getAttribute("data-series") === "p").length, 0);
+    setChecked("bb-trace-toggle-m1", false);
+    assert.equal(container.findAll((e) => e.getAttribute("data-series") === "m1").length, 0);
+    setChecked("bb-trace-toggle-thr", false);
+    assert.equal(container.findAll((e) => e.getAttribute("data-series") === "thr").length, 0);
+    assert.deepEqual(page.commands, []);
+    await page.done();
+  });
+
+  await test("zoom, pan, range select and reset", async () => {
+    const page = await mountDisconnected();
+    await upload("flight.bbl", encodeBbl(40));
+    const full = shown("bb-trace-window") ?? "";
+    clickId("bb-trace-zoom-in");
+    const zoomed = shown("bb-trace-window") ?? "";
+    assert.notEqual(zoomed, full);
+    clickId("bb-trace-pan-right");
+    const panned = shown("bb-trace-window") ?? "";
+    assert.notEqual(panned, zoomed);
+    clickId("bb-trace-pan-left");
+    clickId("bb-trace-zoom-out");
+    clickId("bb-trace-zoom-reset");
+    assert.equal(shown("bb-trace-window"), full);
+    const svg = byTestId("bb-trace-svg-gyro")!;
+    flushSync(() => reactProps(svg).onPointerDown({ clientX: 80, button: 0, shiftKey: false, currentTarget: svg }));
+    flushSync(() => reactProps(svg).onPointerMove({ clientX: 400, currentTarget: svg }));
+    flushSync(() => reactProps(svg).onPointerUp({ clientX: 400, currentTarget: svg }));
+    assert.notEqual(shown("bb-trace-window"), full);
+    const range = byTestId("bb-trace-range")!;
+    flushSync(() => reactProps(range).onChange({ target: { value: String(range.getAttribute("min") ?? "0") }, currentTarget: { value: "0.02" } }));
+    clickId("bb-trace-zoom-reset");
+    flushSync(() => reactProps(svg).onWheel({ deltaY: -100, clientX: 200, currentTarget: svg, preventDefault() {} }));
+    assert.notEqual(shown("bb-trace-window"), full);
+    assert.deepEqual(page.commands, []);
+    await page.done();
+  });
+
+  await test("synchronized cursor readout shows exact sample fields", async () => {
+    const page = await mountDisconnected();
+    await upload("flight.bbl", encodeBbl(10, [{ time: 10000, gyro0: 250, set0: 35, thr: 250, armed: 1, events: 1 }]));
+    const svg = byTestId("bb-trace-svg-gyro")!;
+    flushSync(() => reactProps(svg).onPointerMove({ clientX: 48, currentTarget: svg }));
+    flushSync(() => reactProps(svg).onPointerDown({ clientX: 48, button: 0, shiftKey: false, currentTarget: svg }));
+    flushSync(() => reactProps(svg).onPointerUp({ clientX: 48, currentTarget: svg }));
+    const cursor = shown("bb-trace-cursor") ?? "";
+    assert.match(cursor, /0\.0100 s/);
+    assert.match(cursor, /10\.00 ms/);
+    assert.match(cursor, /25\.0/);
+    assert.match(cursor, /35\.0/);
+    assert.match(cursor, /447/);
+    assert.match(cursor, /Throttle 25\.0%/);
+    assert.match(cursor, /Armed yes/);
+    assert.match(cursor, /acro/);
+    assert.ok(byTestId("bb-trace-crosshair"));
+    assert.deepEqual(page.commands, []);
+    await page.done();
+  });
+
+  await test("error banners for bad files, USB-bench CSV, and truncation warning", async () => {
+    const page = await mountDisconnected();
+    await upload("noise.bin", Uint8Array.from([0, 1, 2, 3, 9, 8, 7]));
+    assert.match(shown("bb-trace-error") ?? "", /not a BobFlight/);
+    await upload("bobflight-bench-now.csv", '"command","requested_ms","received_ms","field","value"\n"sensors","0","1","gyro","x"\n');
+    assert.match(shown("bb-trace-error") ?? "", /USB-bench snapshot/);
+    const full = encodeBbl(8);
+    await upload("cut.bbl", full.subarray(0, full.length - 6));
+    assert.match(shown("bb-trace-truncation") ?? "", /truncated trailing frame/);
+    assert.ok(shown("bb-trace-summary"));
+    assert.deepEqual(page.commands, []);
+    await page.done();
+  });
+
+  await test("SD download offers Open in Trace Viewer and sends no extra commands for the viewer", async () => {
+    const bbl = encodeBbl(16);
+    const r = await mountSd(bbl);
+    click("Probe card and list logs");
+    assert.ok(await waitFor(() => pageText().includes("Download BFL00001.BBL")));
+    const before = r.mark();
+    click("Download BFL00001.BBL");
+    assert.ok(await waitFor(() => !!shown("bb-download-open-trace") && pageText().includes("Open in Trace Viewer"), 10000), pageText().slice(-600));
+    const afterDownload = r.fw.log.slice(before);
+    click("Open in Trace Viewer");
+    assert.ok(await waitFor(() => /16 \(I 1 \/ P 15\)/.test(shown("bb-trace-stat-frames") ?? "")), shown("bb-trace-error") ?? pageText().slice(-400));
+    assert.match(shown("bb-trace-file-name") ?? "", /BFL00001\.BBL/);
+    const afterOpen = r.fw.log.slice(before);
+    assert.deepEqual(afterOpen, afterDownload, "opening the viewer must not send CLI commands");
+    assert.equal(savedFiles().length, 1);
+    await r.done();
+  });
+
+  await test("letterboxed SVG uses getScreenCTM so the cursor hits the sample under the pointer", async () => {
+    const page = await mountDisconnected();
+    await upload("flight.bbl", encodeBbl(10));
+    const svg = byTestId("bb-trace-svg-gyro")! as FakeElement & {
+      getBoundingClientRect: () => { left: number; width: number; height: number };
+      getScreenCTM: () => { a: number; b: number; c: number; d: number; e: number; f: number };
+    };
+    svg.getBoundingClientRect = () => ({ left: 0, width: 1600, height: 168 });
+    svg.getScreenCTM = () => ({ a: 1, b: 0, c: 0, d: 1, e: 400, f: 0 });
+    flushSync(() => reactProps(svg).onPointerMove({ clientX: 1200, currentTarget: svg }));
+    flushSync(() => reactProps(svg).onPointerDown({ clientX: 1200, button: 0, shiftKey: false, pointerId: 1, currentTarget: svg }));
+    flushSync(() => reactProps(svg).onPointerUp({ clientX: 1200, pointerId: 1, currentTarget: svg }));
+    const cursor = shown("bb-trace-cursor") ?? "";
+    assert.match(cursor, /0\.0280 s/, cursor);
+    assert.deepEqual(page.commands, []);
+    await page.done();
+  });
+
+  await test("drag-zoom works twice and pointercancel clears a stuck zoom box", async () => {
+    const page = await mountDisconnected();
+    await upload("flight.bbl", encodeBbl(40));
+    const full = shown("bb-trace-window") ?? "";
+    const svg = byTestId("bb-trace-svg-gyro")!;
+    const drag = (x0: number, x1: number) => {
+      flushSync(() => reactProps(svg).onPointerDown({ clientX: x0, button: 0, shiftKey: false, pointerId: 1, currentTarget: svg, preventDefault() {} }));
+      flushSync(() => reactProps(svg).onPointerMove({ clientX: x1, pointerId: 1, currentTarget: svg }));
+      flushSync(() => reactProps(svg).onPointerUp({ clientX: x1, pointerId: 1, currentTarget: svg }));
+    };
+    drag(80, 400);
+    const first = shown("bb-trace-window") ?? "";
+    assert.notEqual(first, full);
+    clickId("bb-trace-zoom-reset");
+    drag(120, 500);
+    const second = shown("bb-trace-window") ?? "";
+    assert.notEqual(second, full);
+    clickId("bb-trace-zoom-reset");
+    flushSync(() => reactProps(svg).onPointerDown({ clientX: 100, button: 0, shiftKey: false, pointerId: 1, currentTarget: svg, preventDefault() {} }));
+    flushSync(() => reactProps(svg).onPointerMove({ clientX: 360, pointerId: 1, currentTarget: svg }));
+    flushSync(() => reactProps(svg).onPointerCancel({ pointerId: 1, currentTarget: svg }));
+    assert.equal(shown("bb-trace-window"), full);
+    drag(140, 520);
+    assert.notEqual(shown("bb-trace-window"), full);
+    assert.deepEqual(page.commands, []);
+    await page.done();
+  });
+
+  await test("cursor and zoom follow the SVG transform when the pane is wider than the drawing", async () => {
+    const page = await mountDisconnected();
+    await upload("flight.bbl", encodeBbl(41)); // 0.010 to 0.090 s
+    const svg = byTestId("bb-trace-svg-gyro")! as FakeElement & Record<string, unknown>;
+    // 1200 px pane: the 800-unit drawing is centered at scale 1, 200 px from the left edge.
+    svg.getBoundingClientRect = () => ({ left: 0, width: 1200 });
+    svg.getScreenCTM = () => ({ a: 1, e: 200 });
+    const at = (f: number) => 200 + 48 + 740 * f;
+    flushSync(() => reactProps(svg).onPointerMove({ clientX: at(1), currentTarget: svg }));
+    assert.match(shown("bb-trace-cursor") ?? "", /Cursor 0\.0900 s/);
+    flushSync(() => reactProps(svg).onPointerDown({ clientX: at(0.25), button: 0, shiftKey: false, currentTarget: svg }));
+    flushSync(() => reactProps(svg).onPointerUp({ clientX: at(0.5), currentTarget: svg }));
+    assert.equal(shown("bb-trace-window"), "0.030–0.050 s");
+    flushSync(() => reactProps(svg).onPointerDown({ clientX: at(0.2), button: 0, shiftKey: false, currentTarget: svg }));
+    flushSync(() => reactProps(svg).onPointerMove({ clientX: at(0.4), currentTarget: svg }));
+    assert.equal(svg.findAll((e) => e.tagName.toLowerCase() === "rect").length, 1);
+    flushSync(() => reactProps(svg).onPointerCancel({ currentTarget: svg }));
+    assert.equal(svg.findAll((e) => e.tagName.toLowerCase() === "rect").length, 0);
+    await page.done();
+  });
+
+  await test("Open in Trace Viewer never outlives a failed download or the connection", async () => {
+    const r = await mountSd(encodeBbl(16));
+    click("Probe card and list logs");
+    assert.ok(await waitFor(() => pageText().includes("Download BFL00001.BBL")));
+    click("Download BFL00001.BBL");
+    assert.ok(await waitFor(() => !!shown("bb-download-open-trace"), 10000));
+    r.fw.addFault(r.card.fileSectorLba("BFL00001.BBL", 512), { type: "crc" }, { type: "crc" });
+    click("Download BFL00001.BBL");
+    assert.ok(await waitFor(() => /Nothing was saved/.test(shown("bb-download-message") ?? ""), 10000));
+    assert.equal(shown("bb-download-open-trace"), null, "a failed download must not still say Saved");
+    click("Download BFL00001.BBL");
+    assert.ok(await waitFor(() => !!shown("bb-download-open-trace"), 10000));
+    await r.client.disconnect();
+    r.ctx.connectionStatus = "disconnected";
+    r.rerender();
+    assert.ok(await waitFor(() => shown("bb-download-open-trace") === null, 2000), "disconnect clears the offer");
+    await r.done();
+  });
+
+  await test("failed download or disconnect clears the previous Open in Trace Viewer offer", async () => {
+    const bbl = encodeBbl(16);
+    const r = await mountSd(bbl);
+    click("Probe card and list logs");
+    assert.ok(await waitFor(() => pageText().includes("Download BFL00001.BBL")));
+    click("Download BFL00001.BBL");
+    assert.ok(await waitFor(() => !!shown("bb-download-open-trace"), 10000), pageText().slice(-400));
+    const sector = r.card.fileSectorLba("BFL00001.BBL", 0);
+    r.fw.addFault(sector, { type: "crc" }, { type: "crc" });
+    click("Download BFL00001.BBL");
+    assert.ok(await waitFor(() => /CRC mismatch/.test(shown("bb-download-message") ?? "") && !shown("bb-download-open-trace"), 10000), pageText().slice(-500));
+    assert.equal(shown("bb-download-open-trace"), null);
+    r.fw.faults.delete(sector);
+    click("Download BFL00001.BBL");
+    assert.ok(await waitFor(() => !!shown("bb-download-open-trace"), 10000), pageText().slice(-400));
+    await r.client.disconnect();
+    r.ctx.connectionStatus = "disconnected";
+    r.rerender();
+    assert.ok(await waitFor(() => !shown("bb-download-open-trace")), pageText().slice(-400));
+    await r.done();
+  });
+
+  console.log(`${passed} passed`);
+}
+
+main().catch((e) => { console.error(e); process.exit(1); });

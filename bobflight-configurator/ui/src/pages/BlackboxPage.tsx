@@ -18,6 +18,8 @@ import {
 import { SdDownloadController, downloadBlockedReason, storageBlock } from '../blackbox/sdDownload';
 import { saveBlobFile } from '../blackbox/saveBlob';
 import { BLACKBOX_COUNTER_KEYS, STATUS_COUNTER_KEYS, verbatimCounters } from '../blackbox/fcCounters';
+import { BlackboxTraceViewer } from '../components/BlackboxTraceViewer';
+import { parseBlackboxTrace, type BlackboxTrace } from '@bobflight/protocol';
 
 export function BlackboxPage({ visible }: { visible: boolean }) {
   const { host, connectionStatus, postFlashGate, status, refreshStatus } = useHost();
@@ -29,6 +31,10 @@ export function BlackboxPage({ visible }: { visible: boolean }) {
   const [queries, setQueries] = useState<Query[]>([...QUERIES]);
   const [replace, setReplace] = useState(false);
   const [backupAck, setBackupAck] = useState(false);
+  const [trace, setTrace] = useState<BlackboxTrace | null>(null);
+  const [traceError, setTraceError] = useState<string | null>(null);
+  const [traceLoading, setTraceLoading] = useState(false);
+  const traceEpoch = useRef(0);
 
   const update = () => render((n) => n + 1);
   // Onboard SD log download (BB2a): fresh probe, one CRC-checked sector at a time, sd cancel.
@@ -110,6 +116,9 @@ export function BlackboxPage({ visible }: { visible: boolean }) {
     else if (postFlashGate) sdLogs.cancel('blocked');
   }, [sdLogs, visible, connectionStatus, postFlashGate]);
   useEffect(() => () => sdLogs.cancel('left-tab'), [sdLogs]);
+  useEffect(() => {
+    if (connectionStatus !== 'connected') sdLogs.clearLastDownload();
+  }, [sdLogs, connectionStatus]);
 
   // SD Diagnostic Controller effect
   const sdEnabled =
@@ -156,6 +165,38 @@ export function BlackboxPage({ visible }: { visible: boolean }) {
   }, [recorder]);
 
   useEffect(() => () => recorder.stop('page-closed'), [recorder]);
+
+  const loadTraceBytes = (name: string, bytes: Uint8Array) => {
+    const epoch = ++traceEpoch.current;
+    setTraceLoading(true);
+    setTraceError(null);
+    try {
+      const parsed = parseBlackboxTrace(bytes, name);
+      if (epoch !== traceEpoch.current) return;
+      setTrace(parsed);
+    } catch (e) {
+      if (epoch !== traceEpoch.current) return;
+      setTrace(null);
+      setTraceError(e instanceof Error ? e.message : String(e));
+    } finally {
+      if (epoch === traceEpoch.current) setTraceLoading(false);
+    }
+  };
+
+  const onPickTraceFile = (file: File) => {
+    const epoch = ++traceEpoch.current;
+    setTraceLoading(true);
+    setTraceError(null);
+    void file.arrayBuffer().then((buf) => {
+      if (epoch !== traceEpoch.current) return;
+      loadTraceBytes(file.name, new Uint8Array(buf));
+    }).catch((e) => {
+      if (epoch !== traceEpoch.current) return;
+      setTrace(null);
+      setTraceError(e instanceof Error ? e.message : String(e));
+      setTraceLoading(false);
+    });
+  };
 
   function download(kind: 'json' | 'csv') {
     const data =
@@ -528,6 +569,17 @@ export function BlackboxPage({ visible }: { visible: boolean }) {
             {sdLogs.armNote}
           </p>
         )}
+        {sdLogs.lastDownload && (
+          <p data-testid="bb-download-open-trace">
+            Saved {sdLogs.lastDownload.name} to disk.{' '}
+            <button
+              type="button"
+              onClick={() => loadTraceBytes(sdLogs.lastDownload!.name, sdLogs.lastDownload!.bytes)}
+            >
+              Open in Trace Viewer
+            </button>
+          </p>
+        )}
         {sdLogs.files && sdLogs.files.length > 0 && (
           <table data-testid="bb-download-files">
             <thead>
@@ -565,6 +617,22 @@ export function BlackboxPage({ visible }: { visible: boolean }) {
           is not offered.
         </p>
       </section>
+
+      <hr />
+
+      <BlackboxTraceViewer
+        key={trace ? `${trace.fileName ?? "log"}:${trace.samples.length}:${trace.samples[0] ? trace.samples[0].timeUs : "none"}` : traceError ?? "idle"}
+        trace={trace}
+        error={traceError}
+        loading={traceLoading}
+        onPickFile={onPickTraceFile}
+        onClear={() => {
+          traceEpoch.current++;
+          setTrace(null);
+          setTraceError(null);
+          setTraceLoading(false);
+        }}
+      />
 
       <hr />
 

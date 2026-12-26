@@ -176,6 +176,15 @@ export class SdDownloadController {
   armNote: string | null = null;
   /** Visible problems found in the card root (e.g. a BFL-named subdirectory). */
   warnings: string[] = [];
+  /** Last CRC-verified download, kept so the Blackbox tab can open it in the trace viewer without another SD read. */
+  lastDownload: { name: string; bytes: Uint8Array } | null = null;
+
+  /** Drop the viewer handoff so a later failed download or a disconnect cannot reopen a previous board's log. */
+  clearLastDownload(): void {
+    if (!this.lastDownload) return;
+    this.lastDownload = null;
+    this.changed();
+  }
   /** Sector reads sent in the current/last operation (tests and diagnostics). */
   sectorReads = 0;
   /** Sector reads that returned a reply (any kind) in the current operation. */
@@ -472,6 +481,8 @@ export class SdDownloadController {
   /** Fresh probe, re-read the root entry, read and verify every sector, then save. */
   async download(name: string): Promise<boolean> {
     if (!this.begin()) return false;
+    this.lastDownload = null;
+    this.changed();
     const listed = this.files?.find((f) => f.name === name) ?? null;
     let data: Uint8Array<ArrayBuffer> | null = null;
     try {
@@ -497,6 +508,7 @@ export class SdDownloadController {
       const blob = new Blob([data], { type: 'application/octet-stream' });
       if (blob.size !== entry.size) throw new Abort(`Assembled ${blob.size} bytes but the directory entry says ${entry.size}. ${NOTHING_SAVED}`);
       this.opts.save(name, blob);
+      this.lastDownload = { name, bytes: data.slice() };
       this.message = { tone: 'ok', text: `Saved ${name}: ${entry.size.toLocaleString('en-US')} bytes, ${lbas.length} sectors CRC-verified.${note}`, fwLine: null };
       return true;
     } catch (e) {

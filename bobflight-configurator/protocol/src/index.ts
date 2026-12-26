@@ -261,3 +261,13 @@ export { MockThrottleShaping } from "./throttle-shaping-mock";
 export * from "./motor-output-limit";
 export { MockMotorOutputLimit } from "./motor-output-limit-mock";
 export { STORAGE_SCOPE_V14_P5 } from "./storage";
+export {
+  BLACKBOX_TRACE_MAX_BYTES, BLACKBOX_DSHOT_MIN_ACTIVE, BLACKBOX_DSHOT_MAX,
+  BF_EVENT_ARM, BF_EVENT_DISARM, BF_EVENT_FAILSAFE, BF_EVENT_RX_LOST, BF_EVENT_MODE, BF_EVENT_LOOP_RATE, BF_EVENT_TELEM_FAIL, BF_EVENT_LABELS,
+  BlackboxTraceError, parseBlackboxTrace, summarizeBlackboxTrace, downsampleMinMax, nearestSampleIndex,
+  motorDshotToPercent, decodeBfEvents, blackboxTraceEvents,
+} from "./blackbox-trace";
+export type {
+  BlackboxTraceErrorCode, BlackboxFieldDef, BlackboxHeader, BlackboxSample, BlackboxTrace, BlackboxTraceSummary,
+  MinMaxBucket, DownsampleResult, TraceEventMarker,
+} from "./blackbox-trace";
