@@ -1,6 +1,7 @@
 // Copyright 2026 Robert Leclercq. SPDX-License-Identifier: Apache-2.0
 import { validateF405DiagnosticImage, hasF405DiagnosticMarkers, MCU_FLASH_SIZE } from '@bobflight/protocol';
 import { BOARD_OPTIONS, type ParsedHex } from './types';
+import { readHexBoardStamp, hexBoardStampProblem } from './hexBoardStamp';
 const BASE = 0x08000000;
 // Matches the current supported BobFlight F7 linker/publication policies.
 // The physical MCU capacity is NOT permission to overwrite reserved settings.
@@ -16,6 +17,10 @@ export function validateFirmwareForBoard(image: ParsedHex | null, boardId: strin
   if (!image || !filename) return 'Load the application HEX for the selected board.';
   if (!/\.hex$/i.test(filename)) return 'Load an Intel HEX (.hex) firmware file, not a BIN or manifest.';
   if (image.regions.length === 0 || image.bytes.length === 0) return 'Firmware image is empty.';
+  // Wave 3 Step 2: embedded board stamp. Corrupt tags and board/MCU/profile mismatches hard-block;
+  // legacy untagged HEX files keep the previous checks.
+  const stampProblem = hexBoardStampProblem(readHexBoardStamp(image), board);
+  if (stampProblem) return stampProblem;
   const flashBytes = MCU_FLASH_SIZE[board.mcu];
   const flashEnd = BASE + flashBytes;
   for (const region of image.regions) {

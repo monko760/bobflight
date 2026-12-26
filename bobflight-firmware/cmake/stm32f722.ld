@@ -24,6 +24,7 @@ SECTIONS
 
   .text : {
     *(.text*)
+    KEEP(*(.rodata.bobflight_board_id))
     *(.rodata*)
     KEEP(*(.init))
     KEEP(*(.fini))

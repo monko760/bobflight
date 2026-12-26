@@ -160,6 +160,9 @@ def main() -> int:
                      f"-DBOBFLIGHT_BOARD={bid}", "-DBOBFLIGHT_HOST_SMOKE=OFF"], tree, env)
                 run(["cmake", "--build", str(cross), "-j", "4"], tree, env)
                 run(["cmake", "--build", str(cross), "--target", "check_bootloader_image"], tree, env)
+                # Wave 3 Step 2: the new board HEX carries its own embedded board identity stamp.
+                run([sys.executable, str(tree / "scripts" / "board_identity_stamp.py"), "verify",
+                     str(cross / "bobflight.hex"), "--board", bid, "--profile", "main"], tree, env)
                 if bid.endswith("f745"):
                     # Same board declared sensor-only: the image must not be able to arm.
                     y = tree / "boards" / f"{bid}s.yaml"

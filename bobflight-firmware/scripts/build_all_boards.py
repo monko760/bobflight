@@ -45,6 +45,7 @@ from pathlib import Path
 SCRIPTS = Path(__file__).resolve().parent
 sys.path.insert(0, str(SCRIPTS))
 import board_def  # noqa: E402
+import board_identity_stamp  # noqa: E402
 from target_registry import TargetRegistry, TargetRegistryError  # noqa: E402
 
 FIRMWARE = SCRIPTS.parent
@@ -148,7 +149,8 @@ def build_host(entry, work: Path, log: Path, jobs: int):
 
 
 def build_diagnostic(entry, work: Path, log: Path, jobs: int, dest: Path):
-    run([sys.executable, FIRMWARE / 'tools/build_f405_usb_diagnostic.py', '--out', work], log)
+    run([sys.executable, FIRMWARE / 'tools/build_f405_usb_diagnostic.py', '--out', work,
+         '--board', entry['board_id']], log)
     hexes = sorted(work.glob('*.hex'))
     if len(hexes) != 1:
         raise BuildError(f'diagnostic build produced {len(hexes)} HEX files, expected exactly 1')
@@ -226,6 +228,9 @@ def build_all(out: Path, jobs: int, root: Path = FIRMWARE) -> int:
                     raise BuildError(f'expected HEX {entry["hex"]} is missing')
                 result.update(result='hex', hex=entry['hex'],
                               sha256=hashlib.sha256(image.read_bytes()).hexdigest())
+                # Wave 3 Step 2: every published device HEX carries exactly one valid board stamp.
+                stamp = board_identity_stamp.verify(image, bid, entry['image_profile'])
+                result['board_stamp'] = {k: stamp[k] for k in ('board_id', 'mcu', 'image_profile')}
                 if entry['recipe'] == 'main':
                     if not (out / (entry['hex'] + '.json')).is_file():
                         raise BuildError(f'expected manifest {entry["hex"]}.json is missing')
