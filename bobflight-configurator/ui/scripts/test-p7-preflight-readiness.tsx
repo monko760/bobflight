@@ -61,7 +61,7 @@ const SCOPE = STORAGE_SCOPE_V14;
 function replies(o: { scope?: string; status?: Record<string, string>; storage?: Record<string, string>; link?: string; limit?: string; dir?: string; procedure?: string; tone?: string } = {}): Replies {
   const scope = o.scope ?? SCOPE;
   const st = { board: "kakute_f7_hdv", gyro_ok: "yes", gyro_health: "ok", arm: "disarmed", arm_cli: "check", failsafe: "ok", settings_ok: "yes",
-    flight_mode: "closed-loop-development", gyro_calibrated: "yes", rx_fresh: "yes", motor_output: "DShot300 ready", ...(o.status ?? {}) };
+    flight_mode: "closed-loop-development", gyro_calibrated: "yes", attitude_deg: "0.40 -0.30", rx_fresh: "yes", motor_output: "DShot300 ready", ...(o.status ?? {}) };
   const sg = { storage_api: "1", backend: "flash", schema: "14", state: "saved", dirty: "0", generation: "3", last_error: "none", scope,
     armed: "0", bench_active: "0", calibration_active: "0", flight_enabled: "1", accel_cal_saved: "yes", stored_schema: "14", ...(o.storage ?? {}) };
   const kv = (f: Record<string, string>, end?: string) => Object.entries(f).map(([k, v]) => k + ": " + v).join("\r\n") + "\r\n" + (end ? end + "\r\n" : "");
@@ -69,14 +69,14 @@ function replies(o: { scope?: string; status?: Record<string, string>; storage?:
     "# accel_calibrated: yes",
     ...(scope.includes("failsafe") ? ["set failsafe_procedure " + (o.procedure ?? "land")] : []),
     ...(scope.includes("beacon") ? ["set dshot_beacon_tone " + (o.tone ?? "2"), "set dshot_beacon_rx_lost 1", "set dshot_beacon_rx_set 0"] : []),
-    "set motor_direction " + (o.dir ?? "props-out"),
+    "set motor_direction " + (o.dir ?? "props-out"), "control_mode angle", "mode_range ARM 1 1 1751 2100", "mode_range PREARM 0 1 1700 2100",
     ...(scope.includes("motor_output_limit") ? ["set pid_profile 1", "set motor_output_limit " + (o.limit ?? "100")] : []),
     "# config_end: 1"].join("\r\n") + "\r\n";
   return {
     status: kv(st),
     storage: kv(sg, "storage_end: 1"),
-    receiver: kv({ receiver_api: "1", link: o.link ?? "live", failsafe: "0", rx_link_lq: "99" }, "receiver_end: 1"),
-    calibration: kv({ gyro_ok: "yes", gyro_calibrated: "yes", accel_calibrated: "yes", cal_manual: "no" }, "calibration_end: 1"),
+    receiver: kv({ receiver_api: "1", link: o.link ?? "live", failsafe: "0", channels: "0.000 0.000 0.000 0.000" + " -1.000".repeat(12), rx_link_lq: "99" }, "receiver_end: 1"),
+    calibration: kv({ gyro_ok: "yes", gyro_calibrated: "yes", accel_calibrated: "yes", attitude_ready: "yes", cal_manual: "no" }, "calibration_end: 1"),
     "dump all": dump,
     "get motor_direction": "motor_direction=" + (o.dir ?? "props-out") + "\r\n",
     "get motor_output_limit": "motor_output_limit=" + (o.limit ?? "100") + "\r\n",

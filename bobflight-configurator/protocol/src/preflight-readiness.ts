@@ -112,13 +112,16 @@ interface DumpView {
   values: Map<string, string[]>;
   /** motor_output_limit of the PID profile active at the end of the dump. */
   activeMotorOutputLimit: string | null;
+  controlMode: string | null;
+  /** mode_range lines: [enabled, aux, min_us, max_us]. */
+  modes: Map<string, [number, number, number, number]>;
 }
 
 function parseDump(raw: string | null | undefined): DumpView | null {
   if (typeof raw !== "string") return null;
   const lines = raw.trim().split(/\r?\n/).map((l) => l.trim());
   if (lines[0] !== "# bobflight_config: 1" || lines[lines.length - 1] !== "# config_end: 1") return null;
-  const view: DumpView = { scope: null, accelCalibrated: null, values: new Map(), activeMotorOutputLimit: null };
+  const view: DumpView = { scope: null, accelCalibrated: null, values: new Map(), activeMotorOutputLimit: null, controlMode: null, modes: new Map() };
   let pidProfile = "1";
   const mol = new Map<string, string>();
   for (const l of lines.slice(1, -1)) {
@@ -126,6 +129,10 @@ function parseDump(raw: string | null | undefined): DumpView | null {
     if (m) { view.scope = m[1]; continue; }
     m = /^# accel_calibrated: (\S+)$/.exec(l);
     if (m) { view.accelCalibrated = m[1]; continue; }
+    m = /^control_mode (\S+)$/.exec(l);
+    if (m) { view.controlMode = m[1]; continue; }
+    m = /^mode_range ([A-Z]+) ([01]) (\d+) (\d+) (\d+)$/.exec(l);
+    if (m) { view.modes.set(m[1], [Number(m[2]), Number(m[3]), Number(m[4]), Number(m[5])]); continue; }
     m = /^set (pid_profile) ([123])$/.exec(l);
     if (m) { pidProfile = m[2]; continue; }
     m = /^set ([a-z0-9_]+) (\S+)$/.exec(l);
@@ -225,10 +232,28 @@ function checkFailsafe(status: Map<string, string> | null, rx: Map<string, strin
   return row(id, label, "pass", "Failsafe configured: land. Not active.");
 }
 
-function checkArming(status: Map<string, string> | null, storage: Map<string, string> | null, cal: Map<string, string> | null): PreflightCheckRow {
+/** "a b c" -> finite numbers, or null when missing/short/malformed. */
+function numbers(raw: string | undefined, min: number): number[] | null {
+  const v = raw?.split(/\s+/).map(Number);
+  return v && v.length >= min && v.every(Number.isFinite) ? v : null;
+}
+
+/** Same rule as firmware mode_range.c range_input(): AUXn = channel 3+n, us = 1500 + v * 500. */
+function rangeActive([, aux, min, max]: [number, number, number, number], ch: number[]): boolean | null {
+  const v = ch[3 + aux];
+  if (v === undefined || v < -1 || v > 1) return null;
+  const us = Math.round(1500 + v * 500);
+  return us >= min && us <= max;
+}
+
+/** Mirrors the firmware arm gate (arming_block_reason, arm_gate_block, arm_cli_refusal) from read-only reports. */
+function checkArming(status: Map<string, string> | null, storage: Map<string, string> | null, cal: Map<string, string> | null, rx: Map<string, string> | null, dump: DumpView | null): PreflightCheckRow {
   const id = "arming_blockers", label = "Arming blockers";
   if (!status) return row(id, label, "unknown", PREFLIGHT_UNKNOWN_TEXT);
+  // First: an armed craft also reports bench_active: 1 (firmware bench_motor_active() is true while any motor output is above 0).
+  if (status.get("arm") === "armed" || storage?.get("armed") === "1") return row(id, label, "warn", "The craft is ARMED. Disarm before handling it.", { tabHint: "Disarm with the radio ARM switch" });
   const blockers: string[] = [];
+  const missing = ["settings_ok", "rx_fresh", "gyro_ok", "gyro_calibrated", "failsafe"].filter((k) => !status.has(k));
   if (status.get("flight_mode") === "bench-only") blockers.push("bench-build (flight arming disabled)");
   if (status.get("settings_ok") === "no") blockers.push("settings-not-loaded (SETTINGS_BAD)");
   if (status.get("rx_fresh") === "no") blockers.push("receiver-stale (NO_RX)");
@@ -238,12 +263,36 @@ function checkArming(status: Map<string, string> | null, storage: Map<string, st
   if (storage?.get("bench_active") === "1") blockers.push("motors-active (bench motor test running)");
   if (storage?.get("calibration_active") === "1" || cal?.get("cal_manual") === "yes") blockers.push("calibration-running");
   if (status.get("motor_output") === "unavailable") blockers.push("dshot-unhealthy");
-  const arm = status.get("arm");
-  if (blockers.length) return row(id, label, "fail", `Arming blocked: ${blockers.join(", ")}.`, { tabHint: "Fix each listed blocker" });
-  const known = ["settings_ok", "rx_fresh", "gyro_ok", "gyro_calibrated", "failsafe"].filter((k) => status.has(k));
-  if (known.length < 5) return row(id, label, "unknown", `Some arming inputs ${PREFLIGHT_UNKNOWN_TEXT.toLowerCase()} (missing: ${["settings_ok", "rx_fresh", "gyro_ok", "gyro_calibrated", "failsafe"].filter((k) => !status.has(k)).join(", ")}).`);
-  if (arm === "armed" || storage?.get("armed") === "1") return row(id, label, "warn", "The craft is ARMED. Disarm before handling it.", { tabHint: "Disarm with the radio ARM switch" });
-  return row(id, label, "pass", "No flight arming blockers.", { detail: PREFLIGHT_BENCH_ARM_NOTE });
+  // Angle/Horizon also need a calibrated accelerometer, a valid attitude and less than 20 degrees of tilt.
+  if (!dump?.controlMode) missing.push("control_mode");
+  else if (dump.controlMode !== "acro") {
+    const accel = cal?.get("accel_calibrated") ?? dump.accelCalibrated;
+    const angles = numbers(status.get("attitude_deg"), 2);
+    if (accel === "no") blockers.push("gravity-not-ready (accelerometer not calibrated; needed in " + dump.controlMode + " mode)");
+    else if (accel !== "yes") missing.push("accel_calibrated");
+    else if (cal?.get("attitude_ready") === "no") blockers.push("attitude-not-ready");
+    else if (!angles) missing.push("attitude_deg");
+    else if (!(Math.abs(angles[0]) < 20 && Math.abs(angles[1]) < 20)) blockers.push("tilted (more than 20 degrees)");
+  }
+  const armRange = dump?.modes.get("ARM"), prearm = dump?.modes.get("PREARM");
+  let prearmOff = false;
+  if (!armRange) missing.push("mode_range ARM");
+  else if (!armRange[0]) blockers.push("arm-switch-unavailable (ARM mode range is disabled)");
+  if (status.get("rx_fresh") === "yes") {
+    const ch = numbers(rx?.get("channels"), 16);
+    if (!ch) missing.push("channels");
+    else {
+      if (!(ch[3] >= 0 && ch[3] <= 0.05)) blockers.push("throttle-not-low");
+      const on = armRange?.[0] ? rangeActive(armRange, ch) : false;
+      if (on === null) blockers.push("arm-switch-unavailable (no valid ARM channel value)");
+      else if (on) blockers.push("arm-switch-on (switch it off, then on)");
+      prearmOff = !!prearm?.[0] && rangeActive(prearm, ch) !== true;
+    }
+  }
+  if (blockers.length) return row(id, label, "fail", `Arming blocked: ${[...blockers, ...(prearmOff ? ["prearm (switch off)"] : [])].join(", ")}.`, { tabHint: "Fix each listed blocker" });
+  if (missing.length) return row(id, label, "unknown", `Some arming inputs ${PREFLIGHT_UNKNOWN_TEXT.toLowerCase()} (missing: ${missing.join(", ")}).`);
+  if (prearmOff) return row(id, label, "warn", "PREARM switch is off: hold it on before the ARM switch, or arming is refused.", { detail: PREFLIGHT_BENCH_ARM_NOTE, tabHint: "Modes tab" });
+  return row(id, label, "pass", "No arming blockers in these reports.", { detail: PREFLIGHT_BENCH_ARM_NOTE });
 }
 
 function checkMotors(dump: DumpView | null, dirRaw: string | null | undefined, limitRaw: string | null | undefined, scope: Set<string> | null): PreflightCheckRow {
@@ -306,7 +355,7 @@ export function evaluatePreflightReadiness(input: PreflightReadinessInput): Pref
     checkCalibration(status, cal, dump),
     checkReceiver(status, rx),
     checkFailsafe(status, rx, dump, scope),
-    checkArming(status, storage, cal),
+    checkArming(status, storage, cal, rx, dump),
     checkMotors(dump, input.motorDirection, input.motorOutputLimit, scope),
     checkBeacon(dump, scope),
   ];

@@ -12,9 +12,11 @@ const SCOPE_P5 = p.STORAGE_SCOPE_V14;
 const SCOPE_P4 = p.STORAGE_SCOPE_V14_P4;
 const SCOPE_PRE_N4 = p.STORAGE_SCOPE_V14_PRE_N4;
 
+const CH = '0.000 0.000 0.000 0.000 -1.000 -1.000 -1.000 -1.000 -1.000 -1.000 -1.000 -1.000 -1.000 -1.000 -1.000 -1.000';
+const chan = (i, v) => CH.split(' ').map((c, k) => (k === i ? v : c)).join(' ');
 const status = (o = {}) => {
   const f = { board: 'kakute_f7_hdv', gyro_ok: 'yes', gyro_health: 'ok', arm: 'disarmed', 'arm_cli': 'check', failsafe: 'ok', settings_ok: 'yes',
-    flight_mode: 'closed-loop-development', gyro_calibrated: 'yes', rx_fresh: 'yes', motor_output: 'DShot300 ready', ...o };
+    flight_mode: 'closed-loop-development', gyro_calibrated: 'yes', attitude_deg: '0.40 -0.30', rx_fresh: 'yes', motor_output: 'DShot300 ready', ...o };
   return Object.entries(f).filter(([, v]) => v !== null).map(([k, v]) => k + ': ' + v).join('\r\n') + '\r\n';
 };
 const storage = (o = {}) => {
@@ -23,20 +25,20 @@ const storage = (o = {}) => {
   return Object.entries(f).filter(([, v]) => v !== null).map(([k, v]) => k + ': ' + v).join('\r\n') + '\r\nstorage_end: 1\r\n';
 };
 const receiver = (o = {}) => {
-  const f = { receiver_api: '1', protocol: 'CRSF', uart: '6', map: 'AETR', link: 'live', age_ms: '4', frames: '900', armed: '0', bench_active: '0', failsafe: '0', rx_link_lq: '99', ...o };
+  const f = { receiver_api: '1', protocol: 'CRSF', uart: '6', map: 'AETR', link: 'live', age_ms: '4', frames: '900', armed: '0', bench_active: '0', failsafe: '0', channels: CH, rx_link_lq: '99', ...o };
   return Object.entries(f).filter(([, v]) => v !== null).map(([k, v]) => k + ': ' + v).join('\r\n') + '\r\nreceiver_end: 1\r\n';
 };
 const calibration = (o = {}) => {
-  const f = { sensors_version: '1', gyro_ok: 'yes', gyro_calibrated: 'yes', accel_calibrated: 'yes', cal_manual: 'no', ...o };
+  const f = { sensors_version: '1', gyro_ok: 'yes', gyro_calibrated: 'yes', accel_calibrated: 'yes', attitude_ready: 'yes', cal_manual: 'no', ...o };
   return Object.entries(f).filter(([, v]) => v !== null).map(([k, v]) => k + ': ' + v).join('\r\n') + '\r\ncalibration_end: 1\r\n';
 };
 const dump = (o = {}) => {
-  const { scope = SCOPE_P5, accel = 'yes', procedure = 'land', tone = '2', lost = '1', set = '0', dir = 'props-out', limits = ['100', '100', '100'], active = 1 } = o;
+  const { scope = SCOPE_P5, accel = 'yes', procedure = 'land', tone = '2', lost = '1', set = '0', dir = 'props-out', limits = ['100', '100', '100'], active = 1, mode = 'angle', arm = '1 1 1751 2100', prearm = '0 1 1700 2100' } = o;
   const lines = ['# bobflight_config: 1', '# schema: 14', '# board: kakute_f7_hdv', '# firmware: test', '# kind: dump', '# mode_count: 8', '# scope: ' + scope,
     '# excludes: gyro_calibration', '# accel_calibrated: ' + accel];
   if (procedure !== null && scope.includes('failsafe')) lines.push('set failsafe_procedure ' + procedure);
   if (scope.includes('beacon')) lines.push('set dshot_beacon_tone ' + tone, 'set dshot_beacon_rx_lost ' + lost, 'set dshot_beacon_rx_set ' + set);
-  lines.push('set motor_direction ' + dir);
+  lines.push('set motor_direction ' + dir, 'control_mode ' + mode, 'mode_range ARM ' + arm, 'mode_range PREARM ' + prearm);
   if (scope.includes('profiles')) {
     for (let n = 1; n <= 3; n++) {
       lines.push('set pid_profile ' + n);
@@ -114,6 +116,25 @@ test('5 failsafe: land pass, drop warn, active fail, invalid fail, pre-N4 unknow
   assert.match(old.summary, /not reported by firmware/);
 });
 
+test('6 arming blockers match the firmware arm gate (QA #136): level modes, throttle, ARM and PREARM switches', () => {
+  const arming = (o) => row(p.evaluatePreflightReadiness(all(o)), 'arming_blockers');
+  for (const [o, status, re] of [
+    [{ calibration: { accel_calibrated: 'no' } }, 'fail', /gravity-not-ready/],
+    [{ calibration: { accel_calibrated: 'no', attitude_ready: 'no' }, dump: { mode: 'acro' } }, 'pass', /No arming blockers/],
+    [{ calibration: { attitude_ready: 'no' } }, 'fail', /attitude-not-ready/],
+    [{ status: { attitude_deg: '35.00 0.00' } }, 'fail', /tilted/],
+    [{ status: { attitude_deg: '35.00 0.00' }, dump: { mode: 'acro' } }, 'pass', /No arming blockers/],
+    [{ receiver: { channels: chan(3, '0.300') } }, 'fail', /throttle-not-low/],
+    [{ dump: { arm: '0 1 1751 2100' } }, 'fail', /arm-switch-unavailable/],
+    [{ receiver: { channels: chan(4, '1.000') } }, 'fail', /arm-switch-on/],
+    [{ dump: { prearm: '1 3 1700 2100' } }, 'warn', /PREARM switch is off/],
+    [{ dump: { prearm: '1 3 1700 2100' }, receiver: { channels: chan(6, '1.000') } }, 'pass', /No arming blockers/],
+    [{ receiver: { channels: null } }, 'unknown', /missing: channels/],
+    [{ status: { arm: 'armed' }, storage: { armed: '1', bench_active: '1' } }, 'warn', /ARMED/],
+  ]) { const r = arming(o); assert.equal(r.status, status, JSON.stringify(o) + ' ' + r.summary); assert.match(r.summary, re); }
+  assert.equal(row(p.evaluatePreflightReadiness({ ...all(), dump: null }), 'arming_blockers').status, 'unknown');
+});
+
 test('6 arming blockers: bench-only disarmed is pass with USB note; real blockers fail and are all listed', () => {
   const ok = row(p.evaluatePreflightReadiness(all()), 'arming_blockers');
   assert.equal(ok.status, 'pass');
@@ -124,7 +145,7 @@ test('6 arming blockers: bench-only disarmed is pass with USB note; real blocker
   for (const t of ['NO_RX', 'GYRO_CAL', 'SETTINGS_BAD', 'FAILSAFE']) assert.match(r.summary, new RegExp(t), t);
   assert.equal(row(p.evaluatePreflightReadiness(all({ status: { gyro_ok: 'no' } })), 'arming_blockers').status, 'fail');
   assert.equal(row(p.evaluatePreflightReadiness(all({ storage: { bench_active: '1' } })), 'arming_blockers').status, 'fail');
-  assert.equal(row(p.evaluatePreflightReadiness(all({ status: { arm: 'armed' }, storage: { armed: '1' } })), 'arming_blockers').status, 'warn');
+  assert.equal(row(p.evaluatePreflightReadiness(all({ status: { arm: 'armed' }, storage: { armed: '1', bench_active: '1' } })), 'arming_blockers').status, 'warn');
   assert.equal(row(p.evaluatePreflightReadiness({ ...all(), status: null }), 'arming_blockers').status, 'unknown');
   assert.equal(row(p.evaluatePreflightReadiness(all({ status: { settings_ok: null } })), 'arming_blockers').status, 'unknown');
 });
