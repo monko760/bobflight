@@ -54,7 +54,8 @@
     "test:p3-antigravity-dmin": "tsc && node tests/p3-antigravity-dmin.cjs",
     "test:p4-throttle-shaping": "tsc && node tests/p4-throttle-shaping.cjs",
     "test:p5-motor-output-limit": "tsc && node tests/p5-motor-output-limit.cjs",
-    "test:p6-blackbox-trace": "tsc && node tests/p6-blackbox-trace.cjs"
+    "test:p6-blackbox-trace": "tsc && node tests/p6-blackbox-trace.cjs",
+    "test:p7-preflight-readiness": "tsc && node tests/p7-preflight-readiness.cjs"
   },
   "engines": {
     "node": ">=18"
