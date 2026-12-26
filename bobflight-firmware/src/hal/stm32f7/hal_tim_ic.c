@@ -174,11 +174,23 @@ static void irq_restore(uint32_t pm)
     __asm volatile("msr primask, %0" ::"r"(pm) : "memory");
 }
 
-static bool kakute_ok(void)
+/* Capture routes below are fixed: M1/M2 on TIM3 CH3/CH4, M3/M4 on TIM1 CH1/CH2,
+ * with TX completion on DMA1 Stream2 (TIM3_UP) and DMA2 Stream5 (TIM1_UP).
+ * Available on any board whose generated motor table is exactly that layout. */
+static bool capture_layout_ok(void)
 {
+    static const uint8_t tim[HAL_DSHOT_IC_MOTOR_COUNT] = {3u, 3u, 1u, 1u};
+    static const uint8_t ch[HAL_DSHOT_IC_MOTOR_COUNT] = {3u, 4u, 1u, 2u};
     const board_t *b = board_get();
-    return b && board_mmio_permitted() &&
-           strcmp(b->board_id, "kakute_f7_hdv") == 0;
+    if (!b || !board_mmio_permitted() || b->motor_count < HAL_DSHOT_IC_MOTOR_COUNT) {
+        return false;
+    }
+    for (unsigned i = 0u; i < HAL_DSHOT_IC_MOTOR_COUNT; i++) {
+        if (b->motors[i].timer != tim[i] || b->motors[i].channel != ch[i]) {
+            return false;
+        }
+    }
+    return true;
 }
 
 static void nvic_enable(unsigned irq)
@@ -383,7 +395,7 @@ bool hal_dshot_ic_arm(unsigned motor, uint16_t *edge_buf, size_t cap)
     ic_motor_t *m;
     unsigned group;
     uint32_t pm;
-    if (motor >= HAL_DSHOT_IC_MOTOR_COUNT || !edge_buf || cap < 2u || !kakute_ok()) {
+    if (motor >= HAL_DSHOT_IC_MOTOR_COUNT || !edge_buf || cap < 2u || !capture_layout_ok()) {
         if (motor < HAL_DSHOT_IC_MOTOR_COUNT) {
             g_m[motor].result = HAL_DSHOT_IC_NO_HW;
         }
@@ -459,7 +471,7 @@ void hal_dshot_ic_cancel(unsigned motor)
         return;
     }
     group = k_route[motor].group;
-    if (g_g[group].state != ST_IDLE && kakute_ok()) {
+    if (g_g[group].state != ST_IDLE && capture_layout_ok()) {
         harvest_group(group); /* stops DMA, restores PWM + ARR */
     }
     g_m[motor].armed = false;
@@ -487,7 +499,7 @@ uint16_t hal_dshot_ic_bit_period_ticks(unsigned motor)
     if (g_m[motor].bit_ticks) {
         return g_m[motor].bit_ticks; /* from the TX ARR saved at the switch */
     }
-    if (!kakute_ok()) {
+    if (!capture_layout_ok()) {
         return 1u;
     }
     arr = R(k_route[motor].tim, TIM_ARR);

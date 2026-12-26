@@ -25,7 +25,7 @@
 static board_t board;
 static gyro_diagnostics_t diag;
 static bool select_fails;static int select_calls;static uint32_t saved_loop_rate;
-static void set_board(const char *id){memset(&board,0,sizeof board);strcpy(board.board_id,id);board.motor_count=4;}
+static void set_board(const char *id){memset(&board,0,sizeof board);strcpy(board.board_id,id);board.motor_count=4;if(!strcmp(id,"kakute_f7_hdv")){ strcpy(board.mcu_family,"STM32F745");board.gyro_spi_bus=4;strcpy(board.gyro_chip,"MPU6000");}}
 /* Boot dependencies (stubs). */
 bool board_init(void){return true;}
 const board_t *board_get(void){return &board;}

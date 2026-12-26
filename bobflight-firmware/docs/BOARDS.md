@@ -26,10 +26,41 @@ MCU backends stay in `targets/mcus/<mcu>.json` (they describe silicon, not board
    `npm run targets:generate` and commit the regenerated catalog files.
 5. Host build: `cmake -B build -DBOBFLIGHT_BOARD=<board_id> && cmake --build build -j2 && ctest --test-dir build`.
 
-A new file does **not** port drivers. Board-specific driver guards that still check
-`board_id` in C (ADC, bootloader entry, config flash, DShot input-capture coupling,
-CLI UART limits in `persist.c`) must be extended deliberately, and an MCU whose
-`targets/mcus/*.json` status is `planned` can never produce a hardware build.
+An MCU whose `targets/mcus/*.json` status is `planned` can never produce a hardware build.
+
+### New STM32F722 / STM32F745 boards need no C edits (Wave 3 Step 1)
+
+Firmware drivers no longer select behaviour by board name. A new STM32F722 or
+STM32F745 board is added purely by `boards/<board_id>.yaml` plus the headers
+generated from it (`generated/board/pins_generated.h`); no file under `src/`
+or `CMakeLists.txt` has to change. What each subsystem reads:
+
+| Subsystem | Selected from |
+| --- | --- |
+| ADC (VBAT / current) | `adc:` pins, mapped to ADC1 channels (IN0–7 PA0–7, IN8–9 PB0–1, IN10–15 PC0–5). The power ADC backend is the audited STM32F745 one, so it starts only when `mcu.family` is `STM32F745` and both pins are distinct ADC1 inputs. |
+| Bootloader entry (`bl`) | `BOARD_GENERATED_MCU_FAMILY`: system-memory ROM device id, FLASHSIZE address and RAM end for STM32F722 or STM32F745 (checked before `board_init()`). |
+| Config flash | MCU family plus the linker script named by `mcu.linker_script`: `cmake/stm32f745.ld` reserves the F745 settings sectors, `cmake/stm32f722_config.ld` reserves the F722 settings sectors, `cmake/stm32f722.ld` reserves none. |
+| DShot bidirectional input capture | Motor timer/channel layout from the generated motor table (capture backend: M1/M2 TIM3 CH3/CH4, M3/M4 TIM1 CH1/CH2). Other layouts refuse `set dshot_bidir on`. |
+| CLI UART limits (`persist.c`, `ports`) | The selectable `uarts:` table generated from the YAML; an empty table means the receiver UART is fixed by `receiver.uart`. Port labels come from the generated pins. |
+| SPI NOR flash | `nor_flash:` bus, CS, SCK, MISO, MOSI. Implemented routes: SPI1, SPI2, SPI3 and SPI4 on their AF5 pin sets (not SPI2 only). |
+| I2C barometer | `baro:` bus, SCL, SDA. Implemented routes: I2C1, I2C2 and I2C3 on their AF4 pin sets (not I2C1 only). |
+| Gyro SPI | `gyro:` bus and pins on the implemented SPI1 / SPI4 AF5 routes. |
+| Early boot LED (F722 startup) | `BOARD_GENERATED_LED0_PORT` / `BOARD_GENERATED_LED0_NUM`. |
+| Clock / gyro probe policy, flight enable | MCU family: STM32F722 boards use the F722 168 MHz clock policy and MPU6000-only probe; motor output (flight) is enabled on STM32F745 boards. |
+
+`tests/test_new_f7_board_zero_c_edits.py` (ctest `new_f7_board_zero_c_edits`, dummy host
+suite) enforces this: it fails if any non-comment `kakute` / `matek` / `tmotor` board-name
+selection remains in `src/` or `include/` (the legacy per-board version string in
+`include/bobflight/version.h` is the only exception), then synthesizes one new STM32F745
+board and two new STM32F722 boards (NOR on SPI4, baro on I2C2, different ADC pins) in a
+temporary copy of the tree, validates them, generates their headers, builds them as host
+targets and runs the host suite, and cross-builds them to HEX when `arm-none-eabi-gcc` is
+on `PATH`. It checks that no source changed and that the real `boards/` directory is
+untouched. Host tests that pin the shipped board catalog or look up expected values by an
+existing board id are skipped for the synthesized boards.
+
+The legacy board-name macros `BOBFLIGHT_TARGET_TMOTORF7V2` and
+`BOBFLIGHT_TARGET_MATEKF722PX` remain only to pick those two boards' version strings.
 
 ## Schema (schema_version 1)
 

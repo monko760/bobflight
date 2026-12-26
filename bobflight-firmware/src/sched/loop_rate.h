@@ -46,11 +46,12 @@ extern "C" {
 #define LOOP_RATE_GUARD_BREACHES 2u
 #define LOOP_RATE_LADDER_MAX 4u
 
-/* Only the Kakute F7 HDV target has the 8 kHz gyro path (board IR:
- * MPU6000, SPI4). Header-only so the gyro driver can share the decision. */
+/* The 8 kHz gyro path is the MPU6000 on SPI4 (board IR gyro.spi_bus/gyro.chip),
+ * not a board name. Header-only so the gyro driver can share the decision. */
 static inline bool loop_rate_board_fast(const board_t *b)
 {
-    return b && strcmp(b->board_id, "kakute_f7_hdv") == 0;
+    return b && !strcmp(b->mcu_family, "STM32F745") && b->gyro_spi_bus == 4u &&
+           strstr(b->gyro_chip, "MPU6000") != NULL;
 }
 
 typedef struct { uint32_t gyro_hz, pid_denom; } loop_rate_t;

@@ -14,7 +14,7 @@ int main(void){
  strcpy(board.mcu_family,"STM32F722");board.gyro_spi_bus=1;board.flash_spi_bus=2;board.flash_cs_pin=HAL_PIN_PACK(1,12);board.flash_sck_pin=HAL_PIN_PACK(1,13);board.flash_miso_pin=HAL_PIN_PACK(1,14);board.flash_mosi_pin=HAL_PIN_PACK(2,3);
  nor_probe_io_t io;allowed=false;assert(!nor_probe_hw_bind(&io)&&!configs&&!test_en);allowed=true;highres=false;assert(!nor_probe_hw_bind(&io)&&!configs);highres=true;
  board.flash_spi_bus=0;assert(!nor_probe_hw_bind(&io)&&!configs);board.flash_spi_bus=2;
- board.flash_mosi_pin=HAL_PIN_PACK(1,15);assert(!nor_probe_hw_bind(&io)&&!configs);board.flash_mosi_pin=HAL_PIN_PACK(2,3);
+ board.flash_mosi_pin=HAL_PIN_PACK(3,3);assert(!nor_probe_hw_bind(&io)&&!configs);board.flash_mosi_pin=HAL_PIN_PACK(2,3);
  board.gyro_spi_bus=2;assert(!nor_probe_hw_bind(&io)&&!configs);board.gyro_spi_bus=1;
  assert(nor_probe_hw_bind(&io)&&cs_high&&test_en==(1u<<14));assert(((test_regs.CR1>>3)&7u)==6u);assert(test_regs.CR2==((7u<<8)|(1u<<12)));
  assert(!nor_probe_hw_bind(&(nor_probe_io_t){0}));io.select(true,NULL);assert(!cs_high);

@@ -123,7 +123,7 @@ int main(void){float d[3];b.gyro_spi_bus=4;b.gyro_cs_pin=HAL_PIN_PACK(4,4);
  broken=false;bad_accel=true;gyro_init();CHECK(!gyro_is_healthy()&&!gyro_diagnostics()->config_ok);
  /* Kakute F7 HDV: DLPF_CFG 0 -> 8 kHz output rate, SMPLRT_DIV 0; sensor reads
   * re-clocked (<= 20 MHz) only after every configuration write. */
- bad_accel=false;strcpy(b.board_id,"kakute_f7_hdv");spi_set_calls=fast_writes=0;
+ bad_accel=false;strcpy(b.board_id,"kakute_f7_hdv");strcpy(b.mcu_family,"STM32F745");spi_set_calls=fast_writes=0;
  gyro_init();CHECK(gyro_is_healthy()&&gyro_diagnostics()->config_ok);
  CHECK(regs[0x1A]==0&&regs[0x19]==0&&regs[0x1B]==0x18&&regs[0x1C]==0x10);
  CHECK(gyro_diagnostics()->odr_hz==8000&&gyro_diagnostics()->spi_read_hz==13500000u);
@@ -144,7 +144,7 @@ int main(void){float d[3];b.gyro_spi_bus=4;b.gyro_cs_pin=HAL_PIN_PACK(4,4);
  CHECK(!gyro_diagnostics()->config_ok&&gyro_diagnostics()->odr_hz==0);
  CHECK(!gyro_select_output_rate(true)); /* stays failed until the next gyro_init */
  /* Back on a non-Kakute board the 1 kHz DLPF path returns (diagnostics reset). */
- strcpy(b.board_id,"dummy");gyro_init();CHECK(regs[0x1A]==3&&gyro_diagnostics()->odr_hz==1000&&gyro_diagnostics()->spi_read_hz==0);
+ strcpy(b.board_id,"dummy");b.mcu_family[0]=0;gyro_init();CHECK(regs[0x1A]==3&&gyro_diagnostics()->odr_hz==1000&&gyro_diagnostics()->spi_read_hz==0);
  spi_set_calls=0;CHECK(gyro_select_output_rate(true)&&regs[0x1A]==3&&gyro_diagnostics()->odr_hz==1000&&spi_set_calls==0);
  puts("PASS: MPU6000 setup, scaling, alignment, calibration reset, bus failure, Kakute 8 kHz ODR / sensor-read SPI clock and loop_rate_hz output-rate select");return 0;
 }

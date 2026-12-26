@@ -42,7 +42,7 @@ static void raw(int x,int y,int z){unsigned a=0x43;int v[3]={x,y,z};for(unsigned
 static char line[128];
 static const char *status(void){if(gyro_status_lines(line,sizeof line)<0)return "overflow";return line;}
 static void fresh(const char *board_id){
- memset(regs,0,sizeof regs);broken=false;strcpy(b.board_id,board_id);strcpy(b.gyro_chip,"MPU6000");
+ memset(regs,0,sizeof regs);broken=false;strcpy(b.board_id,board_id);strcpy(b.gyro_chip,"MPU6000");if(!strcmp(board_id,"kakute_f7_hdv"))strcpy(b.mcu_family,"STM32F745");
  regs[0x75]=0x68;regs[0x3a]=1;arming_init();gyro_init();raw(10,-20,30);
 }
 /* One fresh sample per ms for `ms` ms; returns false at the first failed sample. */
@@ -130,7 +130,7 @@ int main(void){
  before=transfers;polls(5);now+=500;gyro_health_poll(200);CHECK(transfers==before);
  /* ICM42688 path: chip-ID check only. */
  memset(regs,0,sizeof regs);strcpy(b.board_id,"dummy");strcpy(b.gyro_chip,"ICM42688");regs[0x75]=0x47;arming_init();gyro_init();
-#if defined(BOBFLIGHT_TARGET_TMOTORF7V2) || defined(BOBFLIGHT_TARGET_MATEKF722PX)
+#if defined(BOBFLIGHT_TARGET_MCU_STM32F722)
  /* This target binds the MPU6000 revision only (gyro.c probe): an ICM ID stays unbound, nothing to check. */
  CHECK(!gyro_is_healthy()&&gyro_health()==GYRO_HEALTH_OK);
 #else

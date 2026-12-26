@@ -33,10 +33,6 @@ bool board_ir_load_dummy(board_t *out)
 
     strncpy(out->mcu_family, BOARD_GENERATED_MCU_FAMILY, sizeof(out->mcu_family) - 1);
     out->hse_mhz = BOARD_GENERATED_HSE_MHZ;
-    /* Kakute F7 HDV: IR hse_mhz null — documented 8 MHz HSE until Hardware fills IR. */
-    if (out->hse_mhz == 0u && strcmp(out->board_id, "kakute_f7_hdv") == 0) {
-        out->hse_mhz = 8u;
-    }
 
     strncpy(out->gyro_chip, BOARD_GENERATED_GYRO_CHIP, sizeof(out->gyro_chip) - 1);
     out->gyro_spi_bus = BOARD_GENERATED_GYRO_SPI;
@@ -90,7 +86,7 @@ bool board_ir_load_dummy(board_t *out)
 bool board_init(void)
 {
     bool loaded=board_ir_load_dummy(&g_board);
-#if defined(BOBFLIGHT_MCU) && (defined(BOBFLIGHT_TARGET_TMOTORF7V2) || defined(BOBFLIGHT_TARGET_MATEKF722PX))
+#if defined(BOBFLIGHT_MCU) && defined(BOBFLIGHT_TARGET_MCU_STM32F722)
     /* RM0431 F72x/73x device family + ST F722 FLASHSIZE register.
      * Not proof of board identity; reject wrong family/capacity before peripherals. */
 #if BOARD_GENERATED_FLASH_KIB == 0u
@@ -133,4 +129,28 @@ bool board_select_rx_uart(unsigned uart){
     (void)uart;
 #endif
     return false;
+}
+
+unsigned board_rx_uart_count(void){
+    return (unsigned)BOARD_GENERATED_UART_COUNT;
+}
+
+bool board_rx_uart_listed(unsigned uart){
+#if BOARD_GENERATED_UART_COUNT > 0
+    for(unsigned i=0;i<BOARD_GENERATED_UART_COUNT;i++){
+        if(k_uarts[i].uart==uart)return true;
+    }
+#else
+    (void)uart;
+#endif
+    return false;
+}
+
+bool board_dshot_bidir_capture_layout(const board_t *b){
+    static const uint8_t tim[4]={3u,3u,1u,1u}, ch[4]={3u,4u,1u,2u};
+    if(!b||b->motor_count<4u)return false;
+    for(unsigned i=0;i<4u;i++){
+        if(b->motors[i].timer!=tim[i]||b->motors[i].channel!=ch[i])return false;
+    }
+    return true;
 }

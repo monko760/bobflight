@@ -418,11 +418,14 @@ class Schema(unittest.TestCase):
         self.bad(KAKUTE.replace("  image_profile: main", "  image_profile: main\n  menu_order: 3"), "menu_order applies to diagnostic profiles only")
 
     def test_routing_guards(self):
-        for old, new in (("cs: PB12", "cs: PB11"), ("mosi: PC3", "mosi: PD3")):
+        # CS is a plain GPIO (any free pin); signal pins must be implemented routes of the bus.
+        for old, new in (("miso: PB14", "miso: PB15"), ("mosi: PC3", "mosi: PD3")):
             with self.subTest(new=new):
                 self.bad(MATEK.replace(old, new, 1), "unsupported flash SPI routing", "matek_f722_px")
-        self.bad(MATEK.replace("scl: PB8, sda: PB9", "scl: PB6, sda: PB7") if "scl: PB8, sda: PB9" in MATEK else
-                 MATEK.replace("scl: PB8", "scl: PB6"), "unsupported barometer I2C routing", "matek_f722_px")
+        # PB6/PB7 is an implemented I2C1 AF4 route; PA8 is not an I2C1 SCL pin.
+        self.bad(MATEK.replace("scl: PB8", "scl: PA8"), "unsupported barometer I2C routing", "matek_f722_px")
+        alt = MATEK.replace("scl: PB8", "scl: PB6").replace("sda: PB9", "sda: PB7")
+        board_def.validate(board_def.parse_yaml(alt), "matek_f722_px")
         self.bad(MATEK.replace("i2c_bus: 1", "i2c_bus: 2"), "unsupported barometer I2C routing", "matek_f722_px")
 
     def test_missing_capability_rejected_K4e(self):

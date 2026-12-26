@@ -12,7 +12,7 @@ class FlashIR(unittest.TestCase):
   ir=self.load(self.raw);self.assertEqual(ir['flash_spi'],2);self.assertEqual(ir['flash_pins'],['PB12','PB13','PB14','PC3'])
  def test_invalid_and_conflicting(self):
   cases=[self.raw.replace('nor_flash:\n  spi_bus: 2','nor_flash:\n  spi_bus: 2\n  spi_bus: 2'),
-         self.raw.replace('  mosi: PC3','  mosi: PB15'),
+         self.raw.replace('  mosi: PC3','  mosi: PD3'),  # PD3 is not an SPI2 MOSI route (PB15 is an implemented one)
          self.raw.replace('nor_flash:\n  spi_bus: 2','nor_flash:\n  spi_bus: 0'),
          self.raw.replace('sd: absent','sd: {spi_bus: 2, cs: PA15, sck: PB3, miso: PC12, mosi: PD2}'),
          self.raw.replace('pin: PC8','pin: PC3'),

@@ -16,6 +16,9 @@ static unsigned saves,rx_resets,freshness_resets,generation;
 static uint8_t image[CONFIG_STORE_PAYLOAD_BYTES];static size_t image_len;static uint32_t image_board;static uint32_t image_schema=CONFIG_STORE_SCHEMA;
 const board_t *board_get(void){return &board;}
 bool board_select_rx_uart(unsigned u){if(!(u==1||u==2||u==3||u==4||u==6||u==7))return false;board.rx_uart=u;return true;}
+/* Mirrors board_select_rx_uart above: this stub models the Kakute selectable UARTs. */
+unsigned board_rx_uart_count(void){return 6u;}
+bool board_rx_uart_listed(unsigned u){return u==1||u==2||u==3||u==4||u==6||u==7;}
 arm_state_t arming_state(void){return armed?ARM_ARMED:ARM_DISARMED;}
 /* F2: persist.c reports its load state to arming; arming.c is not linked here. */
 void arming_set_settings_ok(bool ok){(void)ok;}

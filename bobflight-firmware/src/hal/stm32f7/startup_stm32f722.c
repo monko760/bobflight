@@ -56,19 +56,18 @@ static void early_nop_busywait(volatile uint32_t n)
  * Earliest PA2 setup — crude GPIOA MMIO only (IR-assumed led0 = PA2).
  * No board_* / no HAL.
  */
-#if defined(BOBFLIGHT_TARGET_MATEKF722PX)
-#define EARLY_LED_GPIO_BASE 0x40020000u /* GPIOA, official target LED0 */
-#define EARLY_LED_PORT 0u
-#define EARLY_LED_PIN 14u
-#elif defined(BOBFLIGHT_TARGET_TMOTORF7V2)
-#define EARLY_LED_GPIO_BASE 0x40020800u /* GPIOC */
-#define EARLY_LED_PORT 2u
-#define EARLY_LED_PIN 14u
+/* Earliest LED comes from the generated board header (boards/<id>.yaml led.led0).
+ * GPIO base = GPIOA + 0x400 * port. An absent LED uses the historical PA2 default
+ * (diagnostic builds only; BOBFLIGHT_BOOT_LED_DIAGNOSTICS is OFF normally). */
+#include "board/pins_generated.h"
+#if BOARD_GENERATED_LED0_PORT != 255u
+#define EARLY_LED_PORT BOARD_GENERATED_LED0_PORT
+#define EARLY_LED_PIN BOARD_GENERATED_LED0_NUM
 #else
-#define EARLY_LED_GPIO_BASE 0x40020000u /* Kakute GPIOA */
 #define EARLY_LED_PORT 0u
 #define EARLY_LED_PIN 2u
 #endif
+#define EARLY_LED_GPIO_BASE (0x40020000u + 0x400u * EARLY_LED_PORT)
 static void early_pa2_setup(void)
 {
     volatile uint32_t *rcc_ahb1enr = (volatile uint32_t *)0x40023830u; /* RCC->AHB1ENR */

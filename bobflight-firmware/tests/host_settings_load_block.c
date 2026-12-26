@@ -33,6 +33,9 @@ static unsigned saves,generation;
 static uint8_t image[CONFIG_STORE_PAYLOAD_BYTES];static size_t image_len;static uint32_t image_board;static uint32_t image_schema=CONFIG_STORE_SCHEMA;
 const board_t *board_get(void){return &board;}
 bool board_select_rx_uart(unsigned u){if(!(u==1||u==2||u==3||u==4||u==6||u==7))return false;board.rx_uart=u;return true;}
+/* Mirrors board_select_rx_uart above: this stub models the Kakute selectable UARTs. */
+unsigned board_rx_uart_count(void){return 6u;}
+bool board_rx_uart_listed(unsigned u){return u==1||u==2||u==3||u==4||u==6||u==7;}
 bool gyro_manual_calibration_active(void){return calibrating;}
 static gyro_calibration_info_t cal;
 void gyro_calibration_info(gyro_calibration_info_t *out){*out=cal;}

@@ -46,6 +46,13 @@ def load_board(path: Path) -> dict:
     return board_def.to_ir(board_def.load(path))
 
 
+def _led_part(packed: str, which: int) -> str:
+    m = re.fullmatch(r"HAL_PIN_PACK\((\d+)u, (\d+)u\)", packed)
+    if not m:
+        return "255u"
+    return f"{int(m.group(1 + which))}u"
+
+
 UART_BEGIN = "/* BEGIN runtime-selectable serial RX UARTs {uart, tx, rx} */"
 UART_END = "/* END runtime-selectable serial RX UARTs */"
 IDENT_BEGIN = "/* BEGIN board identity reported by `version` (from boards/<board_id>.yaml) */"
@@ -153,6 +160,10 @@ def render(src: Path, ir: dict) -> str:
         f"#define BOARD_GENERATED_TX_PIN       {pin(ir['tx'])}",
         f'#define BOARD_GENERATED_RX_PROTO     "{ir["proto"] if pack else "CRSF"}"',
         f"#define BOARD_GENERATED_LED0_PIN    {pin(ir['led0'])}",
+        "/* BEGIN early boot LED port/pin (preprocessor-safe numbers; 255 = absent) */",
+        f"#define BOARD_GENERATED_LED0_PORT   {_led_part(pin(ir['led0']), 0)}",
+        f"#define BOARD_GENERATED_LED0_NUM    {_led_part(pin(ir['led0']), 1)}",
+        "/* END early boot LED */",
         f"#define BOARD_GENERATED_VBAT_PIN    {pin(ir['vbat'])}",
         f"#define BOARD_GENERATED_CURRENT_PIN {pin(ir['current'])}",
         "",

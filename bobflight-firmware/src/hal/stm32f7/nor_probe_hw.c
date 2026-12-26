@@ -1,4 +1,4 @@
-/* SPDX-License-Identifier: Apache-2.0. F722 SPI2 read-only flash discovery.
+/* SPDX-License-Identifier: Apache-2.0. F7 SPI read-only flash discovery.
  * Peripheral facts: ST RM0431. Board pins come from owned board IR. */
 #include "hal/nor_probe_hw.h"
 #include "board/board.h"
@@ -7,15 +7,57 @@
 typedef struct {volatile uint32_t CR1,CR2,SR,DR;} nor_regs_t;
 #ifdef BOBFLIGHT_NOR_HW_TEST
 static nor_regs_t test_regs;static uint32_t test_en;
-#define REGS (&test_regs)
-#define CLOCK_EN test_en
+/* registers/clock selected by nor_select_bus() */
 #define PCLK 42000000u
 #else
-#define REGS ((nor_regs_t *)(uintptr_t)0x40003800u)
-#define CLOCK_EN HAL_F7_RCC->APB1ENR
 #define PCLK hal_f7_pclk(false)
 #endif
+/* Selected SPI instance (from boards/<id>.yaml nor_flash.spi_bus). */
+static nor_regs_t *nor_regs;
+static volatile uint32_t *nor_clock_en;
+static volatile uint32_t *nor_reset;
+static uint32_t nor_bit;
+static bool nor_apb2;
+#define REGS nor_regs
+#define CLOCK_EN (*nor_clock_en)
 static struct {const board_t *b;bool bound,active,sent,received,error;uint8_t tx,rx;uint64_t started;} hw;
+#define PIN(port,num) HAL_PIN_PACK(port##u,num##u)
+typedef struct {unsigned bus;uint8_t af;bool sck;hal_pin_t pin;} nor_af_t;
+/* Implemented SPI signal routes (ST DS11853 F722 / DS10916 F745 alternate function tables).
+ * sck=true marks SCK pins; otherwise the pin may be MISO or MOSI as listed. */
+static const nor_af_t nor_routes[]={
+ {1,5,true,PIN(0,5)},{1,5,true,PIN(1,3)},{1,5,false,PIN(0,6)},{1,5,false,PIN(1,4)},{1,5,false,PIN(0,7)},{1,5,false,PIN(1,5)},
+ {2,5,true,PIN(0,9)},{2,5,true,PIN(0,12)},{2,5,true,PIN(1,10)},{2,5,true,PIN(1,13)},{2,5,true,PIN(3,3)},{2,5,true,PIN(8,1)},
+ {2,5,false,PIN(1,14)},{2,5,false,PIN(2,2)},{2,5,false,PIN(8,2)},{2,5,false,PIN(1,15)},{2,5,false,PIN(2,1)},{2,5,false,PIN(2,3)},{2,5,false,PIN(8,3)},
+ {3,6,true,PIN(1,3)},{3,6,true,PIN(2,10)},{3,6,false,PIN(1,4)},{3,6,false,PIN(2,11)},{3,6,false,PIN(1,5)},{3,6,false,PIN(2,12)},{3,6,false,PIN(3,6)},
+ {4,5,true,PIN(4,2)},{4,5,true,PIN(4,12)},{4,5,false,PIN(4,5)},{4,5,false,PIN(4,13)},{4,5,false,PIN(4,6)},{4,5,false,PIN(4,14)},
+};
+#undef PIN
+static bool nor_pin_af(unsigned bus,hal_pin_t pin,bool sck,uint8_t *af){
+ for(unsigned i=0;i<sizeof nor_routes/sizeof nor_routes[0];i++)
+  if(nor_routes[i].bus==bus&&nor_routes[i].pin==pin&&nor_routes[i].sck==sck){*af=nor_routes[i].af;return true;}
+ return false;
+}
+/* SPI1 0x40013000 APB2ENR/RSTR bit 12; SPI2 0x40003800 APB1 bit 14;
+ * SPI3 0x40003C00 APB1 bit 15; SPI4 0x40013400 APB2 bit 13. */
+static bool nor_select_bus(unsigned bus){
+ uintptr_t base;uint32_t bit;bool apb2;
+ switch(bus){
+  case 1:base=0x40013000u;bit=12;apb2=true;break;
+  case 2:base=0x40003800u;bit=14;apb2=false;break;
+  case 3:base=0x40003C00u;bit=15;apb2=false;break;
+  case 4:base=0x40013400u;bit=13;apb2=true;break;
+  default:return false;
+ }
+#ifdef BOBFLIGHT_NOR_HW_TEST
+ (void)base;nor_regs=&test_regs;nor_clock_en=&test_en;
+#else
+ nor_regs=(nor_regs_t *)base;
+ nor_clock_en=apb2?&HAL_F7_RCC->APB2ENR:&HAL_F7_RCC->APB1ENR;
+ nor_reset=apb2?&HAL_F7_RCC->APB2RSTR:&HAL_F7_RCC->APB1RSTR;
+#endif
+ nor_bit=1u<<bit;nor_apb2=apb2;return true;
+}
 static void select_chip(bool select,void *ctx){(void)ctx;if(hw.bound)hal_gpio_write(hw.b->flash_cs_pin,!select);}
 static void cancel_io(void *ctx){(void)ctx;if(!hw.bound)return;hal_gpio_write(hw.b->flash_cs_pin,true);REGS->CR1=0;hw.bound=false;hw.active=false;hw.error=false;}
 static void start_byte(uint8_t tx,void *ctx){
@@ -34,10 +76,21 @@ static int poll_byte(uint8_t *rx,void *ctx){
 bool nor_probe_hw_bind(nor_probe_io_t *io){
  if(!io)return false;
  *io=(nor_probe_io_t){0};const board_t *b=board_get();
- if(hw.bound||!b||!board_mmio_permitted()||!hal_time_high_resolution()||strcmp(b->mcu_family,"STM32F722")||b->flash_spi_bus!=2u||b->gyro_spi_bus==2u||b->sd_spi_bus==2u)return false;
- /* Only the implemented AF5 SPI2 routing is accepted. No guessed pin fallback. */
- if(b->flash_sck_pin!=HAL_PIN_PACK(1u,13u)||b->flash_miso_pin!=HAL_PIN_PACK(1u,14u)||b->flash_mosi_pin!=HAL_PIN_PACK(2u,3u)||b->flash_cs_pin!=HAL_PIN_PACK(1u,12u))return false;
- uint32_t hz=PCLK/2u;unsigned br=0;while(hz>500000u&&br<7u){hz/=2u;br++;}
+ unsigned bus=b?b->flash_spi_bus:0u;uint8_t af_sck=0,af_miso=0,af_mosi=0;
+ if(hw.bound||!b||!board_mmio_permitted()||!hal_time_high_resolution()||(strcmp(b->mcu_family,"STM32F722")&&strcmp(b->mcu_family,"STM32F745")))return false;
+ /* Bus and pins come from the generated board header; the bus must not be shared
+  * with the gyro or SD, and every signal pin must be an implemented route. */
+ if(!bus||b->gyro_spi_bus==bus||b->sd_spi_bus==bus)return false;
+ if(!hal_pin_valid(b->flash_cs_pin)||b->flash_cs_pin==b->flash_sck_pin||b->flash_cs_pin==b->flash_miso_pin||b->flash_cs_pin==b->flash_mosi_pin)return false;
+ if(!nor_pin_af(bus,b->flash_sck_pin,true,&af_sck)||!nor_pin_af(bus,b->flash_miso_pin,false,&af_miso)||!nor_pin_af(bus,b->flash_mosi_pin,false,&af_mosi))return false;
+ if(b->flash_miso_pin==b->flash_mosi_pin||b->flash_sck_pin==b->flash_miso_pin||b->flash_sck_pin==b->flash_mosi_pin)return false;
+ if(!nor_select_bus(bus))return false;
+#ifdef BOBFLIGHT_NOR_HW_TEST
+ uint32_t hz=PCLK/2u;
+#else
+ uint32_t hz=hal_f7_pclk(nor_apb2)/2u; /* SPI2/3 on APB1, SPI1/4 on APB2 */
+#endif
+ unsigned br=0;while(hz>500000u&&br<7u){hz/=2u;br++;}
  if(!hz||hz>500000u)return false;
  memset(&hw,0,sizeof hw);hw.b=b;hw.bound=true;
  hal_gpio_cfg_t input={HAL_GPIO_IN,HAL_GPIO_PULL_UP,HAL_GPIO_SPEED_MED,0};
@@ -46,12 +99,15 @@ bool nor_probe_hw_bind(nor_probe_io_t *io){
  if(!hal_gpio_configure(b->flash_cs_pin,&input)){hw.bound=false;return false;}
  hal_gpio_write(b->flash_cs_pin,true);
  if(!hal_gpio_configure(b->flash_cs_pin,&output)){hw.bound=false;return false;}
- CLOCK_EN|=1u<<14;(void)CLOCK_EN;
+ CLOCK_EN|=nor_bit;(void)CLOCK_EN;
 #ifndef BOBFLIGHT_NOR_HW_TEST
- HAL_F7_RCC->APB1RSTR|=1u<<14;HAL_F7_RCC->APB1RSTR&=~(1u<<14);
+ *nor_reset|=nor_bit;*nor_reset&=~nor_bit;
 #endif
  REGS->CR1=0;
- if(!hal_gpio_configure(b->flash_sck_pin,&af)||!hal_gpio_configure(b->flash_miso_pin,&af)||!hal_gpio_configure(b->flash_mosi_pin,&af)){cancel_io(NULL);return false;}
+ af.af=af_sck;bool pins_ok=hal_gpio_configure(b->flash_sck_pin,&af);
+ af.af=af_miso;pins_ok=hal_gpio_configure(b->flash_miso_pin,&af)&&pins_ok;
+ af.af=af_mosi;pins_ok=hal_gpio_configure(b->flash_mosi_pin,&af)&&pins_ok;
+ if(!pins_ok){cancel_io(NULL);return false;}
  REGS->CR2=(7u<<8)|(1u<<12); /* 8-bit transfers, quarter FIFO threshold */
  REGS->CR1=(1u<<2)|(br<<3)|(1u<<8)|(1u<<9)|(1u<<6); /* mode0, software NSS */
  *io=(nor_probe_io_t){select_chip,start_byte,poll_byte,cancel_io,NULL};return true;
