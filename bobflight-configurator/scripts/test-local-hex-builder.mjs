@@ -51,3 +51,12 @@ try {
   assert.deepEqual(got,['ok']);
   console.log('PASS local builder main boards: build_label, implemented MCU, F7 family, not host-only');
 }
+{
+  // Every diagnostic build must stamp the selected board; the script's default is mltempf4.
+  const { diagnosticBuildArgs } = await import('./local-hex-builder.mjs');
+  for(const [id,custom] of [['mltempf4',{}],['custom_f405xg_usb',customOk]]) {
+    const args=diagnosticBuildArgs(resolveBuildProfile(selection(id,custom)),'fw','out');
+    assert.equal(args[args.indexOf('--board')+1],id);
+  }
+  console.log('PASS local builder diagnostic builds pass the selected --board for the embedded stamp');
+}

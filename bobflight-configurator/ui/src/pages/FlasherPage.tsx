@@ -893,7 +893,7 @@ export function FlasherPage({ onBusyChange }: { onBusyChange?: (busy: boolean) =
             {" · "}firmware file board marker <code id="hex-board-marker">{hexStamp ? hexBoardStampLabel(hexStamp) : idGate.hexMarker}</code>
           </p>
           <p className="muted" id="hex-checks-performed">
-            {HEX_CHECKS_PERFORMED}
+            {hexStamp?.status === "valid" ? HEX_STAMP_VERIFIED_NOTE : hexStamp?.status === "corrupt" ? "The embedded board identity record is corrupt." : HEX_CHECKS_PERFORMED}
           </p>
           {idView.note && <p className="muted" id="board-identity-note">{idView.note}</p>}
           {idView.canRetry && connectionStatus === "connected" && (

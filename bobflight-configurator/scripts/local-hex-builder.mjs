@@ -77,6 +77,10 @@ function run(command,args,ctx,timeout=120000) {
     child.on('error',e=>finish(e));child.on('close',code=>finish(stopped?new Error('Build cancelled or timed out. No artifact is usable.'):code!==0?new Error(`${path.basename(command)} failed (${code}). See build log.`):null));
   });
 }
+// The diagnostic image carries an embedded board stamp, so the selected board must be passed explicitly.
+export function diagnosticBuildArgs(profile,firmware,out) {
+  return [path.join(firmware,'tools/build_f405_usb_diagnostic.py'),'--out',out,'--board',profile.boardId];
+}
 export async function compileHex(profile,{repo=REPO,signal,log=()=>{}}={}) {
   const env=await buildEnvironment(repo);const ctx={repo,env,signal,log};
   const git=await executable(['git'],env), python=await executable(process.platform==='win32'?['py','python','python3']:['python3','python'],env);
@@ -92,7 +96,7 @@ export async function compileHex(profile,{repo=REPO,signal,log=()=>{}}={}) {
   try {
     let image,fileName,manifest=null;
     if(profile.diagnostic) {
-      await run(python,[...py,path.join(firmware,'tools/build_f405_usb_diagnostic.py'),'--out',temp],ctx,180000);
+      await run(python,[...py,...diagnosticBuildArgs(profile,firmware,temp)],ctx,180000);
       const hexes=(await fs.readdir(temp)).filter(f=>f.endsWith('.hex'));
       if(hexes.length!==1)throw new Error('Diagnostic build did not produce exactly one HEX image.');
       image=path.join(temp,hexes[0]);
