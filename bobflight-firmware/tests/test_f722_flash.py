@@ -63,11 +63,11 @@ class Flash(unittest.TestCase):
   (p/'stub.c').write_text('''#include "board/board.h"
 #include "flight/arming.h"
 unsigned armed,bench,cal,deny;
-static board_t b={.board_id="matek_f722_px"};
+static board_t b={.board_id="matek_f722_px",.mcu_family="STM32F722"};
 const board_t *board_get(void){return &b;}bool board_mmio_permitted(void){return !deny;}
 arm_state_t arming_state(void){return armed?ARM_ARMED:ARM_DISARMED;}
 bool bench_motor_active(void){return bench;}bool gyro_manual_calibration_active(void){return cal;}
-void wrong_board(void){b.board_id[0]='x';}
+void wrong_board(void){b.board_id[0]='x';b.mcu_family[0]='x';}
 ''')
   (p/'link.ld').write_text('MEMORY { F(rx): ORIGIN = 0x08010000, LENGTH = 448K\n R(rwx): ORIGIN = 0x20000000, LENGTH = 64K }\nSECTIONS { .text : { *(.text*) *(.rodata*) } > F\n .ARM.exidx : { *(.ARM.exidx*) } > F\n .data : { *(.data*) } > R AT > F\n .bss : { *(.bss*) *(COMMON) } > R }')
   cmd=['arm-none-eabi-gcc','-mcpu=cortex-m7','-mthumb','-mfpu=fpv5-sp-d16','-mfloat-abi=hard','-Os','-ffreestanding','-fno-builtin','-DBOBFLIGHT_CONFIG_FLASH_F722=1','-DBOBFLIGHT_HAVE_CMSIS=1','-I'+str(ROOT/'src'),'-I'+str(ROOT/'include'),'-I'+str(ROOT/'third_party/cmsis-core/Include'),'-I'+str(ROOT/'src/hal/stm32f7'),str(ROOT/'src/hal/stm32f7/flash_f722.c'),str(p/'stub.c'),'-nostdlib','-T'+str(p/'link.ld'),'-Wl,--start-group','-lc','-lgcc','-Wl,--end-group','-o',str(cls.elf)]
