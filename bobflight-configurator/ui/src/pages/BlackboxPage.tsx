@@ -35,6 +35,9 @@ export function BlackboxPage({ visible }: { visible: boolean }) {
   const [traceError, setTraceError] = useState<string | null>(null);
   const [traceLoading, setTraceLoading] = useState(false);
   const traceEpoch = useRef(0);
+  // P7 (QA P6 note): bumped on every successful trace load so reloading a log with the
+  // same filename, frame count and start timestamp still remounts the viewer (zoom/pan reset).
+  const [traceLoadId, setTraceLoadId] = useState(0);
 
   const update = () => render((n) => n + 1);
   // Onboard SD log download (BB2a): fresh probe, one CRC-checked sector at a time, sd cancel.
@@ -174,6 +177,7 @@ export function BlackboxPage({ visible }: { visible: boolean }) {
       const parsed = parseBlackboxTrace(bytes, name);
       if (epoch !== traceEpoch.current) return;
       setTrace(parsed);
+      setTraceLoadId((n) => n + 1);
     } catch (e) {
       if (epoch !== traceEpoch.current) return;
       setTrace(null);
@@ -621,7 +625,7 @@ export function BlackboxPage({ visible }: { visible: boolean }) {
       <hr />
 
       <BlackboxTraceViewer
-        key={trace ? `${trace.fileName ?? "log"}:${trace.samples.length}:${trace.samples[0] ? trace.samples[0].timeUs : "none"}` : traceError ?? "idle"}
+        key={`${traceLoadId}:${trace ? `${trace.fileName ?? "log"}:${trace.samples.length}:${trace.samples[0] ? trace.samples[0].timeUs : "none"}` : traceError ?? "idle"}`}
         trace={trace}
         error={traceError}
         loading={traceLoading}

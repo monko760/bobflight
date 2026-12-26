@@ -60,7 +60,8 @@
     "test:p3-antigravity-dmin": "node scripts/run-p3-antigravity-dmin.mjs",
     "test:p4-throttle-shaping": "node scripts/run-p4-throttle-shaping.mjs",
     "test:p5-motor-output-limit": "node scripts/run-p5-motor-output-limit.mjs",
-    "test:p6-blackbox-trace": "node scripts/run-p6-blackbox-trace.mjs"
+    "test:p6-blackbox-trace": "node scripts/run-p6-blackbox-trace.mjs",
+    "test:p7-preflight-readiness": "node scripts/run-p7-preflight-readiness.mjs"
   },
   "dependencies": {
     "@bobflight/protocol": "file:../protocol",

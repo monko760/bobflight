@@ -293,6 +293,21 @@ if(BOBFLIGHT_HOST_SMOKE AND NOT CMAKE_CROSSCOMPILING)
   add_dependencies(bobflight_reboot_bench_safety_test bobflight_pins_gen)
   add_test(NAME reboot_bench_safety_disarmed COMMAND bobflight_reboot_bench_safety_test disarmed)
   add_test(NAME reboot_bench_safety_armed COMMAND bobflight_reboot_bench_safety_test armed)
+  # Audit 3 (P7): deterministic CLI/parser fuzz and storage migration/corruption stress.
+  # Host-only test binaries; never part of an ARM image. CI also builds them with ASan+UBSan.
+  add_executable(bobflight_audit3_cli_fuzz_test ${BF_HOST_NO_MAIN} src/hal/host/hal_host.c
+    tests/host_audit3_cli_fuzz.c)
+  target_compile_definitions(bobflight_audit3_cli_fuzz_test PRIVATE
+    BOBFLIGHT_FLIGHT_ENABLE=1 BOBFLIGHT_HOST=1 BOBFLIGHT_BOARD_ID="${BOBFLIGHT_BOARD}")
+  target_link_libraries(bobflight_audit3_cli_fuzz_test m)
+  target_link_options(bobflight_audit3_cli_fuzz_test PRIVATE
+    -Wl,--wrap=hal_usb_cdc_read -Wl,--wrap=hal_usb_cdc_write -Wl,--wrap=hal_usb_cdc_connected)
+  add_dependencies(bobflight_audit3_cli_fuzz_test bobflight_pins_gen)
+  add_test(NAME audit3_cli_fuzz COMMAND bobflight_audit3_cli_fuzz_test)
+  add_executable(bobflight_audit3_storage_stress_test tests/host_audit3_storage_stress.c src/sched/loop_rate_setting.c src/flight/config.c src/flight/mode_range.c src/drivers/sensor_calibration.c src/drivers/power.c)
+  target_include_directories(bobflight_audit3_storage_stress_test PRIVATE tests)
+  target_link_libraries(bobflight_audit3_storage_stress_test m)
+  add_test(NAME audit3_storage_stress COMMAND bobflight_audit3_storage_stress_test)
   add_test(NAME matek_target_contract COMMAND ${Python3_EXECUTABLE}
     ${CMAKE_SOURCE_DIR}/tests/host_matek_target.py ${CMAKE_SOURCE_DIR} ${CMAKE_C_COMPILER})
   if(CMAKE_SYSTEM_NAME STREQUAL "Linux")

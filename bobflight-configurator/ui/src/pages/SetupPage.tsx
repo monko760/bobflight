@@ -12,6 +12,7 @@ import {
   shouldDisableArm,
 } from "../protocol";
 import { LoopRatePoller, type LoopRatePollState } from "../setup/loopRatePoller";
+import { PreflightReadinessPanel } from "../components/PreflightReadinessPanel";
 import { LoopRateReasonCard } from "../setup/LoopRateReasonCard";
 import { GyroHealthCards, GyroHealthNote } from "../setup/GyroHealthCards";
 import {
@@ -184,6 +185,9 @@ export function SetupPage() {
           Disconnected — connect on the Connect page first.
         </p>
       )}
+
+      {/* P7: read-only pre-flight / bring-up readiness (no mutating commands). */}
+      <PreflightReadinessPanel host={host} connected={connected} postFlashGate={postFlashGate} />
 
       {/* Version — CLI `version` string from host context */}
       <section style={{ marginTop: "1rem" }}>

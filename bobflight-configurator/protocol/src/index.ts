@@ -271,3 +271,10 @@ export type {
   BlackboxTraceErrorCode, BlackboxFieldDef, BlackboxHeader, BlackboxSample, BlackboxTrace, BlackboxTraceSummary,
   MinMaxBucket, DownsampleResult, TraceEventMarker,
 } from "./blackbox-trace";
+export {
+  evaluatePreflightReadiness, summarizePreflightChecks,
+  PREFLIGHT_UNKNOWN_TEXT, PREFLIGHT_BENCH_ARM_NOTE, PREFLIGHT_RX_BENCH_NOTE, PREFLIGHT_LIMIT_IDLE_NOTE, PREFLIGHT_READ_COMMANDS,
+} from "./preflight-readiness";
+export type {
+  PreflightStatus, PreflightCheckId, PreflightCheckRow, PreflightReadinessSummary, PreflightReadinessReport, PreflightReadinessInput,
+} from "./preflight-readiness";

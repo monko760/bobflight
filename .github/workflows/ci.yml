@@ -49,6 +49,34 @@ jobs:
           UBSAN_OPTIONS: halt_on_error=1:print_stacktrace=1
         run: ./build-san/host_n11_flight_sim --verbose
 
+  firmware-audit3:
+    name: Audit 3 — CLI fuzz & storage migration stress (ASan+UBSan)
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: bobflight-firmware
+    steps:
+      - uses: actions/checkout@v4
+      - name: Configure with ASan + UBSan
+        run: cmake -B build-san -DBOBFLIGHT_BOARD=dummy -DCMAKE_BUILD_TYPE=Debug -DCMAKE_C_FLAGS="-fsanitize=address,undefined -fno-omit-frame-pointer"
+      - name: Build Audit 3 harnesses and full host suite with ASan + UBSan
+        run: cmake --build build-san -j
+      - name: Audit 3 deterministic CLI / parser fuzz
+        env:
+          ASAN_OPTIONS: detect_leaks=1
+          UBSAN_OPTIONS: halt_on_error=1:print_stacktrace=1
+        run: ./build-san/bobflight_audit3_cli_fuzz_test
+      - name: Audit 3 storage migration and corruption stress
+        env:
+          ASAN_OPTIONS: detect_leaks=1
+          UBSAN_OPTIONS: halt_on_error=1:print_stacktrace=1
+        run: ./build-san/bobflight_audit3_storage_stress_test
+      - name: Full host test suite under ASan + UBSan
+        env:
+          ASAN_OPTIONS: detect_leaks=1
+          UBSAN_OPTIONS: halt_on_error=1:print_stacktrace=1
+        run: ctest --test-dir build-san --output-on-failure
+
   board-definitions:
     name: Board definitions — schema validator and migration equivalence
     runs-on: ubuntu-latest
@@ -396,6 +424,12 @@ jobs:
 
       - name: P6 Blackbox trace viewer UI (offline upload, SD handoff, zoom/pan, cursor)
         run: npm --prefix ui run test:p6-blackbox-trace
+
+      - name: P7 pre-flight readiness protocol (8 checks PASS/WARN/FAIL/UNKNOWN, bench-only vs real arming blockers, older firmware unknown, output-limit idle note, rollup)
+        run: npm --prefix protocol run test:p7-preflight-readiness
+
+      - name: P7 pre-flight readiness panel on Setup (disconnected, all-green, blockers, read-only Refresh, older firmware Unknown, P6 traceLoadId zoom reset)
+        run: npm --prefix ui run test:p7-preflight-readiness
       - name: Bootloader CLI parser, confirmation and transport
         run: npm --prefix protocol run test:bootloader
       - name: WebSerial smoke
