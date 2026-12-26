@@ -116,6 +116,9 @@ export function BlackboxPage({ visible }: { visible: boolean }) {
     else if (postFlashGate) sdLogs.cancel('blocked');
   }, [sdLogs, visible, connectionStatus, postFlashGate]);
   useEffect(() => () => sdLogs.cancel('left-tab'), [sdLogs]);
+  useEffect(() => {
+    if (connectionStatus !== 'connected') sdLogs.clearLastDownload();
+  }, [sdLogs, connectionStatus]);
 
   // SD Diagnostic Controller effect
   const sdEnabled =

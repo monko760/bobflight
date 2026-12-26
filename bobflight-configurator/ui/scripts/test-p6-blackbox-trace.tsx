@@ -265,7 +265,7 @@ async function mountSd(bbl: Uint8Array) {
   assert.ok(await waitFor(() => fw.log.includes("blackbox status") && fw.log.includes("status") && !!ctx.status, 4000));
   await sleep(20);
   return {
-    fw, client, root,
+    fw, card, client, ctx, root, rerender,
     mark: () => fw.log.length,
     async done() { root!.unmount(); root = null; await client.disconnect(); await sleep(5); },
   };
@@ -388,9 +388,78 @@ async function main() {
     const afterDownload = r.fw.log.slice(before);
     click("Open in Trace Viewer");
     assert.ok(await waitFor(() => /16 \(I 1 \/ P 15\)/.test(shown("bb-trace-stat-frames") ?? "")), shown("bb-trace-error") ?? pageText().slice(-400));
+    assert.match(shown("bb-trace-file-name") ?? "", /BFL00001\.BBL/);
     const afterOpen = r.fw.log.slice(before);
     assert.deepEqual(afterOpen, afterDownload, "opening the viewer must not send CLI commands");
     assert.equal(savedFiles().length, 1);
+    await r.done();
+  });
+
+  await test("letterboxed SVG uses getScreenCTM so the cursor hits the sample under the pointer", async () => {
+    const page = await mountDisconnected();
+    await upload("flight.bbl", encodeBbl(10));
+    const svg = byTestId("bb-trace-svg-gyro")! as FakeElement & {
+      getBoundingClientRect: () => { left: number; width: number; height: number };
+      getScreenCTM: () => { a: number; b: number; c: number; d: number; e: number; f: number };
+    };
+    svg.getBoundingClientRect = () => ({ left: 0, width: 1600, height: 168 });
+    svg.getScreenCTM = () => ({ a: 1, b: 0, c: 0, d: 1, e: 400, f: 0 });
+    flushSync(() => reactProps(svg).onPointerMove({ clientX: 1200, currentTarget: svg }));
+    flushSync(() => reactProps(svg).onPointerDown({ clientX: 1200, button: 0, shiftKey: false, pointerId: 1, currentTarget: svg }));
+    flushSync(() => reactProps(svg).onPointerUp({ clientX: 1200, pointerId: 1, currentTarget: svg }));
+    const cursor = shown("bb-trace-cursor") ?? "";
+    assert.match(cursor, /0\.0280 s/, cursor);
+    assert.deepEqual(page.commands, []);
+    await page.done();
+  });
+
+  await test("drag-zoom works twice and pointercancel clears a stuck zoom box", async () => {
+    const page = await mountDisconnected();
+    await upload("flight.bbl", encodeBbl(40));
+    const full = shown("bb-trace-window") ?? "";
+    const svg = byTestId("bb-trace-svg-gyro")!;
+    const drag = (x0: number, x1: number) => {
+      flushSync(() => reactProps(svg).onPointerDown({ clientX: x0, button: 0, shiftKey: false, pointerId: 1, currentTarget: svg, preventDefault() {} }));
+      flushSync(() => reactProps(svg).onPointerMove({ clientX: x1, pointerId: 1, currentTarget: svg }));
+      flushSync(() => reactProps(svg).onPointerUp({ clientX: x1, pointerId: 1, currentTarget: svg }));
+    };
+    drag(80, 400);
+    const first = shown("bb-trace-window") ?? "";
+    assert.notEqual(first, full);
+    clickId("bb-trace-zoom-reset");
+    drag(120, 500);
+    const second = shown("bb-trace-window") ?? "";
+    assert.notEqual(second, full);
+    clickId("bb-trace-zoom-reset");
+    flushSync(() => reactProps(svg).onPointerDown({ clientX: 100, button: 0, shiftKey: false, pointerId: 1, currentTarget: svg, preventDefault() {} }));
+    flushSync(() => reactProps(svg).onPointerMove({ clientX: 360, pointerId: 1, currentTarget: svg }));
+    flushSync(() => reactProps(svg).onPointerCancel({ pointerId: 1, currentTarget: svg }));
+    assert.equal(shown("bb-trace-window"), full);
+    drag(140, 520);
+    assert.notEqual(shown("bb-trace-window"), full);
+    assert.deepEqual(page.commands, []);
+    await page.done();
+  });
+
+  await test("failed download or disconnect clears the previous Open in Trace Viewer offer", async () => {
+    const bbl = encodeBbl(16);
+    const r = await mountSd(bbl);
+    click("Probe card and list logs");
+    assert.ok(await waitFor(() => pageText().includes("Download BFL00001.BBL")));
+    click("Download BFL00001.BBL");
+    assert.ok(await waitFor(() => !!shown("bb-download-open-trace"), 10000), pageText().slice(-400));
+    const sector = r.card.fileSectorLba("BFL00001.BBL", 0);
+    r.fw.addFault(sector, { type: "crc" }, { type: "crc" });
+    click("Download BFL00001.BBL");
+    assert.ok(await waitFor(() => /CRC mismatch/.test(shown("bb-download-message") ?? "") && !shown("bb-download-open-trace"), 10000), pageText().slice(-500));
+    assert.equal(shown("bb-download-open-trace"), null);
+    r.fw.faults.delete(sector);
+    click("Download BFL00001.BBL");
+    assert.ok(await waitFor(() => !!shown("bb-download-open-trace"), 10000), pageText().slice(-400));
+    await r.client.disconnect();
+    r.ctx.connectionStatus = "disconnected";
+    r.rerender();
+    assert.ok(await waitFor(() => !shown("bb-download-open-trace")), pageText().slice(-400));
     await r.done();
   });
 

@@ -3,7 +3,7 @@
  * In-app Blackbox trace viewer: three synchronized SVG panes, event markers,
  * zoom/pan, and a flight summary. Offline file bytes only; never talks to the FC.
  */
-import { useCallback, useEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent, type WheelEvent as ReactWheelEvent } from "react";
+import { useCallback, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent, type WheelEvent as ReactWheelEvent } from "react";
 import {
   blackboxTraceEvents,
   decodeBfEvents,
@@ -118,7 +118,12 @@ function pathFor(
 }
 
 function clientXOf(e: { clientX: number; currentTarget: EventTarget | null }): number {
-  const el = e.currentTarget as { getBoundingClientRect?: () => { left: number; width: number } } | null;
+  const el = e.currentTarget as {
+    getScreenCTM?: () => { a: number; e: number } | null;
+    getBoundingClientRect?: () => { left: number; width: number };
+  } | null;
+  const ctm = el?.getScreenCTM?.();
+  if (ctm && ctm.a) return (e.clientX - ctm.e) / ctm.a;
   const rect = el?.getBoundingClientRect?.();
   const width = rect && rect.width > 0 ? rect.width : TRACE_PLOT_WIDTH;
   const left = rect ? rect.left : 0;
@@ -148,20 +153,6 @@ export function BlackboxTraceViewer({ trace, error, loading, onPickFile, onClear
   const [pinnedT, setPinnedT] = useState<number | null>(null);
   const drag = useRef<{ kind: "zoom" | "pan"; x0: number; t0: number; view: ViewWindow } | null>(null);
   const [dragX, setDragX] = useState<{ x0: number; x1: number } | null>(null);
-  const traceId = trace ? `${trace.fileName ?? ""}:${trace.samples.length}:${trace.samples[0]?.timeUs ?? 0}` : "";
-
-  useEffect(() => {
-    setAxis(0);
-    setShowUnfilt(false);
-    setPidOn({ p: true, i: true, d: true, out: true });
-    setMotorOn({ m1: true, m2: true, m3: true, m4: true, thr: true });
-    setView({ tStart: fullStart, tEnd: fullEnd });
-    setHoverT(null);
-    setPinnedT(null);
-    setDragX(null);
-    drag.current = null;
-  }, [traceId, fullStart, fullEnd]);
-
   const summary = useMemo(() => (trace ? summarizeBlackboxTrace(trace) : null), [trace]);
   const events = useMemo(() => (trace ? blackboxTraceEvents(trace) : []), [trace]);
   const times = useMemo(() => seriesTimes(samples), [samples]);
@@ -196,7 +187,15 @@ export function BlackboxTraceViewer({ trace, error, loading, onPickFile, onClear
     zoomBy(e.deltaY > 0 ? 1.25 : 0.8, center);
   };
 
+  const endDrag = () => {
+    drag.current = null;
+    setDragX(null);
+  };
+
   const onPointerDown = (e: ReactPointerEvent<SVGSVGElement>) => {
+    e.preventDefault?.();
+    const svg = e.currentTarget;
+    svg.setPointerCapture?.(e.pointerId);
     const x = clientXOf(e);
     const pan = e.shiftKey || e.button === 1;
     drag.current = { kind: pan ? "pan" : "zoom", x0: x, t0: timeAtX(x, view), view };
@@ -218,9 +217,9 @@ export function BlackboxTraceViewer({ trace, error, loading, onPickFile, onClear
 
   const onPointerUp = (e: ReactPointerEvent<SVGSVGElement>) => {
     const d = drag.current;
-    drag.current = null;
     const x = clientXOf(e);
-    setDragX(null);
+    e.currentTarget.releasePointerCapture?.(e.pointerId);
+    endDrag();
     if (!d) return;
     if (d.kind === "zoom" && Math.abs(x - d.x0) > 8) {
       const t0 = timeAtX(Math.min(d.x0, x), d.view);
@@ -229,6 +228,11 @@ export function BlackboxTraceViewer({ trace, error, loading, onPickFile, onClear
     } else {
       setPinnedT(timeAtX(x, view));
     }
+  };
+
+  const onPointerCancel = (e: ReactPointerEvent<SVGSVGElement>) => {
+    e.currentTarget.releasePointerCapture?.(e.pointerId);
+    endDrag();
   };
 
   const gyroSeries = useMemo(() => {
@@ -294,7 +298,8 @@ export function BlackboxTraceViewer({ trace, error, loading, onPickFile, onClear
           onPointerDown={onPointerDown}
           onPointerMove={onPointerMove}
           onPointerUp={onPointerUp}
-          onPointerLeave={() => setHoverT(null)}
+          onPointerCancel={onPointerCancel}
+          onPointerLeave={() => { if (!drag.current) setHoverT(null); }}
         >
           {[0, 0.25, 0.5, 0.75, 1].map((f) => {
             const y = PAD.t + f * (PLOT_HEIGHT - PAD.t - PAD.b);
@@ -395,6 +400,11 @@ export function BlackboxTraceViewer({ trace, error, loading, onPickFile, onClear
       {trace?.warning && (
         <p role="status" data-testid="bb-trace-truncation" className="banner-warn">
           {trace.warning}
+        </p>
+      )}
+      {trace && (
+        <p data-testid="bb-trace-file-name">
+          Open file: <code>{trace.fileName ?? "unnamed log"}</code>
         </p>
       )}
       {summary && (
