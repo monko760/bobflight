@@ -71,7 +71,7 @@ test('mock firmware: per-PID-profile independence, armed/bench refusals, default
     for (const n of [3, 1, 2]) { await ok(client, 'set pid_profile ' + n); assert.equal(await getVal(client, 'motor_output_limit'), lim[n], 'profile ' + n); }
     await ok(client, 'set pid_profile 2');
     assert.match(await client.sendCommand('defaults pid'), /defaults_end: pid/);
-    assert.equal(await getVal(client, 'motor_output_limit'), '100', 'defaults pid resets the active PID profile');
+    assert.equal(await getVal(client, 'motor_output_limit'), '66', 'defaults pid leaves the Motors tab limit alone');
     await ok(client, 'set pid_profile 3');
     assert.equal(await getVal(client, 'motor_output_limit'), '40', 'other PID profiles keep their value');
   });

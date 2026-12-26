@@ -461,8 +461,6 @@ export class MockSerial extends EventEmitter {
     if (group === "filters") { this.gyroNotch.defaults(); this.rpmFilter.defaultsFilterKeys(); }
     /* P4: defaults rates also resets the active rate profile's throttle shaping keys (not listed in the reply). */
     if (group === "rates" && scopeHasThrottleShaping(this.scope())) this.throttleShaping.defaults();
-    /* P5: defaults pid also resets the active PID profile's motor_output_limit (not listed in the reply). */
-    if (group === "pid" && scopeHasMotorOutputLimit(this.scope())) this.motorOutputLimit.defaults();
     for (const k of DEFAULTS_GROUP_KEYS[group]) if (k in this.settings) this.settings[k] = defaults[k];
     const value = (k: SettingsKey) => (isGyroNotchKey(k) || isRpmFilterKey(k)) ? formatFwFloat(defaults[k]) : formatFwFloat(this.settings[k]);
     const keys = DEFAULTS_GROUP_KEYS[group].map((k) => `defaults_key: ${k}=${value(k)}\r\n`);

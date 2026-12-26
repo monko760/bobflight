@@ -115,8 +115,7 @@ bool config_defaults_group(const char *group){
   if(!strcmp(k[i],"airmode"))g_cfg.airmode=(uint8_t)v;else *slot_for(k[i])=v;}
  /* P4: the throttle shaping keys belong to the active rate profile and reset with it. */
  if(!strcmp(group,"rates"))config_throttle_shaping_defaults();
- /* P5: motor_output_limit belongs to the active PID profile and resets with it. */
- if(!strcmp(group,"pid"))config_motor_output_limit_defaults();
+ /* P5: motor_output_limit is a Motors tab setting: defaults pid never touches it. */
  return true;
 }
 

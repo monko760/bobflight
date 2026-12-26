@@ -308,7 +308,7 @@ unsigned config_throttle_boost(void);
  *   motor_output_limit  25..100  default 100  integer %; armed flight motor outputs
  *                       (normal flight, failsafe HOLD and LAND) are scaled by limit/100
  *                       and clamped to [0, limit/100] before DShot encoding.
- * defaults pid resets it to 100 on the active PID profile; config_defaults() resets all three. */
+ * No scoped defaults group touches it (Motors tab setting); config_defaults() resets all three. */
 bool config_is_motor_output_limit_key(const char *key);
 bool config_motor_output_limit_get(float *out);
 bool config_motor_output_limit_default(float *out);

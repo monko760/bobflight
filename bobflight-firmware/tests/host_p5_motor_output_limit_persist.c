@@ -8,7 +8,7 @@
  *    in all three PID profiles and keep their bytes;
  *  - out-of-range, non-finite and fractional values are refused;
  *  - a newer layout (704) is refused as newer_settings;
- *  - defaults pid resets the active PID profile's motor_output_limit only; config_defaults resets all.
+ *  - no scoped defaults group touches motor_output_limit; config_defaults resets all.
  * Host evidence only; not hardware flash.
  */
 #include <assert.h>
@@ -73,13 +73,12 @@ int main(void){
  reboot();fill();
  CHECK(config_rate_profile_select(2)&&config_motor_output_limit()==66u,"rate switch keeps PID profile 1 value");
 
- /* defaults pid: active PID profile only. defaults rates / filters leave it. */
+ /* Scoped defaults (pid / rates / filters) leave every profile alone. */
  reboot();fill();CHECK(config_pid_profile_select(2),"select 2");
  CHECK(config_defaults_group("rates")&&config_defaults_group("filters"),"defaults rates/filters");
  expect_samples("defaults rates/filters leave motor_output_limit");
  CHECK(config_defaults_group("pid"),"defaults pid");
- CHECK(prof(2)==100.f,"defaults pid resets active profile 2");
- CHECK(prof(1)==sample(1)&&prof(3)==sample(3),"defaults pid leaves profiles 1 and 3");
+ expect_samples("defaults pid leaves motor_output_limit");
  config_defaults();expect_defaults("config_defaults");
 
  /* Pre-P5 records: P4 layout 688, earlier schema 14 layouts, schema 13. */

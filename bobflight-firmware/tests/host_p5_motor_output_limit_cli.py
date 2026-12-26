@@ -3,8 +3,8 @@
 """Actual host firmware CLI: P5 motor output limit, per board.
 
 One per-PID-profile key (motor_output_limit, integer 25..100, default 100):
-defaults, strict bounds and syntax, independence across PID profiles, 'defaults pid'
-resets the active PID profile only, save + reload, dump all / diff all for all
+defaults, strict bounds and syntax, independence across PID profiles, scoped
+defaults leave it alone, save + reload, dump all / diff all for all
 three PID profiles with a restore round trip, refusals while armed or in a motor
 test, scope token, worst-case dump size."""
 import os
@@ -97,11 +97,8 @@ check_profiles(lines, lambda n: '40' if n == 2 else VALUE[n], 'profile 2 edit')
 lines = run(tune() + ['set rate_profile 3', 'set pid_profile 1', f'get {K}', 'set pid_profile 3', f'get {K}'])
 assert get(lines, K) == ['100', '25'], lines
 
-# 4. defaults pid resets the ACTIVE PID profile only; rates/filters leave it.
-lines = run(tune() + ['set pid_profile 2', 'defaults pid'] + read_all())
-assert not refused(lines), (board, refused(lines))
-check_profiles(lines, lambda n: '100' if n == 2 else VALUE[n], 'defaults pid')
-for group in ('rates', 'filters'):
+# 4. No scoped defaults group touches it (Motors tab setting, never listed in the reply).
+for group in ('pid', 'rates', 'filters'):
     lines = run(tune() + ['set pid_profile 2', f'defaults {group}'] + read_all())
     check_profiles(lines, lambda n: VALUE[n], f'defaults {group}')
 
@@ -170,5 +167,5 @@ assert dump_bytes < 8192, (board, dump_bytes)
 assert raw.count(b'set motor_output_limit 25') == 3, raw[start:end]
 
 print(f'PASS P5 motor output limit CLI ({board}): {bad_count} bad values rejected, bounds, '
-      f'3 independent PID profiles, defaults pid resets active profile, dump/diff/restore, save/reload, '
+      f'3 independent PID profiles, scoped defaults leave it alone, dump/diff/restore, save/reload, '
       f'armed/bench refusals, worst-case dump {dump_bytes} bytes')

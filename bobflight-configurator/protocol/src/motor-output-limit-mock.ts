@@ -14,8 +14,6 @@ export class MockMotorOutputLimit {
   value(): number { return this.v; }
   setValue(value: number): void { this.v = value; }
   reset(): void { this.v = MOTOR_OUTPUT_LIMIT_DEFAULT; }
-  /** defaults pid: the active PID profile's motor_output_limit back to 100. */
-  defaults(): void { this.reset(); }
   handle(line: string, armed: boolean, benchActive = false): string | null {
     if (line === 'get motor_output_limit') return 'motor_output_limit=' + this.v + '\r\n';
     if (!/^set motor_output_limit(?:\s|$)/.test(line)) return null;
