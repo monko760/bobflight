@@ -14,38 +14,27 @@
 
 /* DTCM .noinit, outside .data/.bss; consume before ANY normal initialization. */
 static volatile bl_cookie_t boot_cookie __attribute__((section(".noinit"),aligned(8)));
+/* ROM handoff eligibility follows the MCU family in the generated board header
+ * (boards/<id>.yaml mcu.part), never a board name. The generated constant is
+ * used because the early check runs before board_init(). */
+#include "board/pins_generated.h"
+static bool mcu_is(const char *family){
+ return !strcmp(BOARD_GENERATED_MCU_FAMILY,family);
+}
 static bool rom_device_eligible(void){
  uint32_t device=REG32(0xE0042000u)&0xFFFu;
-#if defined(BOBFLIGHT_TARGET_TMOTORF7V2) || defined(BOBFLIGHT_TARGET_MATEKF722PX)
- return device==0x452u&&REG16(0x1FF07A22u)==512u;
-#elif defined(BOBFLIGHT_CONFIG_FLASH_F745)
- return device==0x449u&&REG16(0x1FF0F442u)==1024u;
-#else
+ if(mcu_is("STM32F722"))return device==0x452u&&REG16(0x1FF07A22u)==512u;
+ if(mcu_is("STM32F745"))return device==0x449u&&REG16(0x1FF0F442u)==1024u;
  (void)device;return false;
-#endif
 }
 static bool rom_vectors_ok(void){
-#if defined(BOBFLIGHT_TARGET_TMOTORF7V2) || defined(BOBFLIGHT_TARGET_MATEKF722PX)
- const uint32_t ram_end=0x20040000u;
-#else
- const uint32_t ram_end=0x20050000u;
-#endif
+ const uint32_t ram_end=mcu_is("STM32F722")?0x20040000u:0x20050000u;
  return bl_vectors_valid(REG32(BL_ROM_BASE),REG32(BL_ROM_BASE+4u),ram_end);
 }
 bool hal_bootloader_supported(void){
  const board_t *b=board_get();
  if(!b||!board_mmio_permitted())return false;
-#if defined(BOBFLIGHT_TARGET_TMOTORF7V2) || defined(BOBFLIGHT_TARGET_MATEKF722PX)
-#if defined(BOBFLIGHT_TARGET_MATEKF722PX)
- if(strcmp(b->board_id,"matek_f722_px"))return false;
-#else
- if(strcmp(b->board_id,"tmotor_f7_v2"))return false;
-#endif
-#elif defined(BOBFLIGHT_CONFIG_FLASH_F745)
- if(strcmp(b->board_id,"kakute_f7_hdv"))return false;
-#else
- return false;
-#endif
+ if(!mcu_is("STM32F722")&&!mcu_is("STM32F745"))return false;
  return rom_device_eligible()&&rom_vectors_ok();
 }
 extern void hal_usb_cdc_bootloader_disconnect(void);

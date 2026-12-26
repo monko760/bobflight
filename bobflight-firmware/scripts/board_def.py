@@ -51,6 +51,20 @@ _F4F7_TIMERS = {"TIM1": 4, "TIM2": 4, "TIM3": 4, "TIM4": 4, "TIM5": 4, "TIM8": 4
                 "TIM10": 1, "TIM11": 1, "TIM12": 2, "TIM13": 1, "TIM14": 1}
 # Per-part maxima from the reference manuals / datasheets above (largest package; the
 # schema carries no package, so a pin that exists only on bigger packages is not caught).
+# Implemented NOR SPI signal routes (mirror src/hal/stm32f7/nor_probe_hw.c).
+NOR_SPI_ROUTES = {
+    1: {"sck": ("PA5", "PB3"), "miso": ("PA6", "PB4"), "mosi": ("PA7", "PB5")},
+    2: {"sck": ("PA9", "PB10", "PB13", "PD3", "PI1"),
+        "miso": ("PB14", "PC2", "PI2"), "mosi": ("PB15", "PC1", "PC3", "PI3")},
+    3: {"sck": ("PB3", "PC10"), "miso": ("PB4", "PC11"), "mosi": ("PB5", "PC12", "PD6")},
+    4: {"sck": ("PE2", "PE12"), "miso": ("PE5", "PE13"), "mosi": ("PE6", "PE14")},
+}
+# Implemented barometer I2C AF4 routes (mirror src/hal/stm32f7/i2c_reg.c).
+BARO_I2C_ROUTES = {
+    1: {"scl": ("PB6", "PB8"), "sda": ("PB7", "PB9")},
+    2: {"scl": ("PB10", "PF1", "PH4"), "sda": ("PB11", "PF0", "PH5")},
+    3: {"scl": ("PA8", "PH7"), "sda": ("PC9", "PH8")},
+}
 MCU_RESOURCES = {
     "STM32F405": {"ports": "ABCDEFGHI", "spi": 3, "i2c": 3, "uart": 6, "timers": _F4F7_TIMERS},
     "STM32F722": {"ports": "ABCDEFGHI", "spi": 5, "i2c": 3, "uart": 8, "timers": _F4F7_TIMERS},
@@ -353,16 +367,24 @@ def validate(d: dict, stem: str | None = None) -> dict:
             _req(1 <= b <= res["spi"], f"{blk}.{key} {b} does not exist on {d['mcu']['part']} (1..{res['spi']})")
             _req(b not in buses, f"duplicate SPI bus {b}: {buses.get(b)} and {blk}")
             buses[b] = blk
-    # Existing driver routing guards (unchanged from the previous IR validator).
+    # Driver routing: the SPI NOR probe and I2C barometer drivers accept any
+    # implemented peripheral route (bus instance + AF signal pins from this file),
+    # never a fixed SPI2/I2C1 pin set and never a board name.
     nf = d.get("nor_flash")
     if nf:
-        _req(nf["spi_bus"] == 2 and d["mcu"]["part"] == "STM32F722"
-             and [nf[k] for k in ("cs", "sck", "miso", "mosi")] == ["PB12", "PB13", "PB14", "PC3"],
+        bus = nf["spi_bus"]
+        routes = NOR_SPI_ROUTES.get(bus)
+        _req(routes is not None and d["mcu"]["part"] in ("STM32F722", "STM32F745"),
              "unsupported flash SPI routing")
+        _req(nf["sck"] in routes["sck"] and nf["miso"] in routes["miso"] and nf["mosi"] in routes["mosi"],
+             "unsupported flash SPI routing")
+        _req(nf["cs"] not in (nf["sck"], nf["miso"], nf["mosi"]), "unsupported flash SPI routing")
     br = d.get("baro")
     if br:
         _req(1 <= br["i2c_bus"] <= res["i2c"], f"baro.i2c_bus {br['i2c_bus']} does not exist on {d['mcu']['part']}")
-        _req(br["i2c_bus"] == 1 and d["mcu"]["part"] == "STM32F722" and [br["scl"], br["sda"]] == ["PB8", "PB9"],
+        routes = BARO_I2C_ROUTES.get(br["i2c_bus"])
+        _req(routes is not None and d["mcu"]["part"] in ("STM32F722", "STM32F745")
+             and br["scl"] in routes["scl"] and br["sda"] in routes["sda"],
              "unsupported barometer I2C routing")
     # support / status / capabilities
     caps, sup, st = d["capabilities"], d["support"], d["status"]

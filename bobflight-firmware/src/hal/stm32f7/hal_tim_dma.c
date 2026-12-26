@@ -61,8 +61,11 @@ static bool bind_routes(const board_t *b){
   motor_group[i]=g;motor_cc[i]=ch-1;motor_af[i]=af;ccer_on[g]|=1u<<((ch-1)*4);ccer_pol[g]|=1u<<((ch-1)*4+1);
  }
  if(group_count!=2)return false;
- /* Existing capture backend is explicitly Kakute-only, never called for Matek timers. */
- ic_coupled=!strcmp(b->board_id,"kakute_f7_hdv")&&ids[0]==3&&ids[1]==1;
+ /* The bidir capture backend (hal_tim_ic.c) implements group 0 = TIM3 (TX DMA1 S2)
+  * and group 1 = TIM1 (TX DMA2 S5). Couple it only when the board's generated
+  * motor timers bind exactly those groups, in that order; other layouts
+  * (e.g. TIM8 + TIM3) have no capture backend and stay uncoupled. */
+ ic_coupled=ids[0]==3&&ids[1]==1;
  return true;
 }
 static void quiesce(unsigned g){if(ic_coupled)hal_f7_dshot_ic_quiesce(g);}

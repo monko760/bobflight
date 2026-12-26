@@ -54,13 +54,16 @@ static uint32_t test_dckcfgr2;
 static hal_f7_gpio_regs_t test_gpiob_regs;
 
 #define I2C_PCLK 42000000u
-#define I2C1_REGS (&test_i2c1_regs)
+static i2c_regs_t *i2c_regs;
+#define I2C_REGS i2c_regs
+#define I2C_TEST_REGS (&test_i2c1_regs)
 #define RCC_APB1ENR_PTR (&test_apb1enr)
 #define RCC_DCKCFGR2_PTR (&test_dckcfgr2)
 #define GPIOB_REGS (&test_gpiob_regs)
 #else
 #define I2C_PCLK hal_f7_pclk(false)
-#define I2C1_REGS ((i2c_regs_t *)(uintptr_t)0x40005400u)
+static i2c_regs_t *i2c_regs;
+#define I2C_REGS i2c_regs
 #define RCC_APB1ENR_PTR (&HAL_F7_RCC->APB1ENR)
 #define RCC_DCKCFGR2_PTR (&HAL_F7_RCC->DCKCFGR2)
 #define GPIOB_REGS hal_f7_gpio(1)
@@ -92,10 +95,57 @@ static struct {
 
 static void i2c_reg_cleanup_error(void)
 {
-    I2C1_REGS->ICR = I2C_ICR_ALL;
-    I2C1_REGS->CR1 &= ~1u;
-    I2C1_REGS->CR1 |= 1u;
+    I2C_REGS->ICR = I2C_ICR_ALL;
+    I2C_REGS->CR1 &= ~1u;
+    I2C_REGS->CR1 |= 1u;
     g_hw.state = I2C_REG_STATE_ERROR;
+}
+
+
+static uint32_t i2c_clock_bit;
+static unsigned i2c_clksel_shift;
+#ifdef BOBFLIGHT_I2C_HW_TEST
+#define I2C_GPIO(port) ((port) == 1u ? GPIOB_REGS : (hal_f7_gpio_regs_t *)0)
+#else
+#define I2C_GPIO(port) hal_f7_gpio(port)
+#endif
+typedef struct { uint8_t bus; bool scl; hal_pin_t pin; } i2c_route_t;
+/* AF4 routes, ST DS11853 (F722) / DS10916 (F745) alternate function tables. */
+static const i2c_route_t i2c_routes[] = {
+    {1, true, HAL_PIN_PACK(1u, 6u)}, {1, true, HAL_PIN_PACK(1u, 8u)},
+    {1, false, HAL_PIN_PACK(1u, 7u)}, {1, false, HAL_PIN_PACK(1u, 9u)},
+    {2, true, HAL_PIN_PACK(1u, 10u)}, {2, true, HAL_PIN_PACK(5u, 1u)}, {2, true, HAL_PIN_PACK(7u, 4u)},
+    {2, false, HAL_PIN_PACK(1u, 11u)}, {2, false, HAL_PIN_PACK(5u, 0u)}, {2, false, HAL_PIN_PACK(7u, 5u)},
+    {3, true, HAL_PIN_PACK(0u, 8u)}, {3, true, HAL_PIN_PACK(7u, 7u)},
+    {3, false, HAL_PIN_PACK(2u, 9u)}, {3, false, HAL_PIN_PACK(7u, 8u)},
+};
+static bool i2c_pin_af(unsigned bus, hal_pin_t pin, bool scl, uint8_t *af)
+{
+    for (unsigned i = 0; i < sizeof i2c_routes / sizeof i2c_routes[0]; i++) {
+        if (i2c_routes[i].bus == bus && i2c_routes[i].pin == pin && i2c_routes[i].scl == scl) {
+            *af = 4u;
+            return true;
+        }
+    }
+    return false;
+}
+/* I2C1 0x40005400, I2C2 0x40005800, I2C3 0x40005C00 (RM0431/RM0385). */
+static bool i2c_select_bus(unsigned bus)
+{
+    uintptr_t base;
+    switch (bus) {
+    case 1u: base = 0x40005400u; i2c_clock_bit = 1u << 21; i2c_clksel_shift = 16u; break;
+    case 2u: base = 0x40005800u; i2c_clock_bit = 1u << 22; i2c_clksel_shift = 18u; break;
+    case 3u: base = 0x40005C00u; i2c_clock_bit = 1u << 23; i2c_clksel_shift = 20u; break;
+    default: return false;
+    }
+#ifdef BOBFLIGHT_I2C_HW_TEST
+    (void)base;
+    i2c_regs = I2C_TEST_REGS;
+#else
+    i2c_regs = (i2c_regs_t *)base;
+#endif
+    return true;
 }
 
 bool i2c_reg_bind(unsigned bus, hal_pin_t scl, hal_pin_t sda)
@@ -107,14 +157,16 @@ bool i2c_reg_bind(unsigned bus, hal_pin_t scl, hal_pin_t sda)
     if (!b || !board_mmio_permitted() || !hal_time_high_resolution()) {
         return false;
     }
-    if (strcmp(b->mcu_family, "STM32F722") != 0) {
+    if (strcmp(b->mcu_family, "STM32F722") != 0 && strcmp(b->mcu_family, "STM32F745") != 0) {
         return false;
     }
-    if (bus != 1u) {
+    /* Bus instance and pins come from the generated board header
+     * (boards/<id>.yaml baro.i2c_bus/scl/sda). Only implemented AF4 routes. */
+    uint8_t scl_af = 0, sda_af = 0;
+    if (!i2c_pin_af(bus, scl, true, &scl_af) || !i2c_pin_af(bus, sda, false, &sda_af)) {
         return false;
     }
-    /* Exact known routing: PB8 SCL, PB9 SDA */
-    if (scl != HAL_PIN_PACK(1u, 8u) || sda != HAL_PIN_PACK(1u, 9u)) {
+    if (!i2c_select_bus(bus)) {
         return false;
     }
 
@@ -124,30 +176,39 @@ bool i2c_reg_bind(unsigned bus, hal_pin_t scl, hal_pin_t sda)
     cfg.mode = HAL_GPIO_AF;
     cfg.pull = HAL_GPIO_PULL_NONE;
     cfg.speed = HAL_GPIO_SPEED_MED;
-    cfg.af = 4;
+    cfg.af = scl_af;
 
 
 
-    /* RCC APB1 bit 21 (I2C1EN) */
-    *RCC_APB1ENR_PTR |= (1u << 21);
+    /* RCC APB1: I2C1EN bit 21, I2C2EN bit 22, I2C3EN bit 23 */
+    *RCC_APB1ENR_PTR |= i2c_clock_bit;
     (void)*RCC_APB1ENR_PTR;
-    I2C1_REGS->CR1=0; /* peripheral clock must be on before disabling PE */
+    I2C_REGS->CR1=0; /* peripheral clock must be on before disabling PE */
 
-    /* Kernel clock PCLK1 via DCKCFGR2 bits 16..17 = 00 */
-    *RCC_DCKCFGR2_PTR &= ~(3u << 16);
+    /* Kernel clock PCLK1 via DCKCFGR2 I2C1SEL 17:16, I2C2SEL 19:18, I2C3SEL 21:20 = 00 */
+    *RCC_DCKCFGR2_PTR &= ~(3u << i2c_clksel_shift);
 
-    if (!hal_gpio_configure(scl, &cfg) || !hal_gpio_configure(sda, &cfg)) {
+    if (!hal_gpio_configure(scl, &cfg)) {
+        return false;
+    }
+    cfg.af = sda_af;
+    if (!hal_gpio_configure(sda, &cfg)) {
         return false;
     }
 
-    hal_f7_gpio_regs_t *gpiob = GPIOB_REGS;
-    if (gpiob) {
-        gpiob->OTYPER |= (1u << 8) | (1u << 9);
+    /* I2C lines are open-drain, on whichever GPIO ports the board routes them. */
+    hal_f7_gpio_regs_t *scl_gpio = I2C_GPIO(HAL_PIN_PORT(scl));
+    hal_f7_gpio_regs_t *sda_gpio = I2C_GPIO(HAL_PIN_PORT(sda));
+    if (scl_gpio) {
+        scl_gpio->OTYPER |= 1u << HAL_PIN_NUM(scl);
+    }
+    if (sda_gpio) {
+        sda_gpio->OTYPER |= 1u << HAL_PIN_NUM(sda);
     }
 
     /* Fixed conservative TIMINGR for PCLK1 21..54MHz <=100kHz standard mode */
-    I2C1_REGS->TIMINGR = (15u << 28) | (4u << 20) | (1u << 16) | (31u << 8) | 31u;
-    I2C1_REGS->CR1 |= 1u; /* Enable PE */
+    I2C_REGS->TIMINGR = (15u << 28) | (4u << 20) | (1u << 16) | (31u << 8) | 31u;
+    I2C_REGS->CR1 |= 1u; /* Enable PE */
 
     g_hw.bound = true;
     g_hw.state = I2C_REG_STATE_IDLE;
@@ -163,7 +224,7 @@ bool i2c_reg_begin(uint8_t addr, uint8_t reg, uint8_t *data, uint8_t len, bool r
         return false;
     }
     /* Guard BUSY at begin: refuse without stealing bus */
-    if (I2C1_REGS->ISR & I2C_ISR_BUSY) {
+    if (I2C_REGS->ISR & I2C_ISR_BUSY) {
         return false;
     }
     if (read) {
@@ -184,14 +245,14 @@ bool i2c_reg_begin(uint8_t addr, uint8_t reg, uint8_t *data, uint8_t len, bool r
     g_hw.start_time = now;
     g_hw.byte_idx = 0;
 
-    I2C1_REGS->ICR = I2C_ICR_ALL;
+    I2C_REGS->ICR = I2C_ICR_ALL;
 
     if (read) {
         /* Phase 1: Write register address (NBYTES=1, AUTOEND=0, RD_WRN=0, START=1) */
         uint32_t cr2 = ((uint32_t)(addr & 0x7F) << 1)
                      | (1u << 16)
                      | (1u << 13);
-        I2C1_REGS->CR2 = cr2;
+        I2C_REGS->CR2 = cr2;
         g_hw.state = I2C_REG_STATE_READ_TX_REG;
     } else {
         /* Write transaction: NBYTES=len+1, AUTOEND=1, RD_WRN=0, START=1 */
@@ -200,7 +261,7 @@ bool i2c_reg_begin(uint8_t addr, uint8_t reg, uint8_t *data, uint8_t len, bool r
                      | ((nbytes & 0xFFu) << 16)
                      | (1u << 25)
                      | (1u << 13);
-        I2C1_REGS->CR2 = cr2;
+        I2C_REGS->CR2 = cr2;
         g_hw.state = I2C_REG_STATE_WRITE_TX_REG;
     }
 
@@ -224,7 +285,7 @@ int i2c_reg_poll(uint64_t now)
         return -1;
     }
 
-    uint32_t isr = I2C1_REGS->ISR;
+    uint32_t isr = I2C_REGS->ISR;
     if (isr & I2C_ERR_FLAGS) {
         i2c_reg_cleanup_error();
         return -1;
@@ -233,7 +294,7 @@ int i2c_reg_poll(uint64_t now)
     switch (g_hw.state) {
     case I2C_REG_STATE_READ_TX_REG:
         if (isr & I2C_ISR_TXIS) {
-            I2C1_REGS->TXDR = g_hw.reg;
+            I2C_REGS->TXDR = g_hw.reg;
             g_hw.state = I2C_REG_STATE_READ_WAIT_TC;
         }
         return 0;
@@ -246,7 +307,7 @@ int i2c_reg_poll(uint64_t now)
                          | (((uint32_t)g_hw.len & 0xFFu) << 16)
                          | (1u << 25)
                          | (1u << 13);
-            I2C1_REGS->CR2 = cr2;
+            I2C_REGS->CR2 = cr2;
             g_hw.byte_idx = 0;
             g_hw.state = I2C_REG_STATE_READ_RX_DATA;
         }
@@ -254,7 +315,7 @@ int i2c_reg_poll(uint64_t now)
 
     case I2C_REG_STATE_READ_RX_DATA:
         if (isr & I2C_ISR_RXNE) {
-            g_hw.data[g_hw.byte_idx++] = (uint8_t)(I2C1_REGS->RXDR & 0xFFu);
+            g_hw.data[g_hw.byte_idx++] = (uint8_t)(I2C_REGS->RXDR & 0xFFu);
             if (g_hw.byte_idx >= g_hw.len) {
                 g_hw.state = I2C_REG_STATE_READ_WAIT_STOP;
             }
@@ -263,7 +324,7 @@ int i2c_reg_poll(uint64_t now)
 
     case I2C_REG_STATE_READ_WAIT_STOP:
         if (isr & I2C_ISR_STOPF) {
-            I2C1_REGS->ICR = (1u << 5); /* Clear STOPCF */
+            I2C_REGS->ICR = (1u << 5); /* Clear STOPCF */
             g_hw.state = I2C_REG_STATE_IDLE;
             return 1;
         }
@@ -271,7 +332,7 @@ int i2c_reg_poll(uint64_t now)
 
     case I2C_REG_STATE_WRITE_TX_REG:
         if (isr & I2C_ISR_TXIS) {
-            I2C1_REGS->TXDR = g_hw.reg;
+            I2C_REGS->TXDR = g_hw.reg;
             if (g_hw.len > 0) {
                 g_hw.byte_idx = 0;
                 g_hw.state = I2C_REG_STATE_WRITE_TX_DATA;
@@ -283,7 +344,7 @@ int i2c_reg_poll(uint64_t now)
 
     case I2C_REG_STATE_WRITE_TX_DATA:
         if (isr & I2C_ISR_TXIS) {
-            I2C1_REGS->TXDR = g_hw.data[g_hw.byte_idx++];
+            I2C_REGS->TXDR = g_hw.data[g_hw.byte_idx++];
             if (g_hw.byte_idx >= g_hw.len) {
                 g_hw.state = I2C_REG_STATE_WRITE_WAIT_STOP;
             }
@@ -292,7 +353,7 @@ int i2c_reg_poll(uint64_t now)
 
     case I2C_REG_STATE_WRITE_WAIT_STOP:
         if (isr & I2C_ISR_STOPF) {
-            I2C1_REGS->ICR = (1u << 5); /* Clear STOPCF */
+            I2C_REGS->ICR = (1u << 5); /* Clear STOPCF */
             g_hw.state = I2C_REG_STATE_IDLE;
             return 1;
         }

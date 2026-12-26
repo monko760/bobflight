@@ -201,10 +201,6 @@ bool app_init(void)
      * fail-soft: all PLL waits bounded; always returns -> encode + USB skip/chirp. */
     {
         uint32_t hse = b ? b->hse_mhz : 0u;
-        if (hse == 0u && b && b->board_id[0]
-            && strcmp(b->board_id, "kakute_f7_hdv") == 0) {
-            hse = 8u;
-        }
         hal_clock_init(hse);
     }
     hal_time_init();

@@ -10,19 +10,20 @@ for expected in ['"tmotor_f7_v2"','"STM32F722"','BOARD_GENERATED_HSE_MHZ      8u
  assert expected in header,expected
 # Pin facts are zero-based GPIO numbers. Human motor labels and AUX are one-based.
 for number,pin in [(1,0),(2,1),(3,4),(4,5)]:assert re.search(rf'BOARD_GENERATED_MOTOR{number}_PIN\s+HAL_PIN_PACK\(1u, {pin}u\)',header)
-cm=(root/'CMakeLists.txt').read_text();assert 'TMOTORF7V2 requires the STM32F722' in cm;assert 'BOBFLIGHT_TARGET_MCU_STM32F722=1' in cm;assert 'BOBFLIGHT_FLIGHT_ENABLE is retired' in cm;assert 'if(BOBFLIGHT_BOARD STREQUAL "kakute_f7_hdv")' in cm
+cm=(root/'CMakeLists.txt').read_text();assert 'TMOTORF7V2 requires the STM32F722' in cm;assert 'BOBFLIGHT_TARGET_MCU_STM32F722=1' in cm;assert 'BOBFLIGHT_FLIGHT_ENABLE is retired' in cm;assert 'if(BOBFLIGHT_TARGET_MCU STREQUAL "STM32F745")' in cm
 spi=(root/'src/hal/stm32f7/hal_spi.c').read_text();assert 'gyro_spi_map(b,cfg->bus_index,&base,&enable)' in spi
-motor=(root/'src/hal/stm32f7/hal_tim_dma.c').read_text();assert 'strcmp(b->board_id,"kakute_f7_hdv")' in motor
-adc=(root/'src/hal/stm32f7/hal_adc.c').read_text();assert 'strcmp(board_get()->board_id,"kakute_f7_hdv")' in adc
-flash=(root/'src/hal/stm32f7/hal_flash.c').read_text();assert 'BOBFLIGHT_CONFIG_FLASH_F745' in flash;assert '!strcmp(b->board_id,"kakute_f7_hdv")' in flash
-assert 'if(BOBFLIGHT_BOARD STREQUAL "kakute_f7_hdv" AND BOBFLIGHT_TARGET_MCU STREQUAL "STM32F745")' in cm
-clock=(root/'src/hal/stm32f7/hal_clock.c').read_text();assert '#if !defined(BOBFLIGHT_TARGET_TMOTORF7V2) && !defined(BOBFLIGHT_TARGET_MATEKF722PX)\n    clock_pll_off();\n    clock_pwr_scale1_od(true);' in clock
-startup=(root/'src/hal/stm32f7/startup_stm32f722.c').read_text();assert '#define EARLY_LED_GPIO_BASE 0x40020800u' in startup;assert '#define EARLY_LED_PIN 14u' in startup
+motor=(root/'src/hal/stm32f7/hal_tim_dma.c').read_text();assert 'board_id' not in motor.replace('board_id:', '')  # Wave 3 S1: capture coupling from generated motor timers
+adc=(root/'src/hal/stm32f7/hal_adc.c').read_text();assert 'board_id' not in adc  # Wave 3 S1: ADC channels from generated vbat/current pins
+flash=(root/'src/hal/stm32f7/hal_flash.c').read_text();assert 'BOBFLIGHT_CONFIG_FLASH_F745' in flash;assert 'board_id' not in flash and '!strcmp(b->mcu_family,"STM32F745")' in flash
+assert 'BOBFLIGHT_BOARD_LINKER_SCRIPT STREQUAL "cmake/stm32f745.ld"' in cm
+clock=(root/'src/hal/stm32f7/hal_clock.c').read_text();assert '#if !defined(BOBFLIGHT_TARGET_MCU_STM32F722)\n    clock_pll_off();\n    clock_pwr_scale1_od(true);' in clock
+startup=(root/'src/hal/stm32f7/startup_stm32f722.c').read_text();assert '#define EARLY_LED_PORT BOARD_GENERATED_LED0_PORT' in startup;assert '#define EARLY_LED_PIN BOARD_GENERATED_LED0_NUM' in startup
 assert '(volatile uint32_t *)0x40020014u' not in startup
 board=(root/'src/board/ir_load.c').read_text();assert '0x452u' in board and '0x1FF07A22u==BOARD_GENERATED_FLASH_KIB' in board
 import subprocess as _sp,sys as _sys  # FLASHSIZE gate value is generated from boards/tmotor_f7_v2.yaml (512 KiB, RM0431 F722xE)
 _hdr=_sp.run([_sys.executable,str(root/'scripts/ir_codegen.py'),str(root/'boards/tmotor_f7_v2.yaml'),'-o','-','--dry-run'],capture_output=True,text=True,check=True).stdout
 assert '#define BOARD_GENERATED_FLASH_KIB 512u ' in _hdr
+assert '#define BOARD_GENERATED_LED0_PORT   2u' in _hdr and '#define BOARD_GENERATED_LED0_NUM    14u' in _hdr
 probe=(root/'src/drivers/gyro.c').read_text();assert 'if(id!=0x68u)return false;' in probe
 link=(root/'cmake/stm32f722.ld').read_text();assert 'LENGTH = 512K' in link and 'LENGTH = 64K' in link and 'LENGTH = 192K' in link and '> DMA_RAM' in link
 # Execute the actual board loader with the generated IR (host stubs, no MMIO).

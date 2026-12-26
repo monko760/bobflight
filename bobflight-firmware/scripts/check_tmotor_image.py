@@ -6,7 +6,19 @@ from pathlib import Path
 
 def validate(path,board='tmotor_f7_v2'):
     versions={'matek_f722_px':'0.2.0-prototype-matekf722px-bench1-crsf1-bl1-store14-cal2-mount1-actual1-dshot1-flashprobe1-bb4-baro1','tmotor_f7_v2':'0.2.0-prototype-tmotorf7v2-sensor2-bl1-calstore2-flightdev1','kakute_f7_hdv':'0.2.0-prototype-flightdev1-bl1-calstore2-piddiag2'}
-    if board not in versions:raise ValueError('Unsupported board')
+    root=Path(__file__).resolve().parents[1]
+    linker=None
+    if board not in versions:
+        # New board: identity and settings reservation come from boards/<board_id>.yaml.
+        sys.path.insert(0,str(root/'scripts'))
+        import board_def
+        try:
+            d=board_def.load(root/'boards'/f'{board}.yaml')
+        except (OSError,ValueError):
+            raise ValueError('Unsupported board')
+        if d['mcu']['part'] not in ('STM32F722','STM32F745'):raise ValueError('Unsupported board')
+        versions[board]='0.2.0-prototype-flightdev1-bl1-calstore2-piddiag2'
+        linker=d['mcu'].get('linker_script')
     memory={};upper=0;eof=False
     for number,line in enumerate(Path(path).read_text().splitlines(),1):
         line=line.strip()
@@ -21,7 +33,7 @@ def validate(path,board='tmotor_f7_v2'):
             for offset,value in enumerate(data):
                 at=upper+address+offset
                 if not 0x08000000<=at<0x08080000:raise ValueError('Data outside 512 KiB program window / overlaps reserved configuration')
-                if board=='matek_f722_px' and 0x08004000<=at<0x0800C000:raise ValueError('Image overlaps Matek reserved settings sectors')
+                if (board=='matek_f722_px' or linker=='cmake/stm32f722_config.ld') and 0x08004000<=at<0x0800C000:raise ValueError('Image overlaps reserved settings sectors')
                 if at in memory:raise ValueError('Duplicate/overlapping HEX data')
                 memory[at]=value
         elif kind==1:

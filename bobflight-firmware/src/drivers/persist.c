@@ -134,7 +134,8 @@ static uint32_t get32(const uint8_t *p){uint32_t v=0;for(unsigned i=0;i<4;i++)v|
 static void put16(uint8_t *p,uint16_t v){p[0]=(uint8_t)v;p[1]=(uint8_t)(v>>8);}
 static uint16_t get16(const uint8_t *p){return (uint16_t)(p[0]|((uint16_t)p[1]<<8));}
 static uint32_t board_tag(void){const board_t *b=board_get();uint32_t h=2166136261u;if(!b)return 0;for(const unsigned char *p=(const unsigned char *)b->board_id;*p;p++)h=(h^*p)*16777619u;return h;}
-static bool valid_uart(uint32_t u){const board_t *b=board_get();if(!b)return false;if(!strcmp(b->board_id,"matek_f722_px"))return u>=1&&u<=4;if(strcmp(b->board_id,"kakute_f7_hdv"))return u==b->rx_uart;return u==1||u==2||u==3||u==4||u==6||u==7;}
+static bool valid_uart(uint32_t u){const board_t *b=board_get();if(!b)return false;/* Selectable receiver UARTs are exactly the generated `uarts:` table; a board without a table keeps its fixed receiver UART. */if(board_rx_uart_count()==0u)return u==b->rx_uart;return board_rx_uart_listed(u);}
+
 static bool decode_mode_row(const uint8_t *r,mode_config_t *m){
  if(r[0]>1||r[1]<1||r[1]>12||r[6]||r[7])return false;
  *m=(mode_config_t){r[0]!=0,r[1],get16(r+2),get16(r+4)};

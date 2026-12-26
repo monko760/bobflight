@@ -79,6 +79,11 @@ const board_t *board_get(void);
  */
 bool board_init(void);
 bool board_select_rx_uart(unsigned uart);
+/** Selectable serial RX UARTs generated from boards/<id>.yaml `uarts:`.
+ * count 0 means the receiver UART is fixed by the board definition. */
+unsigned board_rx_uart_count(void);
+bool board_rx_uart_listed(unsigned uart);
+bool board_dshot_bidir_capture_layout(const board_t *b);
 
 /** IR loader hook — may hardcode dummy; YAML/codegen later. */
 bool board_ir_load_dummy(board_t *out);

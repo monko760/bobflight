@@ -25,7 +25,8 @@
 static bool bounds(uint32_t off,size_t n){return off<=2u*SLOT_BYTES&&n<=2u*SLOT_BYTES-off;}
 bool hal_flash_supported(void){
  const board_t*b=board_get();
- return b&&board_mmio_permitted()&&!strcmp(b->board_id,"matek_f722_px")&&
+ /* Any STM32F722 board linked with the config-reserving F722 script. */
+ return b&&board_mmio_permitted()&&!strcmp(b->mcu_family,"STM32F722")&&
   (REG32(0xE0042000u)&0xFFFu)==0x452u&&
   *(volatile const uint16_t *)(uintptr_t)0x1FF07A22u==512u;
 }

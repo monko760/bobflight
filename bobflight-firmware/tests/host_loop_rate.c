@@ -51,7 +51,7 @@ static bool run_until_level(unsigned level,uint64_t max_us){
 }
 static const char *status_lines(void){static char b[160];loop_status_lines(b,sizeof b,now);return b;}
 static void fast_board(void){
- memset(&board,0,sizeof board);strcpy(board.board_id,"kakute_f7_hdv");
+ memset(&board,0,sizeof board);strcpy(board.board_id,"kakute_f7_hdv"); strcpy(board.mcu_family,"STM32F745");board.gyro_spi_bus=4;strcpy(board.gyro_chip,"MPU6000");
  diag=(gyro_diagnostics_t){0};diag.config_ok=true;diag.odr_hz=8000;diag.spi_read_hz=13500000u;
  high_res=true;bidir=false;cap_failed=false;kbps=300;gyro_ok=true;arm=ARM_DISARMED;gyro_cost=pid_cost=0;
  loop_rate_setting_defaults();

@@ -22,20 +22,25 @@
 #include "flight/attitude.h"
 #include "sched/tasks.h"
 
-typedef struct {
-    unsigned uart;
-    const char *tx_pin;
-    const char *rx_pin;
-} kakute_uart_pin_map_t;
+#include "board/pins_generated.h"
+typedef struct { uint8_t uart; hal_pin_t tx, rx; } ports_uart_row_t;
+#if BOARD_GENERATED_UART_COUNT > 0
+static const ports_uart_row_t ports_uart_rows[BOARD_GENERATED_UART_COUNT] = { BOARD_GENERATED_UART_TABLE };
+#else
+static const ports_uart_row_t ports_uart_rows[1] = { { 0u, HAL_PIN_INVALID, HAL_PIN_INVALID } };
+#endif
 
-static const kakute_uart_pin_map_t g_kakute_uart_pins[] = {
-    {1, "PA9", "PA10"},
-    {2, "PD5", "PD6"},
-    {3, "PB10", "PB11"},
-    {4, "PA0", "PA1"},
-    {6, "PC6", "PC7"},
-    {7, "-", "PE7"},
-};
+#if BOARD_GENERATED_UART_COUNT > 0
+/* Pin label for a generated UART pin; "-" when the board definition says absent. */
+static void ports_pin_label(hal_pin_t pin, char out[6])
+{
+    if (!hal_pin_valid(pin)) {
+        out[0] = '-'; out[1] = '\0';
+        return;
+    }
+    snprintf(out, 6, "P%c%u", (char)('A' + HAL_PIN_PORT(pin)), HAL_PIN_NUM(pin));
+}
+#endif
 
 static void cmd_ports(void)
 {
@@ -62,28 +67,21 @@ static void cmd_ports(void)
     }
     cli_write_str(buf);
 
-    if (b && strcmp(b->board_id, "kakute_f7_hdv") == 0) {
-        for (size_t i = 0; i < sizeof(g_kakute_uart_pins)/sizeof(g_kakute_uart_pins[0]); i++) {
-            unsigned u = g_kakute_uart_pins[i].uart;
-            const char *role = (u == rx_uart) ? "crsf" : "none";
-            n = snprintf(buf, sizeof(buf),
-                "port: %u,UART%u,%s,%s,%s,1\r\n",
-                u, u, g_kakute_uart_pins[i].tx_pin, g_kakute_uart_pins[i].rx_pin, role);
-            if (n > 0 && (size_t)n < sizeof(buf)) {
-                cli_write_str(buf);
-            }
+#if BOARD_GENERATED_UART_COUNT > 0
+    if (b && !b->is_dummy) {
+        /* Runtime-selectable serial RX ports: the generated `uarts:` table. */
+        for (unsigned i = 0; i < BOARD_GENERATED_UART_COUNT; i++) {
+            unsigned u = 0; hal_pin_t tx = HAL_PIN_INVALID, rx = HAL_PIN_INVALID;
+            char tx_label[6], rx_label[6];
+            u = ports_uart_rows[i].uart; tx = ports_uart_rows[i].tx; rx = ports_uart_rows[i].rx;
+            ports_pin_label(tx, tx_label); ports_pin_label(rx, rx_label);
+            n = snprintf(buf, sizeof(buf), "port: %u,UART%u,%s,%s,%s,1\r\n",
+                u, u, tx_label, rx_label, u == rx_uart ? "crsf" : "none");
+            if (n > 0 && (size_t)n < sizeof(buf)) cli_write_str(buf);
         }
-    } else if (b && strcmp(b->board_id, "matek_f722_px") == 0) {
-        static const kakute_uart_pin_map_t pins[] = {
-            {1,"PA9","PA10"},{2,"PA2","PA3"},{3,"PC10","PC11"},{4,"PA0","PA1"}
-        };
-        for (size_t i=0;i<sizeof(pins)/sizeof(pins[0]);i++) {
-            n=snprintf(buf,sizeof(buf),"port: %u,UART%u,%s,%s,%s,1\r\n",
-                pins[i].uart,pins[i].uart,pins[i].tx_pin,pins[i].rx_pin,
-                pins[i].uart==rx_uart?"crsf":"none");
-            if(n>0&&(size_t)n<sizeof(buf))cli_write_str(buf);
-        }
-    } else if (b && !b->is_dummy && rx_uart > 0) {
+    } else
+#endif
+    if (b && !b->is_dummy && rx_uart > 0) {
         /* Other boards expose only actual IR RX nonselectable */
         n = snprintf(buf, sizeof(buf),
             "port: %u,UART%u,-,-,crsf,0\r\n",

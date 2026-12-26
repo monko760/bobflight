@@ -51,6 +51,9 @@ def strip(text: str) -> str:
     for line in text.splitlines(keepends=True):
         if line.startswith("#define BOARD_GENERATED_FLASH_KIB "):
             continue
+        if (line.startswith("#define BOARD_GENERATED_LED0_PORT ") or line.startswith("#define BOARD_GENERATED_LED0_NUM ")
+                or line.startswith("/* BEGIN early boot LED") or line.startswith("/* END early boot LED */")):
+            continue
         if eat_blank:
             eat_blank = False
             if line == "\n":

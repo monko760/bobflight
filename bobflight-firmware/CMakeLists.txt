@@ -91,7 +91,8 @@ if(BOBFLIGHT_BOARD STREQUAL "tmotor_f7_v2")
   if(DEFINED BOBFLIGHT_TARGET_MCU AND NOT BOBFLIGHT_TARGET_MCU STREQUAL "STM32F722")
     message(FATAL_ERROR "TMOTORF7V2 requires the STM32F722 toolchain, not F745/H7")
   endif()
-  add_compile_definitions(BOBFLIGHT_TARGET_TMOTORF7V2=1 BOBFLIGHT_TARGET_MCU_STM32F722=1)
+  # Version-string identity only (include/bobflight/version.h); no driver reads this.
+  add_compile_definitions(BOBFLIGHT_TARGET_TMOTORF7V2=1)
 endif()
 if(BOBFLIGHT_BOARD STREQUAL "matek_f722_px")
   if(DEFINED BOBFLIGHT_TARGET_MCU AND NOT BOBFLIGHT_TARGET_MCU STREQUAL "STM32F722")
@@ -100,8 +101,27 @@ if(BOBFLIGHT_BOARD STREQUAL "matek_f722_px")
   if(BOBFLIGHT_ACCEL_BENCH_RELAXED)
     message(FATAL_ERROR "Matek F722-PX requires relaxed calibration OFF")
   endif()
-  add_compile_definitions(BOBFLIGHT_TARGET_MATEKF722PX=1 BOBFLIGHT_TARGET_MCU_STM32F722=1)
+  # Version-string identity only (include/bobflight/version.h); no driver reads this.
+  add_compile_definitions(BOBFLIGHT_TARGET_MATEKF722PX=1)
 endif()
+# MCU-family facts come from the board definition's MCU (targets registry), not the board name.
+# Every STM32F722 board gets the F722 family define (USB serial-number base, F722 FLASHSIZE
+# boot check, F722 clock/gyro policy); a new F722 board needs no CMake or C edit.
+if(BOBFLIGHT_EXPECTED_MCU STREQUAL "STM32F722" AND NOT BOBFLIGHT_BOARD_SUPPORT STREQUAL "host-only")
+  add_compile_definitions(BOBFLIGHT_TARGET_MCU_STM32F722=1)
+endif()
+# Optional peripherals are compiled when the board definition declares them.
+execute_process(COMMAND "${Python3_EXECUTABLE}" -c
+  "import sys; sys.path.insert(0, sys.argv[1]); import board_def; d = board_def.load(sys.argv[2]); print('1' if d.get('nor_flash') else '0'); print('1' if d.get('baro') else '0'); print('1' if d['capabilities']['motor_output'] else '0')"
+  "${CMAKE_SOURCE_DIR}/scripts" "${BOBFLIGHT_IR_YAML}" OUTPUT_VARIABLE _bf_periph RESULT_VARIABLE _bf_periph_rc OUTPUT_STRIP_TRAILING_WHITESPACE)
+if(NOT _bf_periph_rc EQUAL 0)
+  message(FATAL_ERROR "Cannot read nor_flash/baro/motor_output from ${BOBFLIGHT_IR_YAML}")
+endif()
+string(REPLACE "
+" ";" _bf_periph "${_bf_periph}")
+list(GET _bf_periph 0 BOBFLIGHT_BOARD_HAS_NOR)
+list(GET _bf_periph 1 BOBFLIGHT_BOARD_HAS_BARO)
+list(GET _bf_periph 2 BOBFLIGHT_BOARD_HAS_MOTOR_OUTPUT)
 option(BOBFLIGHT_PROVE_RESET "Reset_Handler-only forever PA2 blink (never main); diagnostic" OFF)
 option(BOBFLIGHT_BOOT_LED_DIAGNOSTICS "Blocking startup LED patterns for bring-up; leave OFF for normal boots" OFF)
 add_compile_definitions(BOBFLIGHT_BOOT_LED_DIAGNOSTICS=$<BOOL:${BOBFLIGHT_BOOT_LED_DIAGNOSTICS}>)
@@ -160,6 +180,12 @@ if(BOBFLIGHT_HOST_SMOKE AND NOT CMAKE_CROSSCOMPILING)
   add_test(NAME target_artifact_publication COMMAND ${Python3_EXECUTABLE} ${CMAKE_SOURCE_DIR}/tests/test_target_artifact.py)
   add_test(NAME board_definition_schema COMMAND ${Python3_EXECUTABLE} ${CMAKE_SOURCE_DIR}/tests/test_board_schema.py)
   add_test(NAME board_migration_equivalence COMMAND ${Python3_EXECUTABLE} ${CMAKE_SOURCE_DIR}/tests/test_board_migration_equivalence.py ${CMAKE_C_COMPILER})
+  # Wave 3 Step 1: new F722/F745 boards build from boards/<id>.yaml alone (zero C edits).
+  # Registered once (dummy host suite); the check itself builds every synthesized board.
+  if(BOBFLIGHT_BOARD STREQUAL "dummy")
+    add_test(NAME new_f7_board_zero_c_edits COMMAND ${Python3_EXECUTABLE} ${CMAKE_SOURCE_DIR}/tests/test_new_f7_board_zero_c_edits.py)
+    set_tests_properties(new_f7_board_zero_c_edits PROPERTIES TIMEOUT 1800 RUN_SERIAL TRUE)
+  endif()
   add_executable(bobflight_capture_test src/flight/blackbox_capture.c src/flight/flight_recorder.c src/flight/pid.c src/flight/filter.c src/flight/config.c tests/host_blackbox_capture.c)
   target_link_libraries(bobflight_capture_test m)
   add_test(NAME blackbox_production_capture COMMAND bobflight_capture_test)
@@ -990,18 +1016,29 @@ else()
     BOBFLIGHT_HAVE_CMSIS=1
     BOBFLIGHT_BOARD_ID="${BOBFLIGHT_BOARD}"
     CFG_TUSB_MCU=${BF_USB_MCU})
-  if(BOBFLIGHT_BOARD STREQUAL "kakute_f7_hdv" AND BOBFLIGHT_TARGET_MCU STREQUAL "STM32F745")
+  # Settings flash exists when the board's linker script reserves the config sectors.
+  if(BOBFLIGHT_TARGET_MCU STREQUAL "STM32F745" AND BOBFLIGHT_BOARD_LINKER_SCRIPT STREQUAL "cmake/stm32f745.ld")
     target_compile_definitions(bobflight.elf PRIVATE BOBFLIGHT_CONFIG_FLASH_F745=1)
   endif()
-  if(BOBFLIGHT_BOARD STREQUAL "matek_f722_px")
-    target_sources(bobflight.elf PRIVATE src/hal/stm32f7/flash_f722.c src/hal/stm32f7/nor_probe_hw.c src/drivers/nor_probe.c)
-    target_compile_definitions(bobflight.elf PRIVATE BOBFLIGHT_NOR_PROBE=1 BOBFLIGHT_BARO=1)
-    target_sources(bobflight.elf PRIVATE src/hal/stm32f7/i2c_reg.c src/drivers/bmp280.c src/drivers/barometer.c)
+  if(BOBFLIGHT_TARGET_MCU STREQUAL "STM32F722" AND BOBFLIGHT_BOARD_LINKER_SCRIPT STREQUAL "cmake/stm32f722_config.ld")
+    target_sources(bobflight.elf PRIVATE src/hal/stm32f7/flash_f722.c)
     target_compile_definitions(bobflight.elf PRIVATE BOBFLIGHT_CONFIG_FLASH_F722=1)
   endif()
-  # Kakute has an implemented motor backend; all normal runtime guards remain.
-  if(BOBFLIGHT_BOARD STREQUAL "kakute_f7_hdv")
-    target_compile_definitions(bobflight.elf PRIVATE BOBFLIGHT_FLIGHT_ENABLE=1)
+  # nor_flash: / baro: blocks in boards/<id>.yaml select the SPI NOR probe and I2C barometer.
+  if(BOBFLIGHT_BOARD_HAS_NOR)
+    target_sources(bobflight.elf PRIVATE src/hal/stm32f7/nor_probe_hw.c src/drivers/nor_probe.c)
+    target_compile_definitions(bobflight.elf PRIVATE BOBFLIGHT_NOR_PROBE=1)
+  endif()
+  if(BOBFLIGHT_BOARD_HAS_BARO)
+    target_compile_definitions(bobflight.elf PRIVATE BOBFLIGHT_BARO=1)
+    target_sources(bobflight.elf PRIVATE src/hal/stm32f7/i2c_reg.c src/drivers/bmp280.c src/drivers/barometer.c)
+  endif()
+  # Flight (motor output + arming) is implemented on the STM32F745 backend, and only for
+  # boards whose definition allows it (capabilities.motor_output; never sensor-only).
+  if(BOBFLIGHT_TARGET_MCU STREQUAL "STM32F745")
+    if(BOBFLIGHT_BOARD_HAS_MOTOR_OUTPUT)
+      target_compile_definitions(bobflight.elf PRIVATE BOBFLIGHT_FLIGHT_ENABLE=1)
+    endif()
   endif()
   if(BOBFLIGHT_PROVE_RESET)
     target_compile_definitions(bobflight.elf PRIVATE BOBFLIGHT_PROVE_RESET=1)
@@ -1034,7 +1071,7 @@ else()
     add_custom_command(TARGET bobflight.elf POST_BUILD
       COMMAND ${BF_OBJCOPY} -O ihex $<TARGET_FILE:bobflight.elf> ${CMAKE_BINARY_DIR}/bobflight.hex
       COMMENT "bobflight.hex (sparse memory regions preserved)")
-    if(BOBFLIGHT_BOARD STREQUAL "matek_f722_px")
+    if(BOBFLIGHT_BOARD_LINKER_SCRIPT STREQUAL "cmake/stm32f722_config.ld")
       # A flattened BIN would fill and overwrite the protected settings gap.
       add_custom_command(TARGET bobflight.elf POST_BUILD
         COMMAND ${CMAKE_COMMAND} -E rm -f ${CMAKE_BINARY_DIR}/bobflight.bin)
@@ -1042,7 +1079,8 @@ else()
       add_custom_command(TARGET bobflight.elf POST_BUILD
         COMMAND ${BF_OBJCOPY} -O binary $<TARGET_FILE:bobflight.elf> ${CMAKE_BINARY_DIR}/bobflight.bin)
     endif()
-    if(BOBFLIGHT_BOARD STREQUAL "tmotor_f7_v2" OR BOBFLIGHT_BOARD STREQUAL "kakute_f7_hdv" OR BOBFLIGHT_BOARD STREQUAL "matek_f722_px")
+    # Every STM32F722/STM32F745 board image gets the HEX checker (new boards included).
+    if(BOBFLIGHT_TARGET_MCU STREQUAL "STM32F722" OR BOBFLIGHT_TARGET_MCU STREQUAL "STM32F745")
       add_custom_target(check_bootloader_image
         COMMAND "${Python3_EXECUTABLE}" "${CMAKE_SOURCE_DIR}/scripts/check_tmotor_image.py" "${CMAKE_BINARY_DIR}/bobflight.hex" "${BOBFLIGHT_BOARD}"
         DEPENDS bobflight.elf VERBATIM)
