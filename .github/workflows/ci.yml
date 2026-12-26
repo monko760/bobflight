@@ -390,6 +390,12 @@ jobs:
 
       - name: P5 motor output limit UI
         run: npm --prefix ui run test:p5-motor-output-limit
+
+      - name: P6 Blackbox trace parser (BBL/CSV, truncation, downsampling, summary)
+        run: npm --prefix protocol run test:p6-blackbox-trace
+
+      - name: P6 Blackbox trace viewer UI (offline upload, SD handoff, zoom/pan, cursor)
+        run: npm --prefix ui run test:p6-blackbox-trace
       - name: Bootloader CLI parser, confirmation and transport
         run: npm --prefix protocol run test:bootloader
       - name: WebSerial smoke

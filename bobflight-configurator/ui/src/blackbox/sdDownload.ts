@@ -176,6 +176,8 @@ export class SdDownloadController {
   armNote: string | null = null;
   /** Visible problems found in the card root (e.g. a BFL-named subdirectory). */
   warnings: string[] = [];
+  /** Last CRC-verified download, kept so the Blackbox tab can open it in the trace viewer without another SD read. */
+  lastDownload: { name: string; bytes: Uint8Array } | null = null;
   /** Sector reads sent in the current/last operation (tests and diagnostics). */
   sectorReads = 0;
   /** Sector reads that returned a reply (any kind) in the current operation. */
@@ -497,6 +499,7 @@ export class SdDownloadController {
       const blob = new Blob([data], { type: 'application/octet-stream' });
       if (blob.size !== entry.size) throw new Abort(`Assembled ${blob.size} bytes but the directory entry says ${entry.size}. ${NOTHING_SAVED}`);
       this.opts.save(name, blob);
+      this.lastDownload = { name, bytes: data.slice() };
       this.message = { tone: 'ok', text: `Saved ${name}: ${entry.size.toLocaleString('en-US')} bytes, ${lbas.length} sectors CRC-verified.${note}`, fwLine: null };
       return true;
     } catch (e) {
