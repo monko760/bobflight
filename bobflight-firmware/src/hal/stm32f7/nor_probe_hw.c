@@ -27,9 +27,9 @@ typedef struct {unsigned bus;uint8_t af;bool sck;hal_pin_t pin;} nor_af_t;
  * sck=true marks SCK pins; otherwise the pin may be MISO or MOSI as listed. */
 static const nor_af_t nor_routes[]={
  {1,5,true,PIN(0,5)},{1,5,true,PIN(1,3)},{1,5,false,PIN(0,6)},{1,5,false,PIN(1,4)},{1,5,false,PIN(0,7)},{1,5,false,PIN(1,5)},
- {2,5,true,PIN(0,9)},{2,5,true,PIN(0,12)},{2,5,true,PIN(1,10)},{2,5,true,PIN(1,13)},{2,5,true,PIN(3,3)},{2,5,true,PIN(8,1)},
+ {2,5,true,PIN(0,9)},{2,5,true,PIN(1,10)},{2,5,true,PIN(1,13)},{2,5,true,PIN(3,3)},{2,5,true,PIN(8,1)},
  {2,5,false,PIN(1,14)},{2,5,false,PIN(2,2)},{2,5,false,PIN(8,2)},{2,5,false,PIN(1,15)},{2,5,false,PIN(2,1)},{2,5,false,PIN(2,3)},{2,5,false,PIN(8,3)},
- {3,6,true,PIN(1,3)},{3,6,true,PIN(2,10)},{3,6,false,PIN(1,4)},{3,6,false,PIN(2,11)},{3,6,false,PIN(1,5)},{3,6,false,PIN(2,12)},{3,6,false,PIN(3,6)},
+ {3,6,true,PIN(1,3)},{3,6,true,PIN(2,10)},{3,6,false,PIN(1,4)},{3,6,false,PIN(2,11)},{3,6,false,PIN(1,5)},{3,6,false,PIN(2,12)},{3,5,false,PIN(3,6)} /* PD6 is AF5, not AF6 */,
  {4,5,true,PIN(4,2)},{4,5,true,PIN(4,12)},{4,5,false,PIN(4,5)},{4,5,false,PIN(4,13)},{4,5,false,PIN(4,6)},{4,5,false,PIN(4,14)},
 };
 #undef PIN

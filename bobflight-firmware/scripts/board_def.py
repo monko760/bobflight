@@ -54,7 +54,7 @@ _F4F7_TIMERS = {"TIM1": 4, "TIM2": 4, "TIM3": 4, "TIM4": 4, "TIM5": 4, "TIM8": 4
 # Implemented NOR SPI signal routes (mirror src/hal/stm32f7/nor_probe_hw.c).
 NOR_SPI_ROUTES = {
     1: {"sck": ("PA5", "PB3"), "miso": ("PA6", "PB4"), "mosi": ("PA7", "PB5")},
-    2: {"sck": ("PA9", "PA12", "PB10", "PB13", "PD3", "PI1"),
+    2: {"sck": ("PA9", "PB10", "PB13", "PD3", "PI1"),
         "miso": ("PB14", "PC2", "PI2"), "mosi": ("PB15", "PC1", "PC3", "PI3")},
     3: {"sck": ("PB3", "PC10"), "miso": ("PB4", "PC11"), "mosi": ("PB5", "PC12", "PD6")},
     4: {"sck": ("PE2", "PE12"), "miso": ("PE5", "PE13"), "mosi": ("PE6", "PE14")},

@@ -160,6 +160,20 @@ def main() -> int:
                      f"-DBOBFLIGHT_BOARD={bid}", "-DBOBFLIGHT_HOST_SMOKE=OFF"], tree, env)
                 run(["cmake", "--build", str(cross), "-j", "4"], tree, env)
                 run(["cmake", "--build", str(cross), "--target", "check_bootloader_image"], tree, env)
+                if bid.endswith("f745"):
+                    # Same board declared sensor-only: the image must not be able to arm.
+                    y = tree / "boards" / f"{bid}s.yaml"
+                    t = (tree / "boards" / f"{bid}.yaml").read_text()
+                    for old, new in ((f"board_id: {bid}", f"board_id: {bid}s"),
+                                     ("display_name: W3 Test F745", "display_name: W3 Test F745 sensor"), ("support: development", "support: sensor-only"),
+                                     ("motor_output: true", "motor_output: false")):
+                        t = replace_once(t, old, new)
+                    y.write_text(t)
+                    sens = Path(td) / f"arm-{bid}s"
+                    run(["cmake", "-G", "Ninja", "-S", str(tree), "-B", str(sens), f"-DCMAKE_TOOLCHAIN_FILE={tc}",
+                         f"-DBOBFLIGHT_BOARD={bid}s", "-DBOBFLIGHT_HOST_SMOKE=OFF"], tree, env)
+                    assert "BOBFLIGHT_FLIGHT_ENABLE=1" not in (sens / "build.ninja").read_text(), "sensor-only board can arm"
+                    y.unlink()
                 cache = (cross / "CMakeCache.txt").read_text()
                 print(f"PASS {bid}: ARM cross build + HEX check ({tc}); cache ok={bool(cache)}")
         assert source_digest(tree) == before_src, "synthesized build modified firmware sources"

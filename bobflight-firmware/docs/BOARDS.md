@@ -42,11 +42,11 @@ or `CMakeLists.txt` has to change. What each subsystem reads:
 | Config flash | MCU family plus the linker script named by `mcu.linker_script`: `cmake/stm32f745.ld` reserves the F745 settings sectors, `cmake/stm32f722_config.ld` reserves the F722 settings sectors, `cmake/stm32f722.ld` reserves none. |
 | DShot bidirectional input capture | Motor timer/channel layout from the generated motor table (capture backend: M1/M2 TIM3 CH3/CH4, M3/M4 TIM1 CH1/CH2). Other layouts refuse `set dshot_bidir on`. |
 | CLI UART limits (`persist.c`, `ports`) | The selectable `uarts:` table generated from the YAML; an empty table means the receiver UART is fixed by `receiver.uart`. Port labels come from the generated pins. |
-| SPI NOR flash | `nor_flash:` bus, CS, SCK, MISO, MOSI. Implemented routes: SPI1, SPI2, SPI3 and SPI4 on their AF5 pin sets (not SPI2 only). |
+| SPI NOR flash | `nor_flash:` bus, CS, SCK, MISO, MOSI. Implemented routes: SPI1, SPI2 and SPI4 on AF5, and SPI3 on AF6 (PD6 MOSI is AF5) (not SPI2 only). |
 | I2C barometer | `baro:` bus, SCL, SDA. Implemented routes: I2C1, I2C2 and I2C3 on their AF4 pin sets (not I2C1 only). |
 | Gyro SPI | `gyro:` bus and pins on the implemented SPI1 / SPI4 AF5 routes. |
 | Early boot LED (F722 startup) | `BOARD_GENERATED_LED0_PORT` / `BOARD_GENERATED_LED0_NUM`. |
-| Clock / gyro probe policy, flight enable | MCU family: STM32F722 boards use the F722 168 MHz clock policy and MPU6000-only probe; motor output (flight) is enabled on STM32F745 boards. |
+| Clock / gyro probe policy, flight enable | MCU family: STM32F722 boards use the F722 168 MHz clock policy and MPU6000-only probe; motor output (flight) is enabled on STM32F745 boards whose YAML sets `capabilities.motor_output: true`; sensor-only boards cannot arm. |
 
 `tests/test_new_f7_board_zero_c_edits.py` (ctest `new_f7_board_zero_c_edits`, dummy host
 suite) enforces this: it fails if any non-comment `kakute` / `matek` / `tmotor` board-name
