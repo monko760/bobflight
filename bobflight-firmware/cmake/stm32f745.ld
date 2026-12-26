@@ -16,7 +16,7 @@ _estack = ORIGIN(RAM) + LENGTH(RAM);
 SECTIONS
 {
   .isr_vector : { KEEP(*(.isr_vector)) } > FLASH
-  .text : { *(.text*) *(.rodata*) KEEP(*(.init)) KEEP(*(.fini)) _etext = .; } > FLASH
+  .text : { *(.text*) KEEP(*(.rodata.bobflight_board_id)) *(.rodata*) KEEP(*(.init)) KEEP(*(.fini)) _etext = .; } > FLASH
   .ARM.exidx : { *(.ARM.exidx* .gnu.warning .ARM.extab*) } > FLASH
   _sidata = LOADADDR(.data);
   .data : { _sdata = .; *(.data*) _edata = .; } > RAM AT > FLASH

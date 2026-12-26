@@ -182,3 +182,58 @@ Board identity metadata inside the HEX (planned for the safer-flashing work) is 
 of these images yet; it will join this pipeline when that lands. Today the board identity
 comes from the file location, `boards.json`, the main-image manifest, and the firmware's
 `version` reply after flashing.
+
+## Embedded HEX board identity stamp (Wave 3 Step 2)
+
+Every compiled device `.hex` carries exactly one checksummed board identity record, so the
+Configurator Flasher can tell which board, MCU and image profile a file was built for.
+
+### Record format (112 bytes, little-endian)
+
+| Offset | Size | Field |
+| --- | --- | --- |
+| 0 | 8 | magic `BFBID01\0` (`42 46 42 49 44 30 31 00`) |
+| 8 | 2 | `format_version` = 1 |
+| 10 | 2 | `record_size` = 112 |
+| 12 | 48 | `board_id`, NUL-terminated ASCII, zero padded (`boards/<board_id>.yaml` `board_id`) |
+| 60 | 24 | `mcu`, NUL-terminated ASCII, lower-case `mcu.part` (e.g. `stm32f745`) |
+| 84 | 24 | `image_profile`, NUL-terminated ASCII (`configurator.image_profile`: `main` or `f405-usb-diagnostic`) |
+| 108 | 4 | CRC-32 (IEEE 802.3, zlib) over bytes 0..107 |
+
+### Where it lives
+
+- `scripts/board_identity_stamp.py generate --board <board_id> -o <file.c>` writes a generated C file
+  with the record as a constant byte array (the CRC is computed at generation time, so no post-link
+  patching). The array is `const`, `used`, and placed in `.rodata.bobflight_board_id`.
+- CMake generates it into the build tree for `bobflight.elf`; `tools/build_f405_usb_diagnostic.py`
+  generates it per diagnostic board (`--board mltempf4|custom_f405xg_usb`).
+- Each device linker script (`cmake/stm32f745.ld`, `cmake/stm32f722.ld`, `cmake/stm32f722_config.ld`,
+  `cmake/components/f4-component-sections.ld`) has `KEEP(*(.rodata.bobflight_board_id))` inside `.text`,
+  so `--gc-sections` cannot drop it. It sits in `.rodata` after the vector table, inside the main
+  application flash window (on Matek F722-PX, after the reserved settings sectors), and never in the
+  vector table or configuration sectors.
+- New STM32F722/F745 boards added only as `boards/<board_id>.yaml` get their stamp automatically.
+
+### Verification
+
+- `scripts/board_identity_stamp.py verify <image.hex> --board <board_id> [--profile <image_profile>]`
+  parses the Intel HEX, finds the magic, checks version, size, NUL-terminated strings and CRC-32, and
+  requires exactly one record whose `(board_id, mcu, image_profile)` matches the board definition.
+- It runs after every ARM `bobflight.elf` link that produces a HEX, inside
+  `tools/build_f405_usb_diagnostic.py`, in `scripts/publish_target_image.py`, and for every HEX written
+  by `scripts/build_all_boards.py` (which records the stamp in `boards.json`).
+- Unit tests: `tests/test_board_identity_stamp.py` (dummy host suite). `tests/test_new_f7_board_zero_c_edits.py`
+  also checks the stamp of synthesized new F7 boards.
+
+### Configurator Flasher behavior
+
+`bobflight-configurator/ui/src/flasher/hexBoardStamp.ts` reads the record from the loaded HEX:
+
+- **Valid and matching** the selected board: accepted; the Flasher shows
+  `verified board_id <id>, mcu <mcu>, image_profile <profile>` as the firmware file board marker.
+- **Valid but different** `board_id`, `mcu` or `image_profile`: flashing is blocked with an error naming
+  both the HEX's embedded identity and the selected target.
+- **Corrupt** (magic found but bad CRC, version, size, strings, truncation, or more than one record):
+  flashing is blocked with a "corrupt" error.
+- **Legacy / untagged** (no magic): the previous checks apply unchanged; the Flasher labels the file
+  `legacy/untagged` and says its board cannot be verified from the file.

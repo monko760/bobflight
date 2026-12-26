@@ -18,12 +18,23 @@ from unittest.mock import patch
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / 'scripts'))
 import build_all_boards as allb  # noqa: E402
+import board_identity_stamp as stamp  # noqa: E402
 
 YAML_IDS = sorted(p.stem for p in (ROOT / 'boards').glob('*.yaml'))
 
 
+def hex_record(kind, address, data):
+    raw = bytes([len(data)]) + address.to_bytes(2, 'big') + bytes([kind]) + data
+    return ':' + (raw + bytes([-sum(raw) & 255])).hex().upper()
+
+
 def fake_image(entry, work, log, jobs, dest):
-    dest.write_text(':020000040800F2\n:0400000000000108F3\n:00000001FF\n')
+    # Wave 3 Step 2: fake device images carry the board's embedded identity stamp.
+    ident = stamp.expected_identity(entry['board_id'])
+    rec = stamp.encode_record(ident['board_id'], ident['mcu'], ident['image_profile'])
+    lines = [hex_record(4, 0, b'\x08\x00'), hex_record(0, 0, bytes.fromhex('00000108'))]
+    lines += [hex_record(0, 0x100 + i, rec[i:i + 16]) for i in range(0, len(rec), 16)]
+    dest.write_text('\n'.join(lines + [':00000001FF']) + '\n')
     if entry['recipe'] == 'main':
         dest.with_name(dest.name + '.json').write_text('{}\n')
 

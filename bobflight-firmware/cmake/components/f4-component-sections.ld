@@ -3,7 +3,7 @@
 _estack = ORIGIN(RAM) + LENGTH(RAM);
 SECTIONS {
   .isr_vector ORIGIN(FLASH) : { KEEP(*(.isr_vector)) } > FLASH
-  .text : { *(.text .text.*) *(.rodata .rodata.*) *(.glue_7 .glue_7t) } > FLASH
+  .text : { *(.text .text.*) KEEP(*(.rodata.bobflight_board_id)) *(.rodata .rodata.*) *(.glue_7 .glue_7t) } > FLASH
   .ARM.extab : { *(.ARM.extab*) } > FLASH
   .ARM.exidx : { *(.ARM.exidx*) } > FLASH
   /* Newlib may emit DWARF unwind records even for C memcpy. Keep bounded in flash. */

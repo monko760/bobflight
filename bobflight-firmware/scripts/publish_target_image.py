@@ -12,6 +12,7 @@ import tempfile
 from pathlib import Path
 from target_registry import TargetRegistry
 from check_tmotor_image import validate
+import board_identity_stamp
 
 def publish(target, image, output):
     registry=TargetRegistry()
@@ -23,6 +24,7 @@ def publish(target, image, output):
         snapshot=Path(temporary)/'image.hex'
         snapshot.write_bytes(payload)
         count,end,digest=validate(snapshot,target) # Unknown image policies fail closed.
+        board_identity_stamp.verify(snapshot,target) # Exactly one valid embedded board stamp.
     repo=registry.root.parent
     commit=subprocess.check_output(['git','-C',str(repo),'rev-parse','HEAD'],text=True).strip()
     dirty=bool(subprocess.check_output(['git','-C',str(repo),'status','--porcelain','--untracked-files=no'],text=True).strip())

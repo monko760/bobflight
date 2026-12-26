@@ -17,6 +17,10 @@ import {
   protocolFlasherReady,
   tryBindProtocolFlasher,
   validateFirmwareForBoard,
+  readHexBoardStamp,
+  hexBoardStampLabel,
+  HEX_STAMP_LEGACY_NOTE,
+  HEX_STAMP_VERIFIED_NOTE,
   webUsbUnavailableReason,
   type BoardId,
   type FlashPhase,
@@ -315,6 +319,7 @@ export function FlasherPage({ onBusyChange }: { onBusyChange?: (busy: boolean) =
     () => customProblem ?? validateFirmwareForBoard(parsed, boardId, fileName),
     [parsed, boardId, fileName, customProblem],
   );
+  const hexStamp = useMemo(() => (parsed && !parseError ? readHexBoardStamp(parsed) : null), [parsed, parseError]);
 
   const flashing = busy || IN_PROGRESS.has(progress.phase);
   useEffect(() => { setManualBoardConfirmed(false); }, [boardId, fileName, identityRead]);
@@ -885,10 +890,10 @@ export function FlasherPage({ onBusyChange }: { onBusyChange?: (busy: boolean) =
             Flight controller reports: board_id <code id="fc-board-id">{idView.boardId}</code>
             {" · "}board_target <code id="fc-board-target">{idView.target}</code>
             {" · "}board_mcu <code id="fc-board-mcu">{idView.mcu}</code>
-            {" · "}firmware file board marker <code id="hex-board-marker">{idGate.hexMarker}</code>
+            {" · "}firmware file board marker <code id="hex-board-marker">{hexStamp ? hexBoardStampLabel(hexStamp) : idGate.hexMarker}</code>
           </p>
           <p className="muted" id="hex-checks-performed">
-            {HEX_CHECKS_PERFORMED}
+            {hexStamp?.status === "valid" ? HEX_STAMP_VERIFIED_NOTE : hexStamp?.status === "corrupt" ? "The embedded board identity record is corrupt." : HEX_CHECKS_PERFORMED}
           </p>
           {idView.note && <p className="muted" id="board-identity-note">{idView.note}</p>}
           {idView.canRetry && connectionStatus === "connected" && (
@@ -957,7 +962,7 @@ export function FlasherPage({ onBusyChange }: { onBusyChange?: (busy: boolean) =
               </div>
             )}
             {parsed && !parseError && !validationError && (
-              <p className="muted" style={{ marginTop: "0.35rem" }}>{HEX_CHECKS_PERFORMED}</p>
+              <p className="muted" style={{ marginTop: "0.35rem" }} id="hex-stamp-note">{hexStamp?.status === "valid" ? HEX_STAMP_VERIFIED_NOTE : hexStamp?.status === "untagged" ? HEX_STAMP_LEGACY_NOTE : HEX_CHECKS_PERFORMED}</p>
             )}
           </div>
         </div>

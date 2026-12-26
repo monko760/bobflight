@@ -185,6 +185,8 @@ if(BOBFLIGHT_HOST_SMOKE AND NOT CMAKE_CROSSCOMPILING)
   if(BOBFLIGHT_BOARD STREQUAL "dummy")
     add_test(NAME new_f7_board_zero_c_edits COMMAND ${Python3_EXECUTABLE} ${CMAKE_SOURCE_DIR}/tests/test_new_f7_board_zero_c_edits.py)
     set_tests_properties(new_f7_board_zero_c_edits PROPERTIES TIMEOUT 1800 RUN_SERIAL TRUE)
+    # Wave 3 Step 2: embedded HEX board identity stamp encode/decode and rejection cases.
+    add_test(NAME board_identity_stamp COMMAND ${Python3_EXECUTABLE} ${CMAKE_SOURCE_DIR}/tests/test_board_identity_stamp.py)
   endif()
   add_executable(bobflight_capture_test src/flight/blackbox_capture.c src/flight/flight_recorder.c src/flight/pid.c src/flight/filter.c src/flight/config.c tests/host_blackbox_capture.c)
   target_link_libraries(bobflight_capture_test m)
@@ -1005,11 +1007,32 @@ else()
     ${BF_TUSB_ROOT}/src/portable/synopsys/dwc2/dwc2_common.c
     src/usb/usb_descriptors.c)
 
+# Wave 3 Step 2: embedded board identity stamp (generated, CRC-32 computed at configure time).
+set(BOBFLIGHT_BOARD_STAMP "${CMAKE_BINARY_DIR}/generated/board/board_identity_stamp.c")
+execute_process(
+  COMMAND "${Python3_EXECUTABLE}" "${CMAKE_SOURCE_DIR}/scripts/board_identity_stamp.py" generate
+          --board "${BOBFLIGHT_BOARD}" -o "${BOBFLIGHT_BOARD_STAMP}"
+  RESULT_VARIABLE _bf_stamp_rc OUTPUT_VARIABLE _bf_stamp_out ERROR_VARIABLE _bf_stamp_err)
+if(NOT _bf_stamp_rc EQUAL 0)
+  message(FATAL_ERROR "board_identity_stamp.py failed for ${BOBFLIGHT_BOARD}: ${_bf_stamp_out} ${_bf_stamp_err}")
+endif()
+add_custom_command(
+  OUTPUT "${BOBFLIGHT_BOARD_STAMP}"
+  COMMAND "${Python3_EXECUTABLE}" "${CMAKE_SOURCE_DIR}/scripts/board_identity_stamp.py" generate
+          --board "${BOBFLIGHT_BOARD}" -o "${BOBFLIGHT_BOARD_STAMP}"
+  DEPENDS "${CMAKE_SOURCE_DIR}/boards/${BOBFLIGHT_BOARD}.yaml" "${CMAKE_SOURCE_DIR}/scripts/board_identity_stamp.py"
+          "${CMAKE_SOURCE_DIR}/scripts/board_def.py"
+  COMMENT "BobFlight board identity stamp -> ${BOBFLIGHT_BOARD_STAMP}"
+  VERBATIM)
+add_custom_target(bobflight_board_stamp DEPENDS "${BOBFLIGHT_BOARD_STAMP}")
+
   add_executable(bobflight.elf
+    "${BOBFLIGHT_BOARD_STAMP}"
     ${BF_COMMON_SOURCES}
     ${BF_HAL_SOURCES}
     ${BF_TUSB_SOURCES})
   add_dependencies(bobflight.elf bobflight_pins_gen)
+  add_dependencies(bobflight.elf bobflight_board_stamp)
   target_compile_definitions(bobflight.elf PRIVATE
     BOBFLIGHT_ACCEL_BENCH_RELAXED=$<BOOL:${BOBFLIGHT_ACCEL_BENCH_RELAXED}>
     BOBFLIGHT_MCU=1
@@ -1084,6 +1107,10 @@ else()
       add_custom_target(check_bootloader_image
         COMMAND "${Python3_EXECUTABLE}" "${CMAKE_SOURCE_DIR}/scripts/check_tmotor_image.py" "${CMAKE_BINARY_DIR}/bobflight.hex" "${BOBFLIGHT_BOARD}"
         DEPENDS bobflight.elf VERBATIM)
+      add_custom_command(TARGET bobflight.elf POST_BUILD
+        COMMAND "${Python3_EXECUTABLE}" "${CMAKE_SOURCE_DIR}/scripts/board_identity_stamp.py" verify
+                "${CMAKE_BINARY_DIR}/bobflight.hex" --board "${BOBFLIGHT_BOARD}"
+        VERBATIM)
     endif()
     if(BOBFLIGHT_BOARD STREQUAL "tmotor_f7_v2")
       add_custom_command(TARGET bobflight.elf POST_BUILD

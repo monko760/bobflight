@@ -36,3 +36,4 @@ export {
 } from "./createFlasher";
 export { tryBindProtocolFlasher } from "./protocolBridge";
 export { validateFirmwareForBoard, HEX_CHECKS_PERFORMED } from "./firmwareValidation";
+export { readHexBoardStamp, hexBoardStampProblem, hexBoardStampLabel, HEX_STAMP_LEGACY_NOTE, HEX_STAMP_VERIFIED_NOTE } from "./hexBoardStamp";

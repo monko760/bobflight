@@ -238,6 +238,7 @@ jobs:
           npm --prefix protocol run test:hex-validation
           npm --prefix protocol run test:bootloader
           npm --prefix ui run test:firmware-validation
+          npm --prefix ui run test:flasher-hex-identity
           npm --prefix ui run test:flasher-journey
           npm --prefix ui run test:safer-flashing
           npm --prefix ui run test:diagnostic-console

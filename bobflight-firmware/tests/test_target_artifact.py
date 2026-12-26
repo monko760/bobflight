@@ -11,6 +11,7 @@ from pathlib import Path
 from unittest.mock import patch
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]/'scripts'))
 import publish_target_image as publisher
+import board_identity_stamp
 
 def record(kind,address,data):
     raw=bytes([len(data)])+address.to_bytes(2,'big')+bytes([kind])+data
@@ -21,6 +22,9 @@ def fixture():
     body[:8]=struct.pack('<II',0x20010000,0x08000081)
     marker=b'tmotor_f7_v2\x000.2.0-prototype-tmotorf7v2-sensor2-bl1-calstore2-flightdev1\x00'
     body[8:8+len(marker)]=marker
+    # Wave 3 Step 2: published images must carry the embedded board identity stamp.
+    stamp=board_identity_stamp.encode_record('tmotor_f7_v2','stm32f722','main')
+    body[0x90:0x90+len(stamp)]=stamp
     return (record(4,0,b'\x08\x00')+''.join(record(0,i,body[i:i+16]) for i in range(0,len(body),16))+record(1,0,b'')).encode()
 
 class ArtifactTests(unittest.TestCase):
