@@ -21,6 +21,7 @@
 #include "flight/mixer.h"
 #include "flight/config.h"
 #include "flight/throttle_shaping.h"
+#include "flight/motor_output_limit.h"
 #include "flight/rates.h"
 #include "flight/arming.h"
 #include "flight/failsafe.h"
@@ -411,6 +412,9 @@ void loop_mixer_dshot(void)
         }
     } else {
         mixer_update(&g_pid, throttle, g_motors);
+        /* P5: armed flight output (normal flight, failsafe HOLD and LAND). Bench tests and
+         * switch output only run disarmed and replace the result below; disarmed / DROP are 0. */
+        motor_output_limit_apply(g_motors);
     }
     if(bench_motor) {
         if(arming_state()==ARM_ARMED || !hal_usb_cdc_connected() || !dshot_is_healthy() || gyro_manual_calibration_active()) {bench_motor=0;bench_seq_step=0;}

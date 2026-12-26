@@ -38,7 +38,7 @@
 #define V13_BYTES CONFIG_STORE_PAYLOAD_BYTES_V13
 #define LAYOUT_OFFSET 256u
 /* Bytes this firmware's layout defines. Each appended setting raises this. */
-#define LAYOUT_BYTES 688u
+#define LAYOUT_BYTES 700u
 /* Bytes the pre-N6 base mode rows occupy: modes 0..3 at 80..111, p[77] == 4. */
 #define BASE_MODE_COUNT 4u
 /* N4 failsafe settings, appended after the N3 layout (260). */
@@ -110,9 +110,15 @@ _Static_assert(AGD_OFFSET==P2_LAYOUT_BYTES&&AGD_OFFSET+CONFIG_PROFILE_COUNT*AGD_
  * (0 off, 1 scale, 2 clip), throttle_limit_percent, throttle_boost. */
 #define TS_OFFSET 628u
 #define TS_PROFILE_BYTES 20u
-_Static_assert(TS_OFFSET==P3_LAYOUT_BYTES&&TS_OFFSET+CONFIG_PROFILE_COUNT*TS_PROFILE_BYTES==LAYOUT_BYTES,"P4 appends 3 x 5 x 4 bytes: 628 -> 688");
+_Static_assert(TS_OFFSET==P3_LAYOUT_BYTES&&TS_OFFSET+CONFIG_PROFILE_COUNT*TS_PROFILE_BYTES==688u,"P4 appends 3 x 5 x 4 bytes: 628 -> 688");
+#define P4_LAYOUT_BYTES 688u
+/* P5 motor output limit, appended after the P4 layout (688): one float32 LE per PID profile
+ * (profile 1 at 688, 2 at 692, 3 at 696), whole percent 25..100. */
+#define MOL_OFFSET 688u
+#define MOL_PROFILE_BYTES 4u
+_Static_assert(MOL_OFFSET==P4_LAYOUT_BYTES&&MOL_OFFSET+CONFIG_PROFILE_COUNT*MOL_PROFILE_BYTES==LAYOUT_BYTES,"P5 appends 3 x 4 bytes: 688 -> 700");
 _Static_assert(CONFIG_RATE_PROFILE_KEY_COUNT==9u+CONFIG_THROTTLE_SHAPING_COUNT,"P4 rate profile contents");
-_Static_assert(CONFIG_PID_PROFILE_KEY_COUNT==17u+CONFIG_ANTIGRAVITY_DMIN_COUNT,"P3 profile contents");
+_Static_assert(CONFIG_PID_PROFILE_KEY_COUNT==17u+CONFIG_ANTIGRAVITY_DMIN_COUNT+1u,"P5 profile contents");
 
 _Static_assert(LAYOUT_OFFSET==V13_BYTES,"schema 14 extension starts right after the schema 13 bytes");
 _Static_assert(LAYOUT_BYTES<=PAYLOAD_BYTES&&LAYOUT_BYTES%4u==0u,"layout must fit the schema 14 payload");
@@ -272,6 +278,11 @@ static void extension_upgrade(uint8_t *p,uint32_t stored_layout){
   for(unsigned n=1;n<=CONFIG_PROFILE_COUNT;n++)
    for(unsigned i=0;i<CONFIG_THROTTLE_SHAPING_COUNT;i++){float d=0.f;(void)config_throttle_shaping_default(config_throttle_shaping_key_name(i),&d);putfloat(p+TS_OFFSET+(n-1u)*TS_PROFILE_BYTES+4u*i,d);}
  }
+ /* P5: pre-P5 layouts (688 and every shorter one) and schema 13 load motor_output_limit 100
+  * (no limit) in all three PID profiles. */
+ if(stored_layout<=MOL_OFFSET){
+  for(unsigned n=1;n<=CONFIG_PROFILE_COUNT;n++){float d=0.f;(void)config_motor_output_limit_default(&d);putfloat(p+MOL_OFFSET+(n-1u)*MOL_PROFILE_BYTES,d);}
+ }
  put32(p+LAYOUT_OFFSET,LAYOUT_BYTES);
 }
 static void encode_extension(uint8_t *p){
@@ -300,6 +311,7 @@ static void encode_extension(uint8_t *p){
   for(unsigned i=0;i<CONFIG_ANTIGRAVITY_DMIN_COUNT;i++){float f=0.f;(void)config_profile_get(n,config_antigravity_dmin_key_name(i),&f);putfloat(p+AGD_OFFSET+(n-1u)*AGD_PROFILE_BYTES+4u*i,f);}
  for(unsigned n=1;n<=CONFIG_PROFILE_COUNT;n++)
   for(unsigned i=0;i<CONFIG_THROTTLE_SHAPING_COUNT;i++){float f=0.f;(void)config_profile_get(n,config_throttle_shaping_key_name(i),&f);putfloat(p+TS_OFFSET+(n-1u)*TS_PROFILE_BYTES+4u*i,f);}
+ for(unsigned n=1;n<=CONFIG_PROFILE_COUNT;n++){float f=0.f;(void)config_profile_get(n,"motor_output_limit",&f);putfloat(p+MOL_OFFSET+(n-1u)*MOL_PROFILE_BYTES,f);}
 }
 /* N4 fields: validated on the upgraded image (missing fields already defaulted). */
 static bool failsafe_fields_valid(const uint8_t *p){
@@ -376,6 +388,14 @@ static bool throttle_shaping_fields_valid(const uint8_t *p){
   for(unsigned i=0;i<CONFIG_THROTTLE_SHAPING_COUNT;i++)if(!config_throttle_shaping_value_valid(config_throttle_shaping_key_name(i),getfloat(p+TS_OFFSET+(n-1u)*TS_PROFILE_BYTES+4u*i)))return false;
  return true;
 }
+/* P5: motor_output_limit of all three PID profiles. */
+static void restore_motor_output_limit(const uint8_t *p){
+ for(unsigned n=1;n<=CONFIG_PROFILE_COUNT;n++)(void)config_profile_set(n,"motor_output_limit",getfloat(p+MOL_OFFSET+(n-1u)*MOL_PROFILE_BYTES));
+}
+static bool motor_output_limit_fields_valid(const uint8_t *p){
+ for(unsigned n=1;n<=CONFIG_PROFILE_COUNT;n++)if(!config_motor_output_limit_value_valid(getfloat(p+MOL_OFFSET+(n-1u)*MOL_PROFILE_BYTES)))return false;
+ return true;
+}
 static void restore_crsf_telemetry(const uint8_t *p){(void)config_crsf_telemetry_set(p[CRSF_TELEMETRY_OFFSET]);}
 static void restore_level(const uint8_t *p){
  static const char *const lk[4]={"angle_limit_deg","angle_strength","angle_max_rate_dps","horizon_transition_pct"};
@@ -427,7 +447,7 @@ static bool encode(uint8_t p[PAYLOAD_BYTES]){
   for(unsigned i=0;i<4;i++){float r;if(!config_get_key(rk[i],&r))return false;putfloat(p+212+i*4,r);}}
  put32(p+MOTOR_DIRECTION_OFFSET,(uint32_t)config_motor_direction());
  encode_extension(p);
- float values[18];mode_config_t modes[MODE_COUNT];return decode(p,values,modes)&&accel_decode_valid(p)&&extras_valid(p)&&!extension_error(p)&&failsafe_fields_valid(p)&&beacon_fields_valid(p)&&level_fields_valid(p)&&crsf_telemetry_field_valid(p)&&pid_extras_fields_valid(p)&&profile_fields_valid(p)&&antigravity_dmin_fields_valid(p)&&throttle_shaping_fields_valid(p);
+ float values[18];mode_config_t modes[MODE_COUNT];return decode(p,values,modes)&&accel_decode_valid(p)&&extras_valid(p)&&!extension_error(p)&&failsafe_fields_valid(p)&&beacon_fields_valid(p)&&level_fields_valid(p)&&crsf_telemetry_field_valid(p)&&pid_extras_fields_valid(p)&&profile_fields_valid(p)&&antigravity_dmin_fields_valid(p)&&throttle_shaping_fields_valid(p)&&motor_output_limit_fields_valid(p);
 }
 static const char *store_error(config_store_result_t r){switch(r){case CONFIG_STORE_EMPTY:return "empty";case CONFIG_STORE_UNSUPPORTED:return "unsupported";case CONFIG_STORE_INVALID:return "invalid_record";case CONFIG_STORE_INCOMPATIBLE:return "fresh_install_required";case CONFIG_STORE_IO_ERROR:return "storage_io";default:return "none";}}
 static bool safe_to_change(void){
@@ -439,7 +459,7 @@ static bool safe_to_change(void){
 /* F2: mirror the load state into arming (settings-not-loaded). */
 static void sync_settings_ok(void){arming_set_settings_ok(!load_error);}
 bool persist_load_failed(void){return load_error;}
-void persist_init(void){config_init();config_failsafe_defaults();config_beacon_defaults();config_level_defaults();config_crsf_telemetry_defaults();config_pid_extras_defaults();config_antigravity_dmin_defaults();config_throttle_shaping_defaults();loop_rate_setting_defaults();mode_range_init();(void)crsf_set_map("AETR");have_saved=false;load_error=false;newer_layout=false;stored_schema=0;last_error="none";memset(saved,0,sizeof(saved));sync_settings_ok();}
+void persist_init(void){config_init();config_failsafe_defaults();config_beacon_defaults();config_level_defaults();config_crsf_telemetry_defaults();config_pid_extras_defaults();config_antigravity_dmin_defaults();config_throttle_shaping_defaults();config_motor_output_limit_defaults();loop_rate_setting_defaults();mode_range_init();(void)crsf_set_map("AETR");have_saved=false;load_error=false;newer_layout=false;stored_schema=0;last_error="none";memset(saved,0,sizeof(saved));sync_settings_ok();}
 static bool persist_load_record(void);
 bool persist_load(void){
  if(!safe_to_change())return false;
@@ -462,7 +482,7 @@ static bool persist_load_record(void){
   extension_upgrade(p,get32(p+LAYOUT_OFFSET));
  }else{last_error="invalid_record";load_error=true;return false;}
  float values[18];mode_config_t modes[MODE_COUNT];
- if(!decode(p,values,modes)||!extras_valid(p)||!failsafe_fields_valid(p)||!beacon_fields_valid(p)||!level_fields_valid(p)||!crsf_telemetry_field_valid(p)||!pid_extras_fields_valid(p)||!profile_fields_valid(p)||!antigravity_dmin_fields_valid(p)||!throttle_shaping_fields_valid(p)){last_error="invalid_settings";load_error=true;return false;}
+ if(!decode(p,values,modes)||!extras_valid(p)||!failsafe_fields_valid(p)||!beacon_fields_valid(p)||!level_fields_valid(p)||!crsf_telemetry_field_valid(p)||!pid_extras_fields_valid(p)||!profile_fields_valid(p)||!antigravity_dmin_fields_valid(p)||!throttle_shaping_fields_valid(p)||!motor_output_limit_fields_valid(p)){last_error="invalid_settings";load_error=true;return false;}
  if(!accel_decode_valid(p)){last_error="invalid_settings";load_error=true;return false;}
  /* Reject unsupported control selection before mutating other settings */
  if(p[79]!=CONTROL_MODE_ANGLE&&p[79]!=CONTROL_MODE_ACRO&&p[79]!=CONTROL_MODE_HORIZON){last_error="invalid_settings";load_error=true;return false;}
@@ -501,6 +521,7 @@ static bool persist_load_record(void){
  restore_pid_extras(p);
  restore_antigravity_dmin(p);
  restore_throttle_shaping(p);
+ restore_motor_output_limit(p);
  restore_profiles(p);
  failsafe_reset_rx_link();rx_init();memcpy(saved,p,sizeof(saved));have_saved=true;load_error=false;stored_schema=schema;last_error="none";
  return true;

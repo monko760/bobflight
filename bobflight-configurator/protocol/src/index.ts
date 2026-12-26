@@ -258,3 +258,6 @@ export { DEFAULTS_REPLY_IDLE_MS } from "./client";
 export { ACCEL_CAL_SAVED_PREFIX, ACCEL_CAL_SAVED_UNKNOWN, readAccelCalSaved, type AccelCalSaved } from "./accel-cal-saved";
 export * from "./throttle-shaping";
 export { MockThrottleShaping } from "./throttle-shaping-mock";
+export * from "./motor-output-limit";
+export { MockMotorOutputLimit } from "./motor-output-limit-mock";
+export { STORAGE_SCOPE_V14_P5 } from "./storage";

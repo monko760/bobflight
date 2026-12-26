@@ -38,6 +38,8 @@ import { MockProfiles } from "./profiles-mock";
 import { MockAntigravityDmin } from "./antigravity-dmin-mock";
 import { MockThrottleShaping, throttleShapingDefaultValue, formatThrottleShapingValue } from "./throttle-shaping-mock";
 import { isThrottleShapingKey, scopeHasThrottleShaping } from "./throttle-shaping";
+import { MockMotorOutputLimit } from "./motor-output-limit-mock";
+import { scopeHasMotorOutputLimit, MOTOR_OUTPUT_LIMIT_DEFAULT } from "./motor-output-limit";
 import { formatFw9g } from "./level-tuning-mock";
 import { PID_EXTRAS_DEFAULTS, PID_EXTRAS_KEYS, isPidExtrasKey, profileSelectorFor, scopeHasProfiles, scopeHasAntigravityDmin, isAntigravityDminKey, ANTIGRAVITY_DMIN_DEFAULTS } from "./storage";
 import { LEVEL_TUNING_KEYS } from "./storage";
@@ -158,12 +160,14 @@ export class MockSerial extends EventEmitter {
   private readonly antigravityDmin = new MockAntigravityDmin();
   /** P4 throttle shaping (schema 14, scope ...,antigravity_dmin,throttle_shaping). Live = active rate profile. */
   private readonly throttleShaping = new MockThrottleShaping();
+  /** P5 motor output limit (schema 14, scope ...,throttle_shaping,motor_output_limit). Live = active PID profile. */
+  private readonly motorOutputLimit = new MockMotorOutputLimit();
   /** P2 PID and rate profiles (schema 14, scope ...,pid_extras,profiles). The live values stay in settings / pidExtras. */
   private readonly profiles = new MockProfiles({
-    read: (k) => (isThrottleShapingKey(k) ? this.throttleShaping.value(k) : isAntigravityDminKey(k) ? this.antigravityDmin.value(k) : isPidExtrasKey(k) ? this.pidExtras.value(k) : this.settings[k as SettingsKey]),
-    write: (k, v) => { if (isThrottleShapingKey(k)) this.throttleShaping.setValue(k, v); else if (isAntigravityDminKey(k)) this.antigravityDmin.setValue(k, v); else if (isPidExtrasKey(k)) this.pidExtras.setValue(k, v); else this.settings[k as SettingsKey] = v; },
-    defaultValue: (k) => (isThrottleShapingKey(k) ? throttleShapingDefaultValue(k) : isAntigravityDminKey(k) ? ANTIGRAVITY_DMIN_DEFAULTS[k] : isPidExtrasKey(k) ? PID_EXTRAS_DEFAULTS[k] : DEFAULT_SETTING_VALUES[k as SettingsKey]),
-    format: (k, v) => (isThrottleShapingKey(k) ? formatThrottleShapingValue(k, v) : isAntigravityDminKey(k) || isPidExtrasKey(k) ? formatFw9g(v) : formatFwFloat(v)),
+    read: (k) => (k === 'motor_output_limit' ? this.motorOutputLimit.value() : isThrottleShapingKey(k) ? this.throttleShaping.value(k) : isAntigravityDminKey(k) ? this.antigravityDmin.value(k) : isPidExtrasKey(k) ? this.pidExtras.value(k) : this.settings[k as SettingsKey]),
+    write: (k, v) => { if (k === 'motor_output_limit') this.motorOutputLimit.setValue(v); else if (isThrottleShapingKey(k)) this.throttleShaping.setValue(k, v); else if (isAntigravityDminKey(k)) this.antigravityDmin.setValue(k, v); else if (isPidExtrasKey(k)) this.pidExtras.setValue(k, v); else this.settings[k as SettingsKey] = v; },
+    defaultValue: (k) => (k === 'motor_output_limit' ? MOTOR_OUTPUT_LIMIT_DEFAULT : isThrottleShapingKey(k) ? throttleShapingDefaultValue(k) : isAntigravityDminKey(k) ? ANTIGRAVITY_DMIN_DEFAULTS[k] : isPidExtrasKey(k) ? PID_EXTRAS_DEFAULTS[k] : DEFAULT_SETTING_VALUES[k as SettingsKey]),
+    format: (k, v) => (k === 'motor_output_limit' ? String(Math.round(v)) : isThrottleShapingKey(k) ? formatThrottleShapingValue(k, v) : isAntigravityDminKey(k) || isPidExtrasKey(k) ? formatFw9g(v) : formatFwFloat(v)),
   });
   private readonly scopeText: string;
   private scope(): string { return this.scopeText; }
@@ -341,7 +345,7 @@ export class MockSerial extends EventEmitter {
     });
     /* P2: all six profiles, then the active selectors, as the last block. */
     /* P3 keys are listed only when the scope advertises antigravity_dmin (pre-P3 firmware has none). */
-    if (profiles) lines.push(...this.profiles.exportLines(full).filter((l) => (scopeHasAntigravityDmin(this.scope()) || !/^set (?:antigravity_|d_min_)/.test(l)) && (scopeHasThrottleShaping(this.scope()) || !/^set throttle_/.test(l))));
+    if (profiles) lines.push(...this.profiles.exportLines(full).filter((l) => (scopeHasAntigravityDmin(this.scope()) || !/^set (?:antigravity_|d_min_)/.test(l)) && (scopeHasThrottleShaping(this.scope()) || !/^set throttle_/.test(l)) && (scopeHasMotorOutputLimit(this.scope()) || !/^set motor_output_limit /.test(l))));
     lines.push("# config_end: 1");
     return lines.join("\r\n") + "\r\n";
   }
@@ -398,6 +402,7 @@ export class MockSerial extends EventEmitter {
     this.pidExtras.reset();
     this.antigravityDmin.reset();
     this.throttleShaping.reset();
+    this.motorOutputLimit.reset();
     this.profiles.reset();
     this.storageState = "saved";
     this.dshotKbps = 300;
@@ -532,6 +537,7 @@ export class MockSerial extends EventEmitter {
     {const bc=this.beaconSettings.handle(line,this.armed,this.bench.active);if(bc!==null){if(line.startsWith("set ")&&!restoreReplyFailed(bc))this.markDirty();this.emitData(bc);return;}}
     {const lt=this.levelTuning.handle(line,this.armed,this.bench.active);if(lt!==null){if(line.startsWith("set ")&&!restoreReplyFailed(lt))this.markDirty();this.emitData(lt);return;}}
     {const ct=this.crsfTelemetry.handle(line,this.armed,this.bench.active);if(ct!==null){if(line.startsWith("set ")&&!restoreReplyFailed(ct))this.markDirty();this.emitData(ct);return;}}
+    if(scopeHasMotorOutputLimit(this.scope())){const mo=this.motorOutputLimit.handle(line,this.armed,this.bench.active);if(mo!==null){if(line.startsWith("set ")&&!restoreReplyFailed(mo))this.markDirty();this.emitData(mo);return;}}
     if(scopeHasThrottleShaping(this.scope())){const ts=this.throttleShaping.handle(line,this.armed,this.bench.active);if(ts!==null){if(line.startsWith("set ")&&!restoreReplyFailed(ts))this.markDirty();this.emitData(ts);return;}}
     if(scopeHasAntigravityDmin(this.scope())){const ag=this.antigravityDmin.handle(line,this.armed,this.bench.active);if(ag!==null){if(line.startsWith("set ")&&!restoreReplyFailed(ag))this.markDirty();this.emitData(ag);return;}}
     {const pe=this.pidExtras.handle(line,this.armed,this.bench.active);if(pe!==null){if(line.startsWith("set ")&&!restoreReplyFailed(pe))this.markDirty();this.emitData(pe);return;}}

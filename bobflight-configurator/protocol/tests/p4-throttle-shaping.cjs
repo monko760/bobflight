@@ -30,17 +30,18 @@ const getVal = async (client, k) => (await client.sendRaw('get ' + k)).trim().sp
 
 test('scope: 36 tokens, ends ,throttle_shaping; pre-P4 scopes stay accepted', () => {
   assert.equal(P4, P3 + ',throttle_shaping');
-  assert.equal(p.STORAGE_SCOPE_V14, P4);
+  assert.equal(p.STORAGE_SCOPE_V14, P4 + ',motor_output_limit');
   assert.equal(P4.split(',').length, 36);
-  assert.equal(p.STORAGE_SCOPE_V14_ACCEPTED.length, 10);
+  assert.equal(p.STORAGE_SCOPE_V14_ACCEPTED.length, 11);
   for (const s of p.STORAGE_SCOPE_V14_ACCEPTED) {
     assert.equal(p.parseStorage(storage(s)).scope, s);
-    assert.equal(p.scopeHasThrottleShaping(s), s === P4, s);
+    assert.equal(p.scopeHasThrottleShaping(s), s === P4 || s === p.STORAGE_SCOPE_V14_P5, s);
   }
   assert.equal(p.scopeHasThrottleShaping(undefined), false);
   assert.throws(() => p.parseStorage(storage(P4 + ',throttle_shaping')));
-  assert.deepEqual(p.detectOlderFirmware(p.readVerifiedLiveStorage(storage(P3))).missingScopes, ['throttle_shaping']);
-  assert.equal(p.detectOlderFirmware(p.readVerifiedLiveStorage(storage(P4))), null);
+  assert.deepEqual(p.detectOlderFirmware(p.readVerifiedLiveStorage(storage(P3))).missingScopes, ['throttle_shaping', 'motor_output_limit']);
+  assert.deepEqual(p.detectOlderFirmware(p.readVerifiedLiveStorage(storage(P4))).missingScopes, ['motor_output_limit']);
+  assert.equal(p.detectOlderFirmware(p.readVerifiedLiveStorage(storage(p.STORAGE_SCOPE_V14_P5))), null);
 });
 
 test('keys: five P4 keys owned by rate_profile, defaults, bounds, enum tokens', () => {

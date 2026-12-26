@@ -26,19 +26,19 @@ const getNum = async (client, k) => Number((await client.sendRaw('get ' + k)).tr
 
 test('scope: 35 tokens, ends ,antigravity_dmin; pre-P3 scopes stay accepted', () => {
   assert.equal(P3, P2 + ',antigravity_dmin');
-  assert.equal(p.STORAGE_SCOPE_V14, P3 + ',throttle_shaping');
+  assert.equal(p.STORAGE_SCOPE_V14, P3 + ',throttle_shaping,motor_output_limit');
   assert.equal(P3.split(',').length, 35);
-  assert.equal(p.STORAGE_SCOPE_V14_ACCEPTED.length, 10);
-  for (const s of p.STORAGE_SCOPE_V14_ACCEPTED) { assert.equal(p.parseStorage(storage(s)).scope, s); assert.equal(p.scopeHasAntigravityDmin(s), s === P3 || s === p.STORAGE_SCOPE_V14_P4, s); }
+  assert.equal(p.STORAGE_SCOPE_V14_ACCEPTED.length, 11);
+  for (const s of p.STORAGE_SCOPE_V14_ACCEPTED) { assert.equal(p.parseStorage(storage(s)).scope, s); assert.equal(p.scopeHasAntigravityDmin(s), s === P3 || s === p.STORAGE_SCOPE_V14_P4 || s === p.STORAGE_SCOPE_V14_P5, s); }
   assert.equal(p.scopeHasAntigravityDmin(undefined), false);
   assert.throws(() => p.parseStorage(storage(P3 + ',antigravity_dmin')));
-  assert.deepEqual(p.detectOlderFirmware(p.readVerifiedLiveStorage(storage(P2))).missingScopes, ['antigravity_dmin', 'throttle_shaping']);
-  assert.deepEqual(p.detectOlderFirmware(p.readVerifiedLiveStorage(storage(P3))).missingScopes, ['throttle_shaping']);
+  assert.deepEqual(p.detectOlderFirmware(p.readVerifiedLiveStorage(storage(P2))).missingScopes, ['antigravity_dmin', 'throttle_shaping', 'motor_output_limit']);
+  assert.deepEqual(p.detectOlderFirmware(p.readVerifiedLiveStorage(storage(P3))).missingScopes, ['throttle_shaping', 'motor_output_limit']);
 });
 
 test('keys: seven P3 keys, all owned by pid_profile, defaults and bounds', () => {
   assert.deepEqual([...p.ANTIGRAVITY_DMIN_KEYS], KEYS);
-  assert.equal(p.PID_PROFILE_KEYS.length, 24);
+  assert.equal(p.PID_PROFILE_KEYS.length, 25);
   for (const k of KEYS) assert.equal(p.profileSelectorFor(k), 'pid_profile', k);
   assert.deepEqual({ ...p.ANTIGRAVITY_DMIN_DEFAULTS }, { antigravity_gain: 1, antigravity_cutoff_hz: 5, d_min_roll: 0, d_min_pitch: 0, d_min_yaw: 0, d_min_gain: 37, d_min_advance: 20 });
   for (const [k, v] of [['antigravity_gain', 1], ['antigravity_gain', 10], ['antigravity_cutoff_hz', 50], ['d_min_roll', 0.05], ['d_min_yaw', 5e-5], ['d_min_gain', 0], ['d_min_advance', 200]]) assert.equal(p.validateAntigravityDminValue(k, v), true, k + ' ' + v);

@@ -19,7 +19,7 @@ exe, board = sys.argv[1], sys.argv[2]
 P4 = ['throttle_mid', 'throttle_expo', 'throttle_limit_type', 'throttle_limit_percent', 'throttle_boost']
 DEFAULTS = {'throttle_mid': '50', 'throttle_expo': '0', 'throttle_limit_type': 'off',
             'throttle_limit_percent': '100', 'throttle_boost': '0'}
-SCOPE_END = ',pid_extras,profiles,antigravity_dmin,throttle_shaping'
+SCOPE_END = ',pid_extras,profiles,antigravity_dmin,throttle_shaping,motor_output_limit'
 
 
 def run(cmds, env=None):

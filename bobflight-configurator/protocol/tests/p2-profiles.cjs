@@ -26,19 +26,19 @@ async function withClient(options, fn) {
 const ok = async (client, line) => assert.match((await client.sendRaw(line)).trim(), /^ok /, line);
 
 test('scope: 34 tokens, ends ,profiles; pre-P2 scopes stay accepted and are flagged as older firmware', () => {
-  assert.equal(p.STORAGE_SCOPE_V14, P2 + ',antigravity_dmin,throttle_shaping');
+  assert.equal(p.STORAGE_SCOPE_V14, P2 + ',antigravity_dmin,throttle_shaping,motor_output_limit');
   assert.equal(P2, N12 + ',profiles');
   assert.equal(P2.split(',').length, 34);
-  for (const s of p.STORAGE_SCOPE_V14_ACCEPTED) { assert.equal(p.parseStorage(storage(s)).scope, s); assert.equal(p.scopeHasProfiles(s), s === P2 || s === p.STORAGE_SCOPE_V14_P3 || s === p.STORAGE_SCOPE_V14_P4); }
+  for (const s of p.STORAGE_SCOPE_V14_ACCEPTED) { assert.equal(p.parseStorage(storage(s)).scope, s); assert.equal(p.scopeHasProfiles(s), s === P2 || s === p.STORAGE_SCOPE_V14_P3 || s === p.STORAGE_SCOPE_V14_P4 || s === p.STORAGE_SCOPE_V14_P5); }
   assert.throws(() => p.parseStorage(storage(P2 + ',profiles')));
   assert.throws(() => p.parseStorage(storage(N12 + ',profile')));
   assert.equal(p.scopeHasProfiles(undefined), false);
-  assert.deepEqual(p.detectOlderFirmware(p.readVerifiedLiveStorage(storage(N12))).missingScopes, ['profiles', 'antigravity_dmin', 'throttle_shaping']);
-  assert.deepEqual(p.detectOlderFirmware(p.readVerifiedLiveStorage(storage(P2))).missingScopes, ['antigravity_dmin', 'throttle_shaping']);
+  assert.deepEqual(p.detectOlderFirmware(p.readVerifiedLiveStorage(storage(N12))).missingScopes, ['profiles', 'antigravity_dmin', 'throttle_shaping', 'motor_output_limit']);
+  assert.deepEqual(p.detectOlderFirmware(p.readVerifiedLiveStorage(storage(P2))).missingScopes, ['antigravity_dmin', 'throttle_shaping', 'motor_output_limit']);
 });
 
 test('profile contents: 17 PID keys, 9 rate keys, everything else shared', () => {
-  assert.equal(p.PID_PROFILE_KEYS.length, 24); /* 17 P2 keys + 7 P3 Anti-Gravity/D-Min keys */
+  assert.equal(p.PID_PROFILE_KEYS.length, 25); /* 17 P2 keys + 7 P3 Anti-Gravity/D-Min keys */
   assert.equal(p.RATE_PROFILE_KEYS.length, 14);
   for (const k of ['dterm_lpf_hz', 'pid_yaw_f', 'tpa_rate', 'tpa_breakpoint', 'iterm_relax', 'iterm_relax_cutoff_hz']) assert.equal(p.profileSelectorFor(k), 'pid_profile', k);
   for (const k of p.RATE_PROFILE_KEYS) assert.equal(p.profileSelectorFor(k), 'rate_profile', k);

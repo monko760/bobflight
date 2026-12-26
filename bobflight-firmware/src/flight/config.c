@@ -65,6 +65,8 @@ const char *config_key_name(size_t idx){if(idx<config_key_count())return g_confi
 static void profiles_reset(void);
 void config_throttle_shaping_defaults(void);
 bool config_is_throttle_shaping_key(const char *key);
+void config_motor_output_limit_defaults(void);
+bool config_is_motor_output_limit_key(const char *key);
 void config_defaults(void){
  g_cfg=g_defaults;
  g_motor_direction=MOTOR_DIRECTION_PROPS_OUT;
@@ -113,6 +115,7 @@ bool config_defaults_group(const char *group){
   if(!strcmp(k[i],"airmode"))g_cfg.airmode=(uint8_t)v;else *slot_for(k[i])=v;}
  /* P4: the throttle shaping keys belong to the active rate profile and reset with it. */
  if(!strcmp(group,"rates"))config_throttle_shaping_defaults();
+ /* P5: motor_output_limit is a Motors tab setting: defaults pid never touches it. */
  return true;
 }
 
@@ -420,7 +423,8 @@ unsigned config_iterm_relax_cutoff_hz(void){return (unsigned)g_pid_extras[6];}
 static const char *const g_pid_profile_keys[CONFIG_PID_PROFILE_KEY_COUNT]={
  "pid_roll_p","pid_roll_i","pid_roll_d","pid_pitch_p","pid_pitch_i","pid_pitch_d","pid_yaw_p","pid_yaw_i","pid_yaw_d",
  "dterm_lpf_hz","pid_roll_f","pid_pitch_f","pid_yaw_f","tpa_rate","tpa_breakpoint","iterm_relax","iterm_relax_cutoff_hz",
- "antigravity_gain","antigravity_cutoff_hz","d_min_roll","d_min_pitch","d_min_yaw","d_min_gain","d_min_advance"};
+ "antigravity_gain","antigravity_cutoff_hz","d_min_roll","d_min_pitch","d_min_yaw","d_min_gain","d_min_advance",
+ "motor_output_limit"};
 static const char *const g_rate_profile_keys[CONFIG_RATE_PROFILE_KEY_COUNT]={
  "rate_max_roll","rate_max_pitch","rate_max_yaw","rate_center_roll","rate_center_pitch","rate_center_yaw",
  "rate_expo_roll","rate_expo_pitch","rate_expo_yaw",
@@ -434,10 +438,11 @@ static int key_in(const char *const *keys,unsigned count,const char *key){
  for(unsigned i=0;i<count;i++)if(!strcmp(key,keys[i]))return (int)i;
  return -1;
 }
-static bool live_get(const char *key,float *out){return config_is_throttle_shaping_key(key)?config_throttle_shaping_get(key,out):config_is_antigravity_dmin_key(key)?config_antigravity_dmin_get(key,out):config_is_pid_extras_key(key)?config_pid_extras_get(key,out):config_get_key(key,out);}
-static bool live_set(const char *key,float v){return config_is_throttle_shaping_key(key)?config_throttle_shaping_set(key,v):config_is_antigravity_dmin_key(key)?config_antigravity_dmin_set(key,v):config_is_pid_extras_key(key)?config_pid_extras_set(key,v):config_set_key(key,v);}
+static bool live_get(const char *key,float *out){return config_is_motor_output_limit_key(key)?config_motor_output_limit_get(out):config_is_throttle_shaping_key(key)?config_throttle_shaping_get(key,out):config_is_antigravity_dmin_key(key)?config_antigravity_dmin_get(key,out):config_is_pid_extras_key(key)?config_pid_extras_get(key,out):config_get_key(key,out);}
+static bool live_set(const char *key,float v){return config_is_motor_output_limit_key(key)?config_motor_output_limit_set(v):config_is_throttle_shaping_key(key)?config_throttle_shaping_set(key,v):config_is_antigravity_dmin_key(key)?config_antigravity_dmin_set(key,v):config_is_pid_extras_key(key)?config_pid_extras_set(key,v):config_set_key(key,v);}
 bool config_profile_default(const char *key,float *out){
  if(key_in(g_pid_profile_keys,CONFIG_PID_PROFILE_KEY_COUNT,key)<0&&key_in(g_rate_profile_keys,CONFIG_RATE_PROFILE_KEY_COUNT,key)<0)return false;
+ if(config_is_motor_output_limit_key(key))return config_motor_output_limit_default(out);
  if(config_is_throttle_shaping_key(key))return config_throttle_shaping_default(key,out);
  return config_is_antigravity_dmin_key(key)?config_antigravity_dmin_default(key,out):config_is_pid_extras_key(key)?config_pid_extras_default(key,out):config_get_default_key(key,out);
 }
@@ -450,6 +455,7 @@ static void profiles_reset(void){
  config_pid_extras_defaults();
  config_antigravity_dmin_defaults();
  config_throttle_shaping_defaults();
+ config_motor_output_limit_defaults();
 }
 unsigned config_pid_profile(void){return g_pid_active+1u;}
 unsigned config_rate_profile(void){return g_rate_active+1u;}
@@ -567,3 +573,13 @@ unsigned config_throttle_expo(void){return (unsigned)g_ts[1];}
 unsigned config_throttle_limit_type(void){return (unsigned)g_ts[2];}
 unsigned config_throttle_limit_percent(void){return (unsigned)g_ts[3];}
 unsigned config_throttle_boost(void){return (unsigned)g_ts[4];}
+
+/* P5 motor output limit (see config.h). Live value = active PID profile. */
+static float g_motor_output_limit=100.f;
+bool config_is_motor_output_limit_key(const char *key){return key&&!strcmp(key,"motor_output_limit");}
+bool config_motor_output_limit_get(float *out){if(!out)return false;*out=g_motor_output_limit;return true;}
+bool config_motor_output_limit_default(float *out){if(!out)return false;*out=100.f;return true;}
+bool config_motor_output_limit_value_valid(float v){return isfinite(v)&&v==floorf(v)&&v>=25.f&&v<=100.f;}
+bool config_motor_output_limit_set(float v){if(!config_motor_output_limit_value_valid(v))return false;g_motor_output_limit=(float)(int)v;return true;}
+void config_motor_output_limit_defaults(void){g_motor_output_limit=100.f;}
+unsigned config_motor_output_limit(void){return (unsigned)g_motor_output_limit;}

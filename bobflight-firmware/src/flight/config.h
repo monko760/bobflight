@@ -226,7 +226,7 @@ unsigned config_iterm_relax_cutoff_hz(void);
  *   rate profile : rate_{max,center,expo}_{roll,pitch,yaw}
  * min_throttle, airmode and every other setting are shared by all profiles. */
 #define CONFIG_PROFILE_COUNT 3u
-#define CONFIG_PID_PROFILE_KEY_COUNT 24u
+#define CONFIG_PID_PROFILE_KEY_COUNT 25u /* 17 PID + 7 P3 + 1 P5 motor_output_limit */
 #define CONFIG_RATE_PROFILE_KEY_COUNT 14u /* 9 rates + 5 P4 throttle shaping keys */
 /** Active profile, 1..3. */
 unsigned config_pid_profile(void);
@@ -301,6 +301,22 @@ unsigned config_throttle_expo(void);
 unsigned config_throttle_limit_type(void);
 unsigned config_throttle_limit_percent(void);
 unsigned config_throttle_boost(void);
+
+/* P5 motor output limit (schema 14, append-only; LAYOUT_BYTES 688 -> 700).
+ * Per PID profile, stored after the P4 blocks. Default 100 = no limit: the mixer
+ * output reaches DShot bit for bit as before P5.
+ *   motor_output_limit  25..100  default 100  integer %; armed flight motor outputs
+ *                       (normal flight, failsafe HOLD and LAND) are scaled by limit/100
+ *                       and clamped to [0, limit/100] before DShot encoding.
+ * No scoped defaults group touches it (Motors tab setting); config_defaults() resets all three. */
+bool config_is_motor_output_limit_key(const char *key);
+bool config_motor_output_limit_get(float *out);
+bool config_motor_output_limit_default(float *out);
+bool config_motor_output_limit_value_valid(float value);
+bool config_motor_output_limit_set(float value);
+/** Reset motor_output_limit of the active PID profile. */
+void config_motor_output_limit_defaults(void);
+unsigned config_motor_output_limit(void);
 
 /* Upper bound of one `dump all` / `diff all` reply, also CONFIG_EXPORT_MAX_BYTES in the
  * Configurator (protocol/src/storage.ts). The USB CDC transmit FIFO holds a whole one. */

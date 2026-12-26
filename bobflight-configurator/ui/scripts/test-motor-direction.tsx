@@ -519,7 +519,8 @@ async function main() {
     const poles = byAttr("data-testid", "motor-poles-fc")[0];
     assert.ok(poles, "motor_poles panel");
     const sibs = (poles.parentNode as unknown as FakeElement).childNodes.filter(isEl);
-    assert.equal(sibs[sibs.indexOf(poles) + 1], panel(), "next sibling is the motor direction panel");
+    assert.equal(sibs[sibs.indexOf(poles) + 2], panel(), "motor direction panel follows the poles panel and the P5 diagram helper");
+    assert.equal((sibs[sibs.indexOf(poles) + 1] as FakeElement).getAttribute("data-testid"), "motor-diagram-helper", "diagram helper sits between poles and motor direction");
     await t.done();
   });
 
