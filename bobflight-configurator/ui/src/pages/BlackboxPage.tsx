@@ -618,7 +618,7 @@ export function BlackboxPage({ visible }: { visible: boolean }) {
       <hr />
 
       <BlackboxTraceViewer
-        key={trace ? `${trace.fileName ?? "log"}:${trace.samples.length}:${trace.samples[0]?.timeUs ?? 0}` : traceError ?? "idle"}
+        key={trace ? `${trace.fileName ?? "log"}:${trace.samples.length}:${trace.samples[0] ? trace.samples[0].timeUs : "none"}` : traceError ?? "idle"}
         trace={trace}
         error={traceError}
         loading={traceLoading}
