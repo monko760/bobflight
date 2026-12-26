@@ -441,6 +441,46 @@ async function main() {
     await page.done();
   });
 
+  await test("cursor and zoom follow the SVG transform when the pane is wider than the drawing", async () => {
+    const page = await mountDisconnected();
+    await upload("flight.bbl", encodeBbl(41)); // 0.010 to 0.090 s
+    const svg = byTestId("bb-trace-svg-gyro")! as FakeElement & Record<string, unknown>;
+    // 1200 px pane: the 800-unit drawing is centered at scale 1, 200 px from the left edge.
+    svg.getBoundingClientRect = () => ({ left: 0, width: 1200 });
+    svg.getScreenCTM = () => ({ a: 1, e: 200 });
+    const at = (f: number) => 200 + 48 + 740 * f;
+    flushSync(() => reactProps(svg).onPointerMove({ clientX: at(1), currentTarget: svg }));
+    assert.match(shown("bb-trace-cursor") ?? "", /Cursor 0\.0900 s/);
+    flushSync(() => reactProps(svg).onPointerDown({ clientX: at(0.25), button: 0, shiftKey: false, currentTarget: svg }));
+    flushSync(() => reactProps(svg).onPointerUp({ clientX: at(0.5), currentTarget: svg }));
+    assert.equal(shown("bb-trace-window"), "0.030–0.050 s");
+    flushSync(() => reactProps(svg).onPointerDown({ clientX: at(0.2), button: 0, shiftKey: false, currentTarget: svg }));
+    flushSync(() => reactProps(svg).onPointerMove({ clientX: at(0.4), currentTarget: svg }));
+    assert.equal(svg.findAll((e) => e.tagName.toLowerCase() === "rect").length, 1);
+    flushSync(() => reactProps(svg).onPointerCancel({ currentTarget: svg }));
+    assert.equal(svg.findAll((e) => e.tagName.toLowerCase() === "rect").length, 0);
+    await page.done();
+  });
+
+  await test("Open in Trace Viewer never outlives a failed download or the connection", async () => {
+    const r = await mountSd(encodeBbl(16));
+    click("Probe card and list logs");
+    assert.ok(await waitFor(() => pageText().includes("Download BFL00001.BBL")));
+    click("Download BFL00001.BBL");
+    assert.ok(await waitFor(() => !!shown("bb-download-open-trace"), 10000));
+    r.fw.addFault(r.card.fileSectorLba("BFL00001.BBL", 512), { type: "crc" }, { type: "crc" });
+    click("Download BFL00001.BBL");
+    assert.ok(await waitFor(() => /Nothing was saved/.test(shown("bb-download-message") ?? ""), 10000));
+    assert.equal(shown("bb-download-open-trace"), null, "a failed download must not still say Saved");
+    click("Download BFL00001.BBL");
+    assert.ok(await waitFor(() => !!shown("bb-download-open-trace"), 10000));
+    await r.client.disconnect();
+    r.ctx.connectionStatus = "disconnected";
+    r.rerender();
+    assert.ok(await waitFor(() => shown("bb-download-open-trace") === null, 2000), "disconnect clears the offer");
+    await r.done();
+  });
+
   await test("failed download or disconnect clears the previous Open in Trace Viewer offer", async () => {
     const bbl = encodeBbl(16);
     const r = await mountSd(bbl);

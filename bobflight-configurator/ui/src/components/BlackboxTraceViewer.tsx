@@ -123,7 +123,7 @@ function clientXOf(e: { clientX: number; currentTarget: EventTarget | null }): n
     getBoundingClientRect?: () => { left: number; width: number };
   } | null;
   const ctm = el?.getScreenCTM?.();
-  if (ctm && ctm.a) return (e.clientX - ctm.e) / ctm.a;
+  if (ctm && ctm.a > 0) return (e.clientX - ctm.e) / ctm.a;
   const rect = el?.getBoundingClientRect?.();
   const width = rect && rect.width > 0 ? rect.width : TRACE_PLOT_WIDTH;
   const left = rect ? rect.left : 0;
