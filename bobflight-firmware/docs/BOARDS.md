@@ -132,12 +132,22 @@ The legacy board-name macros `BOBFLIGHT_TARGET_TMOTORF7V2` and
 | `kakute_f7_mini_v3` | STM32F722 | MPU6000 (SPI1) | sensor-only | Wave 3 Step 3; BMP280, NOR on SPI2 |
 | `kakute_f7_v15` | STM32F745 | MPU6000 (SPI4) | development | Wave 3 Step 3; BMP280, SD on SPI1 |
 | `speedybee_f745_aio` | STM32F745 | MPU6000 (SPI4) | development | Wave 3 Step 3; BMP280, NOR on SPI1 |
+| `matek_f405_ctr` | STM32F405 | MPU6000 (SPI1) | development | Wave 3 Step 5; BMP280, MicroSD on SPI3 |
+| `matek_f405_se` | STM32F405 | MPU6000 (SPI1) | development | Wave 3 Step 5; MicroSD on SPI3; DPS310 baro not driven |
+| `speedybee_f405_v3` | STM32F405 | BMI270 (SPI1) | development | Wave 3 Step 5; MicroSD on SPI2; SPL06 baro not driven |
+| `speedybee_f405_v4` | STM32F405 | ICM42688 (SPI1) | development | Wave 3 Step 5; MicroSD on SPI3; DPS310 baro not driven |
 
 The Wave 3 Step 3 boards were added as `boards/<board_id>.yaml` only, with no C or header
 edits. Their citations are in each YAML header. Pins that the cited references do not state
 (for example every new board's gyro interrupt pin) are `absent`. The three new STM32F722
 boards are sensor-only because all four of their motor outputs are on TIM3, while the DShot
 backend needs two timer groups. STM32F722 firmware also probes the MPU6000 only.
+
+The Wave 3 Step 5 boards (`matek_f405_ctr`, `matek_f405_se`, `speedybee_f405_v3`,
+`speedybee_f405_v4`) were added the same way: one `boards/<board_id>.yaml` each, no C or
+header edits. Each is an STM32F405 `main` image (`cmake/stm32f405.ld`, 1024 KiB, 8 MHz HSE)
+with settings in sectors 1 and 2 and a `BFBID01` stamp. Citations are in each YAML header.
+They are development boards with motor output enabled; none has run on real hardware.
 
 ## Schema (schema_version 1)
 

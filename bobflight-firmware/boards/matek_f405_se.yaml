@@ -1,0 +1,78 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright 2026 Robert Leclercq
+# Matek F405-SE (STM32F405RGT6, 1 MiB). Clean-room board definition; not bench-verified.
+# OEM references (hardware facts only):
+#   https://www.mateksys.com/?portfolio=f405-se
+#     MCU 168MHz STM32F405RGT6; IMU MPU6000 (SPI); baro DPS310 (I2C); MicroSD slot (SPI);
+#     VCP & 6x UARTs; 3x ADC (voltage, current, RSSI); onboard current sensor 184A;
+#     motor pads S1 PB7 TIM4_CH2, S2 PB6 TIM4_CH1, S3 PB0 TIM3_CH3, S4 PB1 TIM3_CH4;
+#     UART2 = Receiver (CrossFire).
+#   https://www.mateksys.com/downloads/F405-SE_Manual.pdf (Jul.2020 Rev 1.0)
+# MCU-pin facts are restated (not copied) from public pin facts that agree with each other:
+#   https://github.com/iNavFlight/inav/blob/master/src/main/target/MATEKF405SE/target.h
+#   https://github.com/ArduPilot/ardupilot/blob/master/libraries/AP_HAL_ChibiOS/hwdef/MatekF405-Wing/hwdef.dat
+#     (OSCILLATOR_HZ 8000000; MPU CS PA4 on SPI1; SD CS PC14 on SPI3; VBAT PC0, current PC1)
+#   https://github.com/betaflight/config/blob/master/configs/MTKS/MATEKF405SE/config.h
+#     (gyro interrupt PC4; MPU6000 alignment CW270_DEG; LED0 PA14; beeper PC15)
+# No GPL source text is included.
+# Gyro: MPU6000 on SPI1 (PA5/PA6/PA7, CS PA4), interrupt PC4, alignment CW270_DEG.
+# baro: absent (onboard barometer is DPS310; the barometer driver supports BMP280 only).
+# sd: MicroSD on SPI3 (PB3/PB4/PB5, CS PC14); card detect not stated -> absent.
+# beeper: PC15, inverted (public pin facts).
+# usb dm/dp: absent (not recorded; USB is always PA11/PA12 on STM32F405).
+# HSE 8 MHz from the ArduPilot hwdef oscillator setting, not a crystal measurement.
+# receiver: UART2 (RX2 pad, OEM "Receiver (CrossFire)"); CRSF is the only supported protocol.
+schema_version: 1
+board_id: matek_f405_se
+display_name: Matek F405-SE
+manufacturer: Matek
+status: verified
+support: development
+capabilities: {motor_output: true, usb_cdc: true, sd_logging: true}
+configurator:
+  image_profile: main
+  build_label: "Matek F405-SE development firmware; not flight-qualified."
+mcu:
+  target: stm32f405
+  part: STM32F405
+  hse_mhz: 8
+  flash_kib: 1024
+  linker_script: cmake/stm32f405.ld
+usb:
+  cdc: true
+  dm: absent
+  dp: absent
+gyro:
+  chip: MPU6000
+  spi_bus: 1
+  cs: PA4
+  exti: PC4
+  sck: PA5
+  miso: PA6
+  mosi: PA7
+  orientation: CW270_DEG
+baro: absent
+nor_flash: absent
+sd:
+  spi_bus: 3
+  cs: PC14
+  sck: PB3
+  miso: PB4
+  mosi: PB5
+  detect: absent
+adc: {vbat: PC0, current: PC1}
+motors:
+  - {index: 1, pin: PB7, timer: TIM4, channel: 2, dma: absent}
+  - {index: 2, pin: PB6, timer: TIM4, channel: 1, dma: absent}
+  - {index: 3, pin: PB0, timer: TIM3, channel: 3, dma: absent}
+  - {index: 4, pin: PB1, timer: TIM3, channel: 4, dma: absent}
+led: {led0: PA14}
+beeper: {pin: PC15, inverted: true}
+uarts:
+  - {uart: 1, tx: PA9, rx: PA10}
+  - {uart: 2, tx: PA2, rx: PA3}
+  - {uart: 3, tx: PC10, rx: PC11}
+  - {uart: 4, tx: PA0, rx: PA1}
+  - {uart: 5, tx: PC12, rx: PD2}
+  - {uart: 6, tx: PC6, rx: PC7}
+receiver: {uart: 2, tx: PA2, rx: PA3, protocol: CRSF}

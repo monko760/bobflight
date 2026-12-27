@@ -24,7 +24,7 @@ class RegistryTests(unittest.TestCase):
     def bad(self):
         with self.assertRaises((TargetRegistryError,ValueError)):TargetRegistry(self.root)
     def test_actual_catalog(self):
-        r=TargetRegistry(self.root);self.assertEqual(len(r.mcus),5);self.assertEqual(sorted(r.boards),['dummy','kakute_f7_hdv','kakute_f7_mini_v3','kakute_f7_v15','matek_f722_mini','matek_f722_px','matek_f722_se','speedybee_f745_aio','tmotor_f7_v2'])
+        r=TargetRegistry(self.root);self.assertEqual(len(r.mcus),5);self.assertEqual(sorted(r.boards),['dummy','kakute_f7_hdv','kakute_f7_mini_v3','kakute_f7_v15','matek_f405_ctr','matek_f405_se','matek_f722_mini','matek_f722_px','matek_f722_se','speedybee_f405_v3','speedybee_f405_v4','speedybee_f745_aio','tmotor_f7_v2'])
         self.assertEqual(r.resolve('tmotor_f7_v2',True)['mcu']['part'],'STM32F722')
         self.assertFalse(r.boards['tmotor_f7_v2']['capabilities']['motor_output'])
     def test_unknown_board(self):

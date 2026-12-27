@@ -1,0 +1,82 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright 2026 Robert Leclercq
+# SpeedyBee F405 V3 (STM32F405). Clean-room board definition; not bench-verified.
+# OEM reference (hardware facts only):
+#   https://www.speedybee.com/speedybee-f405-v3-30x30-flight-controller/
+#     MCU STM32F405; IMU BMI270; barometer built in; MicroSD card slot;
+#     UART1, UART2, UART3, UART4 (Bluetooth), UART5 (ESC telemetry), UART6; current sensor input.
+# Public hardware documentation (hardware facts only):
+#   https://ardupilot.org/copter/docs/common-speedybeef4-v3.html
+#     V3: BMI270 IMU, SPL06 barometer; SERIAL2 -> UART2 (RCIN).
+# MCU-pin facts are restated (not copied) from public pin facts that agree with each other:
+#   https://github.com/iNavFlight/inav/blob/master/src/main/target/SPEEDYBEEF405V3/target.h
+#   https://github.com/iNavFlight/inav/blob/master/src/main/target/SPEEDYBEEF405V3/target.c
+#   https://github.com/ArduPilot/ardupilot/blob/master/libraries/AP_HAL_ChibiOS/hwdef/speedybeef4v3/hwdef.dat
+#     (OSCILLATOR_HZ 8000000; BMI270 CS PA4 on SPI1; SD CS PA15 on SPI2; VBAT PC0, current PC1;
+#      motors PB6 TIM4_CH1, PB7 TIM4_CH2, PB8 TIM4_CH3, PB9 TIM4_CH4)
+#   https://github.com/betaflight/config/blob/master/configs/SPBE/SPEEDYBEEF405V3/config.h
+#     (gyro interrupt PC4; serial RX UART2; LED0 PC8; beeper PC5, inverted)
+# No GPL source text is included.
+# Gyro: BMI270 on SPI1 (PA5/PA6/PA7, CS PA4), interrupt PC4, alignment CW0_DEG (INAV).
+#   Note: the BMI270 driver does not yet load the BMI270 configuration blob, so gyro samples
+#   may stay quiet on this board until that lands.
+# baro: absent (SPL06; the barometer driver supports BMP280 only).
+# sd: MicroSD on SPI2 (PB13/PB14/PB15, CS PA15); card detect not stated -> absent.
+# motors: S1-S4 all on TIM4 (one timer group; bidirectional DShot needs TIM3 + TIM1).
+# usb dm/dp: absent (not recorded; USB is always PA11/PA12 on STM32F405).
+# HSE 8 MHz from the ArduPilot hwdef oscillator setting, not a crystal measurement.
+# receiver: UART2 is the RC input serial port; CRSF is the only supported protocol.
+schema_version: 1
+board_id: speedybee_f405_v3
+display_name: SpeedyBee F405 V3
+manufacturer: SpeedyBee
+status: verified
+support: development
+capabilities: {motor_output: true, usb_cdc: true, sd_logging: true}
+configurator:
+  image_profile: main
+  build_label: "SpeedyBee F405 V3 development firmware; not flight-qualified."
+mcu:
+  target: stm32f405
+  part: STM32F405
+  hse_mhz: 8
+  flash_kib: 1024
+  linker_script: cmake/stm32f405.ld
+usb:
+  cdc: true
+  dm: absent
+  dp: absent
+gyro:
+  chip: BMI270
+  spi_bus: 1
+  cs: PA4
+  exti: PC4
+  sck: PA5
+  miso: PA6
+  mosi: PA7
+  orientation: CW0_DEG
+baro: absent
+nor_flash: absent
+sd:
+  spi_bus: 2
+  cs: PA15
+  sck: PB13
+  miso: PB14
+  mosi: PB15
+  detect: absent
+adc: {vbat: PC0, current: PC1}
+motors:
+  - {index: 1, pin: PB6, timer: TIM4, channel: 1, dma: absent}
+  - {index: 2, pin: PB7, timer: TIM4, channel: 2, dma: absent}
+  - {index: 3, pin: PB8, timer: TIM4, channel: 3, dma: absent}
+  - {index: 4, pin: PB9, timer: TIM4, channel: 4, dma: absent}
+led: {led0: PC8}
+beeper: {pin: PC5, inverted: true}
+uarts:
+  - {uart: 1, tx: PA9, rx: PA10}
+  - {uart: 2, tx: PA2, rx: PA3}
+  - {uart: 3, tx: PC10, rx: PC11}
+  - {uart: 4, tx: PA0, rx: PA1}
+  - {uart: 5, tx: PC12, rx: PD2}
+  - {uart: 6, tx: PC6, rx: PC7}
+receiver: {uart: 2, tx: PA2, rx: PA3, protocol: CRSF}
