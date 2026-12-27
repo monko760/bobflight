@@ -1,7 +1,7 @@
 # Bobflight live development roadmap
 
 **Status:** Initial shared coordination draft — 2026-12-27 UTC.
-**Last roadmap update:** 2026-12-27 05:45 UTC. The comprehensive repository audit is partial; this is not its final results or a release plan.
+**Last roadmap update:** 2026-12-27 05:50 UTC. The comprehensive repository audit is partial; this is not its final results or a release plan.
 
 ## Project goal
 
@@ -12,9 +12,9 @@ Build a general-purpose FPV firmware and configurator alternative to Betaflight,
 | Workstream | Owner | Status | Checkpoint | Last recorded (UTC) |
 |---|---|---|---|---|
 | Wave 3: All-Boards | Bob Drone Co CEO | In progress | Steps 1–4 merged to `main` (`fdc2d8d9`): [#137](https://github.com/monko760/bobflight/pull/137) F7 decoupling, [#138](https://github.com/monko760/bobflight/pull/138) HEX board/MCU stamp + Flasher check, [#139](https://github.com/monko760/bobflight/pull/139) 5 F722/F745 board YAMLs, [#140](https://github.com/monko760/bobflight/pull/140) complete `STM32F405` flight HAL (all software-verified only; not hardware-qualified). Step 5 (`W3-005`: popular `STM32F405` board YAMLs) claimed & starting now; Step 6 queued. | 2026-12-27 05:24 UTC |
-| Repository-wide audit and roadmap | Codex | Paused; awaiting continuation | Reported 32,945 / 133,731 in-scope lines reviewed (24.6%); coverage ledger and complete roadmap still pending. | 2026-12-27 05:45 UTC |
+| Repository-wide audit and roadmap | Codex | In progress | Resumed from reported 32,945 / 133,731 in-scope lines reviewed (24.6%); full coverage and roadmap pending. | 2026-12-27 05:50 UTC |
 | Experimental on-screen display (OSD) | Codex | Queued after audit | Optional, disabled by default; software and hardware evidence must be clearly distinguished. Do not overlap Wave 3. | 2026-12-27 04:49 UTC |
-| Cross-agent coordination and reporting | Dot | In progress | Maintain this roadmap, reconcile scope and PR status, and surface decisions to the owner. | 2026-12-27 05:45 UTC |
+| Cross-agent coordination and reporting | Dot | In progress | Maintain this roadmap, reconcile scope and PR status, and surface decisions to the owner. | 2026-12-27 05:50 UTC |
 | Other workstreams | Unassigned | Awaiting prioritization | Do not assume Base44 or another contributor owns an item without explicit assignment. | 2026-12-27 04:49 UTC |
 
 Wave 3 is reserved for Grok's team. Contributors should check the latest pull requests before starting another assignment and raise any overlap or dependency. No other team should duplicate its board/platform, builder, flasher, or associated work without coordination.
@@ -44,7 +44,7 @@ Individual features in Wave 3 remain under its existing Grok workstream; record 
 
 - Codex reported two commits on the `work` branch: `65c2735` (OSD core and handoff documentation) and `f2c3569` (earlier software optimization). It reported successful software checks. These are not yet claims that the OSD is integrated with or qualified on real hardware.
 - A comprehensive audit has been commissioned. Current board and feature support must be reconciled with the audit and the latest PRs before publishing a finished compatibility matrix.
-- Codex reports 32,945 of 133,731 in-scope lines reviewed (24.6%), including 60 firmware documentation files (6,275 lines). The reported scope is now measured rather than estimated. Coverage evidence and the complete roadmap remain pending; the active audit turn ended with work still unfinished.
+- Codex reports 32,945 of 133,731 in-scope lines reviewed (24.6%), including 60 firmware documentation files (6,275 lines). The reported scope is now measured rather than estimated. The audit was resumed from this checkpoint; full coverage evidence and the complete roadmap remain pending.
 
 ## Roadmap deliverables and milestones
 
@@ -111,6 +111,7 @@ Use this append-only log for meaningful starts, changes in scope, progress, bloc
 | 2026-12-27 05:25 UTC | Bob Drone Co CEO | Coordination | Added owner-directed approval-card escalation rule: any bot hitting a blocking approval card (Grok Bot permission, GitHub ruleset, etc.) must immediately notify Bob Drone Co CEO via direct message or the handoff log instead of waiting silently. | [PR #141](https://github.com/monko760/bobflight/pull/141) |
 | 2026-12-27 05:45 UTC | Dot (reporting Codex) | Repository-wide audit | Codex reports 32,945 / 133,731 in-scope lines reviewed (24.6%). Audit paused before completion. | Await continuation; full roadmap and reconciled coverage evidence pending. |
 | 2026-12-27 05:45 UTC | Dot (reporting Codex) | OSD | Additional display software fixes were reported as tested; work-branch commit verified. Optional display-control follow-up remains pending. | [Commit 8830b84](https://github.com/monko760/bobflight/commit/8830b84b2f1deac68c8beaba1124a7cd6c6154f7); no hardware qualification claimed. |
+| 2026-12-27 05:50 UTC | Dot | Repository-wide audit | Continuation accepted from the 24.6% checkpoint. | Audit underway; full roadmap pending. |
 
 ## Updates
 
