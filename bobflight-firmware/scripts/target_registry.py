@@ -27,7 +27,8 @@ def unique_object(pairs):
 class TargetRegistry:
     def __init__(self, root=None):
         self.root = Path(root or Path(__file__).resolve().parents[1]).resolve()
-        self.mcus = self.records('mcus', {'schema_version','id','family','part','core','toolchain','status'})
+        # 'foundation' is optional descriptive metadata (Wave 3 Step 6, STM32H743 scaffold).
+        self.mcus = self.records('mcus', {'schema_version','id','family','part','core','toolchain','status'}, optional={'foundation'})
         self.boards, self.diagnostic_profiles = self.board_definitions()
         for m in self.mcus.values():
             require(m['family'] in ('F4','F7','H7'), 'unknown MCU family')
@@ -63,14 +64,15 @@ class TargetRegistry:
             cfg = d['configurator']
             if d['support'] == 'diagnostic':
                 diags[d['board_id']] = {'schema_version': 1, 'id': d['board_id'], 'display_name': d['display_name'],
-                    'mcu': d['mcu']['target'], 'mcu_display': cfg['mcu_display'], 'support_label': cfg['support_label'],
+                    'mcu': d['mcu']['target'], 'manufacturer': d.get('manufacturer'), 'mcu_display': cfg['mcu_display'], 'support_label': cfg['support_label'],
                     'image_profile': cfg['image_profile'], 'build_label': cfg['build_label'],
                     'artifact_name': cfg['artifact_name'], 'custom': cfg.get('custom'),
                     '_order': cfg.get('menu_order') or 0}
             else:
                 boards[d['board_id']] = {'schema_version': 1, 'id': d['board_id'], 'mcu': d['mcu']['target'], 'ir': rel,
                     'support': d['support'], 'capabilities': dict(d['capabilities']),
-                    'display_name': d['display_name'], 'build_label': cfg.get('build_label')}
+                    'display_name': d['display_name'], 'build_label': cfg.get('build_label'),
+                    'manufacturer': d.get('manufacturer')}
                 require(d['mcu']['part'] == self.mcus.get(d['mcu']['target'], {}).get('part'), 'IR MCU mismatch')
         bd.check_set(self._defs)
         ordered = sorted(diags.values(), key=lambda p: (p.pop('_order'), p['id']))
@@ -84,19 +86,23 @@ class TargetRegistry:
         require(self.root in resolved.parents and resolved.is_file(), 'missing file or path outside firmware tree')
         return resolved
 
-    def records(self, directory, keys):
+    def records(self, directory, keys, optional=frozenset()):
         files=sorted((self.root/'targets'/directory).glob('*.json'))
         require(bool(files), f'empty {directory} registry')
         result={}
         for p in files:
             require(self.root in p.resolve().parents, 'definition symlink escapes root')
             d=json.loads(p.read_text(encoding='utf-8'),object_pairs_hook=unique_object)
-            require(isinstance(d,dict) and set(d)==keys, f'invalid keys: {p.name}')
+            require(isinstance(d,dict) and keys <= set(d) and set(d) <= keys | set(optional), f'invalid keys: {p.name}')
+            if 'foundation' in d:
+                f = d['foundation']
+                require(isinstance(f, dict) and f.get('hal_status') == 'foundation-scaffold', f'invalid foundation metadata: {p.name}')
+                require(d['status'] == 'planned' and d['toolchain'] == '', f'foundation MCU must stay planned without a toolchain: {p.name}')
             require(type(d['schema_version']) is int and d['schema_version']==1, 'unsupported schema')
             require(isinstance(d['id'],str) and re.fullmatch(r'[a-z][a-z0-9_]*',d['id']) is not None and d['id']==p.stem, 'invalid definition identity')
             require(d['id'] not in result, 'duplicate identity')
             for k,v in d.items():
-                if k not in ('schema_version','capabilities'):
+                if k not in ('schema_version','capabilities','foundation'):
                     require(type(v) is str, f'{k} must be string')
             result[d['id']]=d
         return result

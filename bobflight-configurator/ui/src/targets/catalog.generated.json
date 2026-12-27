@@ -44,7 +44,108 @@
       "part": "STM32H743",
       "core": "cortex-m7",
       "toolchain": "",
-      "status": "planned"
+      "status": "planned",
+      "foundation": {
+        "hal_status": "foundation-scaffold",
+        "notes": "Wave 3 Step 6 STM32H743 foundation scaffold (src/hal/stm32h7, cmake/stm32h743.ld). NOT flight-ready and NOT hardware-qualified. status stays planned and toolchain stays empty, so the target registry refuses every STM32H743 hardware build.",
+        "sources": [
+          "ST RM0433 Rev 9",
+          "ST DS12110 Rev 11",
+          "ST STM32_open_pin_data"
+        ],
+        "core_detail": "Arm Cortex-M7 with single and double precision FPU",
+        "max_cpu_mhz": 480,
+        "reset_cpu_mhz": 64,
+        "hse_mhz": [
+          4,
+          48
+        ],
+        "flash": {
+          "total_kib": 2048,
+          "banks": 2,
+          "sectors_per_bank": 8,
+          "sector_kib": 128,
+          "bank1": "0x08000000-0x080FFFFF",
+          "bank2": "0x08100000-0x081FFFFF",
+          "program_bits": 256
+        },
+        "memory": {
+          "itcm_kib": 64,
+          "dtcm_kib": 128,
+          "axi_sram_kib": 512,
+          "sram1_kib": 128,
+          "sram2_kib": 128,
+          "sram3_kib": 32,
+          "sram4_kib": 64,
+          "backup_sram_kib": 4
+        },
+        "peripherals": {
+          "spi": [
+            "SPI1",
+            "SPI2",
+            "SPI3",
+            "SPI4",
+            "SPI5",
+            "SPI6"
+          ],
+          "uart": [
+            "USART1",
+            "USART2",
+            "USART3",
+            "UART4",
+            "UART5",
+            "USART6",
+            "UART7",
+            "UART8",
+            "LPUART1"
+          ],
+          "i2c": [
+            "I2C1",
+            "I2C2",
+            "I2C3",
+            "I2C4"
+          ],
+          "timers": [
+            "TIM1",
+            "TIM2",
+            "TIM3",
+            "TIM4",
+            "TIM5",
+            "TIM6",
+            "TIM7",
+            "TIM8",
+            "TIM12",
+            "TIM13",
+            "TIM14",
+            "TIM15",
+            "TIM16",
+            "TIM17"
+          ],
+          "adc": [
+            "ADC1",
+            "ADC2",
+            "ADC3"
+          ],
+          "usb": [
+            "USB1_OTG_HS",
+            "USB2_OTG_FS"
+          ],
+          "dma": [
+            "DMA1",
+            "DMA2",
+            "DMAMUX1",
+            "BDMA",
+            "DMAMUX2",
+            "MDMA"
+          ]
+        },
+        "linker_script": "cmake/stm32h743.ld",
+        "scaffold_sources": [
+          "src/hal/stm32h7/stm32h743_regs.h",
+          "src/hal/stm32h7/startup_stm32h743.c",
+          "src/hal/stm32h7/scaffold_clock.c"
+        ]
+      }
     }
   ],
   "boards": [
@@ -60,7 +161,8 @@
         "sd_logging": false
       },
       "display_name": "Host simulation",
-      "build_label": null
+      "build_label": null,
+      "manufacturer": "BobDroneCo"
     },
     {
       "schema_version": 1,
@@ -74,7 +176,8 @@
         "sd_logging": true
       },
       "display_name": "Kakute F7 HDV",
-      "build_label": "Kakute F7 HDV development firmware; not flight-qualified."
+      "build_label": "Kakute F7 HDV development firmware; not flight-qualified.",
+      "manufacturer": "Holybro"
     },
     {
       "schema_version": 1,
@@ -88,7 +191,8 @@
         "sd_logging": false
       },
       "display_name": "Kakute F7 Mini V3",
-      "build_label": "Kakute F7 Mini V3 sensor/CRSF bring-up with settings storage; no motor output."
+      "build_label": "Kakute F7 Mini V3 sensor/CRSF bring-up with settings storage; no motor output.",
+      "manufacturer": "Holybro"
     },
     {
       "schema_version": 1,
@@ -102,7 +206,8 @@
         "sd_logging": true
       },
       "display_name": "Kakute F7 V1.5",
-      "build_label": "Kakute F7 V1.5 development firmware; not flight-qualified."
+      "build_label": "Kakute F7 V1.5 development firmware; not flight-qualified.",
+      "manufacturer": "Holybro"
     },
     {
       "schema_version": 1,
@@ -116,7 +221,8 @@
         "sd_logging": true
       },
       "display_name": "Matek F405-CTR",
-      "build_label": "Matek F405-CTR development firmware; not flight-qualified."
+      "build_label": "Matek F405-CTR development firmware; not flight-qualified.",
+      "manufacturer": "Matek"
     },
     {
       "schema_version": 1,
@@ -130,7 +236,8 @@
         "sd_logging": true
       },
       "display_name": "Matek F405-SE",
-      "build_label": "Matek F405-SE development firmware; not flight-qualified."
+      "build_label": "Matek F405-SE development firmware; not flight-qualified.",
+      "manufacturer": "Matek"
     },
     {
       "schema_version": 1,
@@ -144,7 +251,8 @@
         "sd_logging": false
       },
       "display_name": "Matek F722-mini",
-      "build_label": "Matek F722-mini sensor/CRSF bring-up with settings storage; no motor output."
+      "build_label": "Matek F722-mini sensor/CRSF bring-up with settings storage; no motor output.",
+      "manufacturer": "Matek"
     },
     {
       "schema_version": 1,
@@ -158,7 +266,8 @@
         "sd_logging": false
       },
       "display_name": "Matek F722-PX",
-      "build_label": "Matek F722-PX sensor/CRSF bring-up with settings storage; no motor output, OSD or onboard blackbox logging."
+      "build_label": "Matek F722-PX sensor/CRSF bring-up with settings storage; no motor output, OSD or onboard blackbox logging.",
+      "manufacturer": "Matek"
     },
     {
       "schema_version": 1,
@@ -172,7 +281,8 @@
         "sd_logging": false
       },
       "display_name": "Matek F722-SE",
-      "build_label": "Matek F722-SE sensor/CRSF bring-up with settings storage; no motor output."
+      "build_label": "Matek F722-SE sensor/CRSF bring-up with settings storage; no motor output.",
+      "manufacturer": "Matek"
     },
     {
       "schema_version": 1,
@@ -186,7 +296,8 @@
         "sd_logging": true
       },
       "display_name": "SpeedyBee F405 V3",
-      "build_label": "SpeedyBee F405 V3 development firmware; not flight-qualified."
+      "build_label": "SpeedyBee F405 V3 development firmware; not flight-qualified.",
+      "manufacturer": "SpeedyBee"
     },
     {
       "schema_version": 1,
@@ -200,7 +311,8 @@
         "sd_logging": true
       },
       "display_name": "SpeedyBee F405 V4",
-      "build_label": "SpeedyBee F405 V4 development firmware; not flight-qualified."
+      "build_label": "SpeedyBee F405 V4 development firmware; not flight-qualified.",
+      "manufacturer": "SpeedyBee"
     },
     {
       "schema_version": 1,
@@ -214,7 +326,8 @@
         "sd_logging": false
       },
       "display_name": "SpeedyBee F745 AIO",
-      "build_label": "SpeedyBee F745 AIO development firmware; not flight-qualified."
+      "build_label": "SpeedyBee F745 AIO development firmware; not flight-qualified.",
+      "manufacturer": "SpeedyBee"
     },
     {
       "schema_version": 1,
@@ -228,7 +341,8 @@
         "sd_logging": false
       },
       "display_name": "T-Motor F7 V2",
-      "build_label": "T-Motor F7 V2 sensor-only firmware; no motor output."
+      "build_label": "T-Motor F7 V2 sensor-only firmware; no motor output.",
+      "manufacturer": "T-Motor"
     }
   ],
   "diagnostic_profiles": [
@@ -237,6 +351,7 @@
       "id": "mltempf4",
       "display_name": "Motolab Tempest F4 / MLTEMPF4 USB diagnostic",
       "mcu": "stm32f405",
+      "manufacturer": "Motolab",
       "mcu_display": "STM32F405xG",
       "support_label": "diagnostic only",
       "image_profile": "f405-usb-diagnostic",
@@ -249,6 +364,7 @@
       "id": "custom_f405xg_usb",
       "display_name": "Custom / unknown board (basic bring-up)",
       "mcu": "stm32f405",
+      "manufacturer": null,
       "mcu_display": "STM32F405xG",
       "support_label": "USB-only reference profile",
       "image_profile": "f405-usb-diagnostic",

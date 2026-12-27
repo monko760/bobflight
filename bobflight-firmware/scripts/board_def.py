@@ -97,10 +97,138 @@ F405_MOTOR_ROUTES = {   # hal_tim_dma.c k_pins
 }
 F405_ADC_PINS = tuple(f"PA{n}" for n in range(8)) + ("PB0", "PB1") + tuple(f"PC{n}" for n in range(6))
 F405_USB_PINS = ("PA11", "PA12")
+# STM32H743 (RM0433 Rev 9, DS12110 Rev 11). FOUNDATION ONLY: these tables let a board
+# definition be checked, but the STM32H743 backend is a scaffold (src/hal/stm32h7) and
+# targets/mcus/stm32h743.json stays "planned", so no H743 board can build a flight image.
+# Pin alternate functions are the AF numbers from DS12110 Table 10 "Alternate functions"
+# and ST STM32_open_pin_data (GPIO-STM32H747 modes, STM32H743 LQFP208/TFBGA240 pin lists).
+# Ports A..K exist on the largest packages (LQFP208, TFBGA240); the schema has no package.
+# Each entry is (pin, AF).
+H743_SPI_ROUTES = {   # SPI1..SPI6 SCK/MISO/MOSI: pin -> AF
+    1: {"sck": (("PA5", 5), ("PB3", 5), ("PG11", 5),), "miso": (("PA6", 5), ("PB4", 5), ("PG9", 5),), "mosi": (("PA7", 5), ("PB5", 5), ("PD7", 5),)},
+    2: {"sck": (("PA9", 5), ("PA12", 5), ("PB10", 5), ("PB13", 5), ("PD3", 5), ("PI1", 5),), "miso": (("PB14", 5), ("PC2", 5), ("PI2", 5),), "mosi": (("PB15", 5), ("PC1", 5), ("PC3", 5), ("PI3", 5),)},
+    3: {"sck": (("PB3", 6), ("PC10", 6),), "miso": (("PB4", 6), ("PC11", 6),), "mosi": (("PB2", 7), ("PB5", 7), ("PC12", 6), ("PD6", 5),)},
+    4: {"sck": (("PE2", 5), ("PE12", 5),), "miso": (("PE5", 5), ("PE13", 5),), "mosi": (("PE6", 5), ("PE14", 5),)},
+    5: {"sck": (("PF7", 5), ("PH6", 5), ("PK0", 5),), "miso": (("PF8", 5), ("PH7", 5), ("PJ11", 5),), "mosi": (("PF9", 5), ("PF11", 5), ("PJ10", 5),)},
+    6: {"sck": (("PA5", 8), ("PB3", 8), ("PG13", 5),), "miso": (("PA6", 8), ("PB4", 8), ("PG12", 5),), "mosi": (("PA7", 8), ("PB5", 8), ("PG14", 5),)},
+}
+
+H743_UART_ROUTES = {   # USART1/2/3/6, UART4/5/7/8 TX/RX: pin -> AF
+    1: {"tx": (("PA9", 7), ("PB6", 7), ("PB14", 4),), "rx": (("PA10", 7), ("PB7", 7), ("PB15", 4),)},
+    2: {"tx": (("PA2", 7), ("PD5", 7),), "rx": (("PA3", 7), ("PD6", 7),)},
+    3: {"tx": (("PB10", 7), ("PC10", 7), ("PD8", 7),), "rx": (("PB11", 7), ("PC11", 7), ("PD9", 7),)},
+    4: {"tx": (("PA0", 8), ("PA12", 6), ("PB9", 8), ("PC10", 8), ("PD1", 8), ("PH13", 8),), "rx": (("PA1", 8), ("PA11", 6), ("PB8", 8), ("PC11", 8), ("PD0", 8), ("PH14", 8), ("PI9", 8),)},
+    5: {"tx": (("PB6", 14), ("PB13", 14), ("PC12", 8),), "rx": (("PB5", 14), ("PB12", 14), ("PD2", 8),)},
+    6: {"tx": (("PC6", 7), ("PG14", 7),), "rx": (("PC7", 7), ("PG9", 7),)},
+    7: {"tx": (("PA15", 11), ("PB4", 11), ("PE8", 7), ("PF7", 7),), "rx": (("PA8", 11), ("PB3", 11), ("PE7", 7), ("PF6", 7),)},
+    8: {"tx": (("PE1", 8), ("PJ8", 8),), "rx": (("PE0", 8), ("PJ9", 8),)},
+}
+
+H743_I2C_ROUTES = {   # I2C1..I2C4 SCL/SDA: pin -> AF
+    1: {"scl": (("PB6", 4), ("PB8", 4),), "sda": (("PB7", 4), ("PB9", 4),)},
+    2: {"scl": (("PB10", 4), ("PF1", 4), ("PH4", 4),), "sda": (("PB11", 4), ("PF0", 4), ("PH5", 4),)},
+    3: {"scl": (("PA8", 4), ("PH7", 4),), "sda": (("PC9", 4), ("PH8", 4),)},
+    4: {"scl": (("PB6", 6), ("PB8", 6), ("PD12", 4), ("PF14", 4), ("PH11", 4),), "sda": (("PB7", 6), ("PB9", 6), ("PD13", 4), ("PF15", 4), ("PH12", 4),)},
+}
+
+H743_TIMER_ROUTES = {   # timer channel outputs (not complementary CHxN): pin -> AF
+    ("TIM1", 1): (("PA8", 1), ("PE9", 1), ("PK1", 1),),
+    ("TIM1", 2): (("PA9", 1), ("PE11", 1), ("PJ11", 1),),
+    ("TIM1", 3): (("PA10", 1), ("PE13", 1), ("PJ9", 1),),
+    ("TIM1", 4): (("PA11", 1), ("PE14", 1),),
+    ("TIM2", 1): (("PA0", 1), ("PA5", 1), ("PA15", 1),),
+    ("TIM2", 2): (("PA1", 1), ("PB3", 1),),
+    ("TIM2", 3): (("PA2", 1), ("PB10", 1),),
+    ("TIM2", 4): (("PA3", 1), ("PB11", 1),),
+    ("TIM3", 1): (("PA6", 2), ("PB4", 2), ("PC6", 2),),
+    ("TIM3", 2): (("PA7", 2), ("PB5", 2), ("PC7", 2),),
+    ("TIM3", 3): (("PB0", 2), ("PC8", 2),),
+    ("TIM3", 4): (("PB1", 2), ("PC9", 2),),
+    ("TIM4", 1): (("PB6", 2), ("PD12", 2),),
+    ("TIM4", 2): (("PB7", 2), ("PD13", 2),),
+    ("TIM4", 3): (("PB8", 2), ("PD14", 2),),
+    ("TIM4", 4): (("PB9", 2), ("PD15", 2),),
+    ("TIM5", 1): (("PA0", 2), ("PH10", 2),),
+    ("TIM5", 2): (("PA1", 2), ("PH11", 2),),
+    ("TIM5", 3): (("PA2", 2), ("PH12", 2),),
+    ("TIM5", 4): (("PA3", 2), ("PI0", 2),),
+    ("TIM8", 1): (("PC6", 3), ("PI5", 3), ("PJ8", 3),),
+    ("TIM8", 2): (("PC7", 3), ("PI6", 3), ("PJ6", 3), ("PJ10", 3),),
+    ("TIM8", 3): (("PC8", 3), ("PI7", 3), ("PK0", 3),),
+    ("TIM8", 4): (("PC9", 3), ("PI2", 3),),
+    ("TIM12", 1): (("PB14", 2), ("PH6", 2),),
+    ("TIM12", 2): (("PB15", 2), ("PH9", 2),),
+    ("TIM13", 1): (("PA6", 9), ("PF8", 9),),
+    ("TIM14", 1): (("PA7", 9), ("PF9", 9),),
+    ("TIM15", 1): (("PA2", 4), ("PE5", 4),),
+    ("TIM15", 2): (("PA3", 4), ("PE6", 4),),
+    ("TIM16", 1): (("PB8", 1), ("PF6", 1),),
+    ("TIM17", 1): (("PB9", 1), ("PF7", 1),),
+}
+
+H743_ADC_PINS = {   # analog inputs: pin -> ADC instances that can sample it (INP channels)
+    "PA0": ("ADC1", "ADC2",),
+    "PA1": ("ADC1", "ADC2",),
+    "PA2": ("ADC1", "ADC2",),
+    "PA3": ("ADC1", "ADC2",),
+    "PA4": ("ADC1", "ADC2",),
+    "PA5": ("ADC1", "ADC2",),
+    "PA6": ("ADC1", "ADC2",),
+    "PA7": ("ADC1", "ADC2",),
+    "PB0": ("ADC1", "ADC2",),
+    "PB1": ("ADC1", "ADC2",),
+    "PC0": ("ADC1", "ADC2", "ADC3",),
+    "PC1": ("ADC1", "ADC2", "ADC3",),
+    "PC2": ("ADC1", "ADC2", "ADC3",),
+    "PC3": ("ADC1", "ADC2", "ADC3",),
+    "PC4": ("ADC1", "ADC2",),
+    "PC5": ("ADC1", "ADC2",),
+    "PF3": ("ADC3",),
+    "PF4": ("ADC3",),
+    "PF5": ("ADC3",),
+    "PF6": ("ADC3",),
+    "PF7": ("ADC3",),
+    "PF8": ("ADC3",),
+    "PF9": ("ADC3",),
+    "PF10": ("ADC3",),
+    "PF11": ("ADC1",),
+    "PF12": ("ADC1",),
+    "PF13": ("ADC2",),
+    "PF14": ("ADC2",),
+    "PH2": ("ADC3",),
+    "PH3": ("ADC3",),
+    "PH4": ("ADC3",),
+    "PH5": ("ADC3",),
+}
+
+H743_USB_PINS = {   # USB_OTG_FS PA11/PA12 (AF10); USB_OTG_HS internal FS PHY PB14/PB15 (AF12)
+    "OTG_FS": (("PA11", 10), ("PA12", 10)),
+    "OTG_HS": (("PB14", 12), ("PB15", 12)),
+}
+
+# DMAMUX1 request inputs (RM0433 Rev 9 Table 103). On STM32H7 any DMA1/DMA2 stream can
+# serve any request through DMAMUX1, so a motor DMA field names a stream, not a fixed channel.
+H743_DMAMUX1_REQUESTS = {
+    "ADC1": 9, "ADC2": 10,
+    ("TIM1", 1): 11, ("TIM1", 2): 12, ("TIM1", 3): 13, ("TIM1", 4): 14,
+    ("TIM2", 1): 18, ("TIM2", 2): 19, ("TIM2", 3): 20, ("TIM2", 4): 21,
+    ("TIM3", 1): 23, ("TIM3", 2): 24, ("TIM3", 3): 25, ("TIM3", 4): 26,
+    ("TIM4", 1): 29, ("TIM4", 2): 30, ("TIM4", 3): 31,
+    ("TIM8", 1): 47, ("TIM8", 2): 48, ("TIM8", 3): 49, ("TIM8", 4): 50,
+    ("TIM5", 1): 55, ("TIM5", 2): 56, ("TIM5", 3): 57, ("TIM5", 4): 58,
+    ("TIM15", 1): 105, ("TIM16", 1): 109, ("TIM17", 1): 111,
+}
+H743_DMA_STREAMS = tuple(f"DMA{c}_S{s}" for c in (1, 2) for s in range(8))
+# General-purpose/advanced timers with capture/compare channels (RM0433 timer overview).
+# TIM6/TIM7 are basic timers without channels. TIM15 has CH1/CH2, TIM16/TIM17 have CH1.
+_H7_TIMERS = {"TIM1": 4, "TIM2": 4, "TIM3": 4, "TIM4": 4, "TIM5": 4, "TIM8": 4, "TIM12": 2,
+              "TIM13": 1, "TIM14": 1, "TIM15": 2, "TIM16": 1, "TIM17": 1}
+H743_HSE_MHZ = (4, 48)   # DS12110: HSE oscillator 4-48 MHz
 MCU_RESOURCES = {
     "STM32F405": {"ports": "ABCDEFGHI", "spi": 3, "i2c": 3, "uart": 6, "timers": _F4F7_TIMERS},
     "STM32F722": {"ports": "ABCDEFGHI", "spi": 5, "i2c": 3, "uart": 8, "timers": _F4F7_TIMERS},
     "STM32F745": {"ports": "ABCDEFGHIJK", "spi": 6, "i2c": 4, "uart": 8, "timers": _F4F7_TIMERS},
+    "STM32H743": {"ports": "ABCDEFGHIJK", "spi": 6, "i2c": 4, "uart": 8, "timers": _H7_TIMERS},
 }
 # targets/mcus/*.json (check_tree also requires the JSON to exist).
 KNOWN_MCU_TARGETS = ("stm32f405", "stm32f411", "stm32f722", "stm32f745", "stm32h743")
@@ -364,6 +492,68 @@ def _check_f405_main(d, pins) -> None:
         _req(pin is None or pin in F405_ADC_PINS, f"adc.{name}: {pin} is not an ADC1 input on STM32F405")
 
 
+def _h743_pins(routes):
+    """Drop the AF numbers: {signal: ((pin, af), ...)} -> {signal: (pin, ...)}."""
+    if routes is None:
+        return None
+    return {sig: tuple(pin for pin, _af in pins) for sig, pins in routes.items()}
+
+
+def h743_alternate_function(signal_routes, pin):
+    """AF number for pin in a H743 (pin, af) route tuple, or None if the pin is not routed."""
+    for p, af in signal_routes:
+        if p == pin:
+            return af
+    return None
+
+
+def _check_h743(d) -> None:
+    """Check an STM32H743 board definition against the RM0433 / DS12110 pin tables.
+
+    Foundation only: passing here does not make an H743 image buildable. The MCU stays
+    "planned" in targets/mcus/stm32h743.json, so the target registry refuses hardware builds.
+    """
+    part = "STM32H743"
+    for blk in ("gyro", "nor_flash", "sd"):
+        b = d.get(blk)
+        if b:
+            routes = _h743_pins(H743_SPI_ROUTES.get(b["spi_bus"])) or {}
+            for sig in ("sck", "miso", "mosi"):
+                if b.get(sig) is not None:
+                    _req(b[sig] in routes.get(sig, ()),
+                         f"{blk}.{sig}: {b[sig]} is not an SPI{b['spi_bus']} {sig.upper()} pin on {part}")
+    rows = list(d["uarts"])
+    rx = d.get("receiver")
+    if rx and not any(u["uart"] == rx["uart"] for u in rows):
+        rows.append(rx)
+    for u in rows:
+        routes = _h743_pins(H743_UART_ROUTES.get(u["uart"])) or {}
+        for sig in ("tx", "rx"):
+            if u.get(sig) is not None:
+                _req(u[sig] in routes.get(sig, ()),
+                     f"uart {u['uart']} {sig}: {u[sig]} is not a UART{u['uart']} {sig.upper()} pin on {part}")
+    for m in d["motors"]:
+        routes = tuple(pin for pin, _af in H743_TIMER_ROUTES.get((m["timer"], m["channel"]), ()))
+        _req(m["pin"] in routes, f"motors[{m['index']}]: {m['pin']} is not a {m['timer']} CH{m['channel']} output on {part}")
+        dm = m.get("dma")
+        _req(dm is None or dm in H743_DMA_STREAMS, f"motors[{m['index']}].dma {dm!r} is not a DMA1/DMA2 stream on {part}")
+    for name, pin in (d.get("adc") or {}).items():
+        _req(pin is None or pin in H743_ADC_PINS, f"adc.{name}: {pin} is not an ADC input on {part}")
+    usb_pins = tuple(pin for pair in H743_USB_PINS.values() for pin, _af in pair)
+    for owner, pin in _pins(d):
+        _req(pin not in usb_pins or owner.startswith("usb."), f"{owner}: {pin} is a USB data pin on {part}")
+    for k in ("dm", "dp"):
+        pin = d["usb"].get(k)
+        if pin is not None:
+            want = {("OTG_FS", "dm"): "PA11", ("OTG_FS", "dp"): "PA12", ("OTG_HS", "dm"): "PB14", ("OTG_HS", "dp"): "PB15"}
+            _req(pin in (want[("OTG_FS", k)], want[("OTG_HS", k)]),
+                 f"usb.{k}: {pin} is not an OTG_FS or OTG_HS {k.upper()} pin on {part}")
+    dm, dp = d["usb"].get("dm"), d["usb"].get("dp")
+    if dm is not None and dp is not None:
+        _req((dm, dp) in (("PA11", "PA12"), ("PB14", "PB15")),
+             f"usb: {dm}/{dp} must be the OTG_FS pair PA11/PA12 or the OTG_HS pair PB14/PB15 on {part}")
+
+
 def validate(d: dict, stem: str | None = None) -> dict:
     _req(isinstance(d, dict), "board definition must be a mapping")
     for k in d:
@@ -379,7 +569,8 @@ def validate(d: dict, stem: str | None = None) -> dict:
     _req(d["mcu"]["target"] in KNOWN_MCU_TARGETS, f"mcu.target {d['mcu']['target']!r} is not a known MCU target")
     res = MCU_RESOURCES.get(d["mcu"]["part"])
     hse = d["mcu"].get("hse_mhz")
-    _req(hse is None or HSE_MHZ[0] <= hse <= HSE_MHZ[1], f"mcu.hse_mhz {hse} outside {HSE_MHZ[0]}..{HSE_MHZ[1]} MHz")
+    hse_range = H743_HSE_MHZ if d["mcu"]["part"] == "STM32H743" else HSE_MHZ
+    _req(hse is None or hse_range[0] <= hse <= hse_range[1], f"mcu.hse_mhz {hse} outside {hse_range[0]}..{hse_range[1]} MHz")
     for where, fk in (("mcu.flash_kib", d["mcu"].get("flash_kib")),
                       ("configurator.custom.flash_kib", (d["configurator"].get("custom") or {}).get("flash_kib"))):
         _req(fk is None or FLASH_KIB[0] <= fk <= FLASH_KIB[1], f"{where} {fk} outside {FLASH_KIB[0]}..{FLASH_KIB[1]} KiB")
@@ -406,7 +597,9 @@ def validate(d: dict, stem: str | None = None) -> dict:
             dmas[dm] = m["index"]
     tc = set()
     for m in d["motors"]:
-        _req(re.fullmatch(r"TIM([1-9]|1[0-4])", m["timer"]) is not None, f"motors[{m['index']}].timer invalid")
+        # TIM15..TIM17 exist on STM32H743 only; F4/F7 keep the original TIM1..TIM14 spelling check.
+        timer_re = r"TIM([1-9]|1[0-7])" if d["mcu"]["part"] == "STM32H743" else r"TIM([1-9]|1[0-4])"
+        _req(re.fullmatch(timer_re, m["timer"]) is not None, f"motors[{m['index']}].timer invalid")
         _req(1 <= m["channel"] <= res["timers"].get(m["timer"], 0),
              f"motors[{m['index']}]: {m['timer']} has no channel {m['channel']} on {d['mcu']['part']}")
         key = (m["timer"], m["channel"])
@@ -440,7 +633,9 @@ def validate(d: dict, stem: str | None = None) -> dict:
         routes = NOR_SPI_ROUTES.get(bus)
         if d["mcu"]["part"] == "STM32F405":
             routes = F405_SPI_ROUTES.get(bus)
-        _req(routes is not None and d["mcu"]["part"] in ("STM32F405", "STM32F722", "STM32F745"),
+        if d["mcu"]["part"] == "STM32H743":
+            routes = _h743_pins(H743_SPI_ROUTES.get(bus))
+        _req(routes is not None and d["mcu"]["part"] in ("STM32F405", "STM32F722", "STM32F745", "STM32H743"),
              "unsupported flash SPI routing")
         _req(nf["sck"] in routes["sck"] and nf["miso"] in routes["miso"] and nf["mosi"] in routes["mosi"],
              "unsupported flash SPI routing")
@@ -449,7 +644,9 @@ def validate(d: dict, stem: str | None = None) -> dict:
     if br:
         _req(1 <= br["i2c_bus"] <= res["i2c"], f"baro.i2c_bus {br['i2c_bus']} does not exist on {d['mcu']['part']}")
         routes = BARO_I2C_ROUTES.get(br["i2c_bus"])
-        _req(routes is not None and d["mcu"]["part"] in ("STM32F405", "STM32F722", "STM32F745")
+        if d["mcu"]["part"] == "STM32H743":
+            routes = _h743_pins(H743_I2C_ROUTES.get(br["i2c_bus"]))
+        _req(routes is not None and d["mcu"]["part"] in ("STM32F405", "STM32F722", "STM32F745", "STM32H743")
              and br["scl"] in routes["scl"] and br["sda"] in routes["sda"],
              "unsupported barometer I2C routing")
     # support / status / capabilities
@@ -473,6 +670,8 @@ def validate(d: dict, stem: str | None = None) -> dict:
     _req((cfg["image_profile"] == "main") == (sup != "diagnostic"), "configurator.image_profile must match support")
     if d["mcu"]["part"] == "STM32F405" and sup not in ("diagnostic", "host-only"):
         _check_f405_main(d, pins)
+    if d["mcu"]["part"] == "STM32H743":
+        _check_h743(d)
     if sup == "diagnostic":
         for k in ("build_label", "artifact_name", "mcu_display", "support_label"):
             _req(cfg.get(k), f"diagnostic profile requires configurator.{k}")

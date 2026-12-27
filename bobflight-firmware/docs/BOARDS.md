@@ -326,3 +326,58 @@ Configurator Flasher can tell which board, MCU and image profile a file was buil
   flashing is blocked with a "corrupt" error.
 - **Legacy / untagged** (no magic): the previous checks apply unchanged; the Flasher labels the file
   `legacy/untagged` and says its board cannot be verified from the file.
+
+## STM32H743 foundation scaffold (Wave 3 Step 6)
+
+**Status: foundation / scaffold only. NOT flight-ready and NOT hardware-qualified.**
+No STM32H743 board has been run, and no STM32H743 board definition ships in `boards/`.
+
+- `targets/mcus/stm32h743.json` keeps `status: "planned"` and an empty `toolchain`, so
+  `target_registry.py resolve --hardware` and `build_all_boards.py` refuse every STM32H743
+  hardware build. The optional `foundation` block records the verified specs from ST RM0433
+  Rev 9 and DS12110 Rev 11: Cortex-M7F up to 480 MHz (HSI 64 MHz after reset, HSE 4-48 MHz),
+  2 MiB flash in two banks of 8 x 128 KiB sectors, 64 KiB ITCM, 128 KiB DTCM, 512 KiB AXI SRAM,
+  SRAM1/2 (128 KiB each), SRAM3 (32 KiB), SRAM4 (64 KiB), backup SRAM (4 KiB), SPI1-6,
+  USART1/2/3/6 + UART4/5/7/8 + LPUART1, I2C1-4, TIM1-8 and TIM12-17, ADC1-3,
+  USB1 OTG_HS / USB2 OTG_FS, DMA1/DMA2 + DMAMUX1 (plus BDMA/DMAMUX2 in D3 and MDMA).
+- `scripts/board_def.py` has STM32H743 resource tables: ports A-K, SPI/I2C/UART counts,
+  timer channel counts (including TIM15 CH1/CH2 and TIM16/TIM17 CH1), and pin routes with
+  their alternate-function numbers for SPI1-6, the serial ports, I2C1-4, timer outputs,
+  ADC inputs and the USB OTG_FS (PA11/PA12) and OTG_HS (PB14/PB15) pins, plus the DMAMUX1
+  request ids (RM0433 Table 103). Sources: DS12110 Table 10 and ST `STM32_open_pin_data`.
+  An STM32H743 board definition is checked against these tables. F4/F7 rules are unchanged
+  (for example TIM15 is still rejected on F4/F7).
+- `src/hal/stm32h7/` is the scaffold: `stm32h743_regs.h` (RM0433 Table 7/8 base addresses and
+  the Cortex-M7 SysTick/SCB registers), `startup_stm32h743.c` (166-word vector table from
+  RM0433 Table 147, VTOR setup, .data copy, .bss clear) and `scaffold_clock.c` (stays on the
+  64 MHz reset clock; SysTick 1 ms polled timebase).
+- `cmake/stm32h743.ld`: bank 1 sector 0 (`0x08000000`, 128 KiB) holds the vector table and boot
+  code; bank 1 sector 1 (`0x08020000`-`0x0803FFFF`, 128 KiB) is the reserved settings gap and is
+  left out of the HEX; firmware `.text`, including the `BFBID01` stamp section, starts at
+  `0x08040000`. RAM: DTCM `0x20000000` (128 KiB, stack top `0x20020000`) and AXI SRAM
+  `0x24000000` (512 KiB).
+- `tests/test_h743_foundation.py` (CI job "Board definitions") validates a synthetic STM32H743
+  board, rejects wrong pins/routes, checks that the registry refuses an STM32H743 hardware
+  build, and links the scaffold with `arm-none-eabi-gcc` and `cmake/stm32h743.ld`. It checks
+  the initial SP `0x20020000`, the `BFBID01` stamp and CRC-32, and the empty settings gap.
+  The 14 existing flashable HEX files are unchanged by this step.
+
+## Configurator Flasher: MCU family filter, search and release HEX bundle (Wave 3 Step 6)
+
+- **Board picker.** Stage 2 has MCU family buttons (`All`, `STM32F4`, `STM32F7`, `STM32H7`,
+  each with a count) and a search box that matches board display name, board id,
+  manufacturer (from `boards/<id>.yaml`, carried in the generated catalog) or MCU. Filtering
+  never changes the selected board: if the filter hides the selected board, it stays in the
+  list with a note. When nothing matches, an explicit empty message is shown; `STM32H7`
+  says that H743 support is a foundation scaffold. Logic: `ui/src/flasher/boardPicker.ts`.
+- **Release HEX bundle.** Stage 3 can load the output of `scripts/build_all_boards.py` from
+  the user's computer (multi-file or folder picker, no server): `boards.json`
+  (`schema_version: 1`) plus the `.hex` files. For the selected board the loader checks the
+  manifest structure, finds the entry's `hex` file, compares the SHA-256 of the file bytes
+  with the entry's `sha256`, and requires exactly one valid `BFBID01` stamp that matches both
+  the manifest entry and the selected target board/MCU/profile. The verified HEX then goes
+  through the same load path as a manual `.hex` pick, so all existing validation and flash
+  guards still apply. Errors name the problem: missing `boards.json`, unsupported
+  `schema_version`, failed build (`ok: false`), no entry for the board, missing HEX,
+  SHA-256 mismatch, or stamp mismatch. Logic: `ui/src/flasher/releaseBundle.ts`.
+  Tests: `npm --prefix ui run test:flasher-picker-bundle`.

@@ -310,7 +310,9 @@ class Schema(unittest.TestCase):
             shutil.copy(ROOT / "targets/mcus/stm32f745.json", Path(t) / "targets/mcus")
             full(KAKUTE, root=Path(t))
         h = KAKUTE.replace("  target: stm32f745", "  target: stm32h743").replace("part: STM32F745", "part: STM32H743")
-        self.bad(h, "no verified resource table for STM32H743")
+        # Wave 3 Step 6: STM32H743 now has verified RM0433/DS12110 resource tables, so the
+        # definition is checked against them; only its F745 linker script is refused.
+        self.bad(h, "mcu.linker_script 'cmake/stm32f745.ld' is not for stm32h743")
 
     def test_boards_dir_only_yaml(self):
         with tempfile.TemporaryDirectory() as t:

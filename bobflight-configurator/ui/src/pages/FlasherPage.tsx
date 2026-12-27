@@ -36,6 +36,15 @@ import { HexBuilder } from "../flasher/HexBuilder";
 import { DiagnosticConsole } from "../flasher/DiagnosticConsole";
 import { DiagnosticProfileControls, customProfileProblem } from "../flasher/DiagnosticProfileControls";
 import { customProfile } from "../targets/catalog";
+import {
+  MCU_FAMILY_FILTERS,
+  emptyPickerMessage,
+  familyCounts,
+  filterBoards,
+  pickerOptions,
+  type McuFamilyFilter,
+} from "../flasher/boardPicker";
+import { loadReleaseBundleHex, type BundleFile } from "../flasher/releaseBundle";
 import { ConfirmDialog } from "../components/ConfirmDialog";
 import { parseCliInput, isBootloaderCommand, type CliCommand } from "../protocol";
 import {
@@ -178,6 +187,11 @@ export function FlasherPage({ onBusyChange }: { onBusyChange?: (busy: boolean) =
   const fileSeqRef = useRef(0);
   const fileInputRef = useRef<HTMLInputElement>(null);
   const [buildBusy, setBuildBusy] = useState(false);
+  const [pickerFamily, setPickerFamily] = useState<McuFamilyFilter>("All");
+  const [pickerQuery, setPickerQuery] = useState("");
+  const [bundleStatus, setBundleStatus] = useState<{ ok: boolean; text: string } | null>(null);
+  const [bundleBusy, setBundleBusy] = useState(false);
+  const bundleSeqRef = useRef(0);
   const builderRef = useRef(false);
 
   const [deviceLabel, setDeviceLabel] = useState<string | null>(null);
@@ -214,6 +228,15 @@ export function FlasherPage({ onBusyChange }: { onBusyChange?: (busy: boolean) =
   const board = useMemo(
     () => BOARD_OPTIONS.find((b) => b.boardId === boardId),
     [boardId],
+  );
+  const pickerCounts = useMemo(() => familyCounts(BOARD_OPTIONS), []);
+  const pickerMatchCount = useMemo(
+    () => filterBoards(BOARD_OPTIONS, pickerFamily, pickerQuery).length,
+    [pickerFamily, pickerQuery],
+  );
+  const pickerList = useMemo(
+    () => pickerOptions(BOARD_OPTIONS, pickerFamily, pickerQuery, boardId),
+    [pickerFamily, pickerQuery, boardId],
   );
 
   // Board auto-detect: read `version` per CDC connection (gated, bounded retry), and on 'Read again'.
@@ -413,6 +436,46 @@ export function FlasherPage({ onBusyChange }: { onBusyChange?: (busy: boolean) =
     },
     [flashing, diagnosticConsoleActive],
   );
+
+  const onPickBundle = async (list: FileList | null) => {
+    if (flashing || diagnosticConsoleActive || operationRef.current || builderRef.current) return;
+    const seq = ++bundleSeqRef.current;
+    setBundleStatus(null);
+    if (!list || list.length === 0) return;
+    if (!board) {
+      setBundleStatus({ ok: false, text: "Select a target board before loading a release HEX bundle." });
+      return;
+    }
+    setBundleBusy(true);
+    try {
+      const files: BundleFile[] = [];
+      for (const f of Array.from(list)) {
+        if (f.size > 8 * 1024 * 1024) {
+          setBundleStatus({ ok: false, text: `${f.name} exceeds the 8 MiB input limit.` });
+          return;
+        }
+        const rel = (f as File & { webkitRelativePath?: string }).webkitRelativePath;
+        files.push({ name: rel || f.name, bytes: new Uint8Array(await f.arrayBuffer()) });
+      }
+      const result = await loadReleaseBundleHex(files, {
+        boardId: board.boardId,
+        mcu: board.mcu,
+        imageProfile: board.imageProfile ?? "main",
+      });
+      if (bundleSeqRef.current !== seq) return;
+      if (!result.ok) {
+        setBundleStatus({ ok: false, text: result.error });
+        return;
+      }
+      await onPickFile(new File([result.text], result.fileName, { type: "text/plain" }));
+      if (bundleSeqRef.current !== seq) return;
+      setBundleStatus({ ok: true, text: result.message });
+    } catch (err) {
+      if (bundleSeqRef.current === seq) setBundleStatus({ ok: false, text: err instanceof Error ? err.message : String(err) });
+    } finally {
+      if (bundleSeqRef.current === seq) setBundleBusy(false);
+    }
+  };
 
   async function onRequestDevice() {
     if (builderRef.current || flashing || diagnosticConsoleActive || pickerRef.current || operationRef.current || !isLive || liveDisabledReason || cdcConnectedLive) return;
@@ -865,6 +928,40 @@ export function FlasherPage({ onBusyChange }: { onBusyChange?: (busy: boolean) =
         <h3>Stage 2: Select Target Board</h3>
         <div className="row" style={{ marginTop: "0.5rem" }}>
           <div style={{ flex: 1 }}>
+            <fieldset id="board-family-filter" style={{ border: 0, padding: 0, margin: "0 0 0.5rem" }}>
+              <legend>MCU family</legend>
+              <div role="group" aria-label="Filter boards by MCU family" style={{ display: "flex", gap: "0.35rem", flexWrap: "wrap" }}>
+                {MCU_FAMILY_FILTERS.map((fam) => (
+                  <button
+                    key={fam}
+                    type="button"
+                    id={`board-family-${fam.toLowerCase()}`}
+                    aria-pressed={pickerFamily === fam}
+                    disabled={flashing || buildBusy || pickerBusy || diagnosticConsoleActive}
+                    onClick={() => setPickerFamily(fam)}
+                  >
+                    {fam === "All" ? "All" : `STM32${fam}`} ({pickerCounts[fam]})
+                  </button>
+                ))}
+              </div>
+            </fieldset>
+            <label htmlFor="board-search">Search boards</label>
+            <input
+              id="board-search"
+              type="search"
+              placeholder="Board name, board id, manufacturer or MCU"
+              value={pickerQuery}
+              disabled={flashing || buildBusy || pickerBusy || diagnosticConsoleActive}
+              onChange={(e) => setPickerQuery(e.target.value)}
+              style={{ display: "block", width: "100%", marginBottom: "0.5rem" }}
+            />
+            <p className="muted" id="board-picker-count" aria-live="polite" style={{ marginTop: 0 }}>
+              {pickerMatchCount} of {BOARD_OPTIONS.length} flashable boards shown.
+              {pickerList.selectedHidden ? " The selected board is kept in the list although the filter hides it." : ""}
+            </p>
+            {pickerMatchCount === 0 && (
+              <p role="status" id="board-picker-empty" className="muted">{emptyPickerMessage(pickerFamily, pickerQuery)}</p>
+            )}
             <label htmlFor="board">Target Board</label>
             <select
               id="board"
@@ -873,7 +970,7 @@ export function FlasherPage({ onBusyChange }: { onBusyChange?: (busy: boolean) =
               onChange={(e) => setBoardId(e.target.value as BoardId)}
             >
               <option value="" disabled>Select a known board or custom profile</option>
-              {BOARD_OPTIONS.map((b) => (
+              {pickerList.visible.map((b) => (
                 <option key={b.boardId} value={b.boardId}>
                   {customProfile(b.boardId) ? b.label : `${b.label} (${b.mcuDisplay}) · ${b.support}${!b.motorOutput ? " · no motor output" : ""}`}
                   {b.primary ? ": primary" : ""}
@@ -924,6 +1021,35 @@ export function FlasherPage({ onBusyChange }: { onBusyChange?: (busy: boolean) =
         <HexBuilder boardId={boardId} customMcu={customMcu} customFlash={customFlash} customHse={customHse}
           disabled={flashing || pickerBusy || fileLoading || diagnosticConsoleActive || cdcConnectedLive || demoMode}
           onBusyChange={onBuildBusy} onLoad={(file) => onPickFile(file, true)} />
+        <div className="row" style={{ marginTop: "0.5rem" }} id="release-bundle">
+          <div style={{ flex: 2 }}>
+            <label htmlFor="release-bundle-files">Release HEX bundle (boards.json + .hex files)</label>
+            <input
+              id="release-bundle-files"
+              type="file"
+              multiple
+              disabled={flashing || pickerBusy || fileLoading || bundleBusy || diagnosticConsoleActive || buildBusy}
+              onChange={(e) => { void onPickBundle(e.target.files); e.target.value = ""; }}
+            />
+            <label htmlFor="release-bundle-folder" style={{ marginLeft: "0.5rem" }}>or bundle folder</label>
+            <input
+              id="release-bundle-folder"
+              type="file"
+              multiple
+              {...({ webkitdirectory: "", directory: "" } as Record<string, string>)}
+              disabled={flashing || pickerBusy || fileLoading || bundleBusy || diagnosticConsoleActive || buildBusy}
+              onChange={(e) => { void onPickBundle(e.target.files); e.target.value = ""; }}
+            />
+            <p className="muted" style={{ marginTop: "0.25rem" }}>
+              Loads the output of <code>build_all_boards.py</code> from your computer: <code>boards.json</code> (schema_version 1) and the HEX files. The selected board&apos;s HEX is accepted only if its SHA-256 matches boards.json and its embedded BFBID01 stamp matches both the manifest and the selected target. No server is used.
+            </p>
+            {bundleStatus && (
+              <p id="release-bundle-status" role={bundleStatus.ok ? "status" : "alert"} style={{ color: bundleStatus.ok ? undefined : "#fca5a5" }}>
+                {bundleStatus.text}
+              </p>
+            )}
+          </div>
+        </div>
         <p className="muted" style={{ marginTop: "0.25rem" }}>
           Build from this local source checkout, or import an existing Intel HEX for your exact target. Building never flashes a controller; filenames alone do not prove compatibility.
         </p>
