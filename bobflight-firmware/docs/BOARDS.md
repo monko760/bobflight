@@ -59,6 +59,61 @@ on `PATH`. It checks that no source changed and that the real `boards/` director
 untouched. Host tests that pin the shipped board catalog or look up expected values by an
 existing board id are skipped for the synthesized boards.
 
+### New STM32F405 boards need no C edits (Wave 3 Step 4)
+
+An STM32F405 (1 MiB) board is also added purely by `boards/<board_id>.yaml`. Its main image
+uses the flight HAL in `src/hal/stm32f4/` (details and evidence:
+[f405-flight-hal.md](f405-flight-hal.md)). The YAML needs, besides the normal pins:
+
+```yaml
+support: development          # or sensor-only when capabilities.motor_output is false
+configurator:
+  image_profile: main
+  build_label: "..."
+mcu:
+  target: stm32f405
+  part: STM32F405
+  hse_mhz: 8                  # the board's crystal; required, never guessed
+  flash_kib: 1024             # required
+  linker_script: cmake/stm32f405.ld
+```
+
+`scripts/board_def.py` accepts only routes the drivers implement, so a pin with no driver
+is an error at validation time and not a dead peripheral in the air:
+
+| Subsystem | Implemented on STM32F405 |
+| --- | --- |
+| Gyro, NOR flash, SD card | SPI1, SPI2 (AF5) and SPI3 (AF6), every pin set of the part; one device per bus |
+| Barometer | I2C1, I2C2, I2C3 (AF4), 100 kHz |
+| Receiver and CLI UARTs | USART1/2/3, UART4/5, USART6 |
+| Motors | TIM1, TIM2, TIM3, TIM4, TIM5 and TIM8, main (not complementary) outputs. One DMA stream per timer, up to four timers. TIM2 and TIM5 are 32-bit and handled as such |
+| Bidirectional DShot | Same layout as F7: M1/M2 on TIM3 CH3/CH4, M3/M4 on TIM1 CH1/CH2. Other layouts refuse `set dshot_bidir on` |
+| ADC | ADC1 inputs PA0-PA7, PB0, PB1, PC0-PC5 |
+| Gyro interrupt | Any pin; one pin per EXTI line |
+| USB | PA11/PA12. VBUS sensing is off, so PA9 is free |
+
+Flash layout (`cmake/stm32f405.ld`, RM0090 table 5):
+
+| Sector | Address | Size | Use |
+| --- | --- | --- | --- |
+| 0 | `0x08000000` | 16 KiB | vector table |
+| 1 | `0x08004000` | 16 KiB | settings slot A |
+| 2 | `0x08008000` | 16 KiB | settings slot B |
+| 3 to 11 | `0x0800C000` to `0x080FFFFF` | 976 KiB | firmware, including the `BFBID01` record |
+
+No HEX record touches sectors 1 and 2, so a normal flash keeps the settings. There is no
+flat `.bin` output, because it would fill that gap. RAM: stack top `0x20020000`; the
+blackbox ring is in CCM (`0x10000000`), which DMA cannot reach, and every DMA buffer is in
+the 128 KiB main SRAM.
+
+`tests/test_new_f405_board_zero_c_edits.py` (CI job "F4 components") adds three synthetic
+boards as YAML only, builds them with no compiler warnings, checks image, stamp and
+manifest, compares the route tables above with the C tables, and runs the built firmware
+on a register model.
+
+The `f405-usb-diagnostic` profiles (`mltempf4`, `custom_f405xg_usb`) are unchanged: they
+still use `cmake/components/f405xg.ld` and their own USB-only firmware.
+
 The legacy board-name macros `BOBFLIGHT_TARGET_TMOTORF7V2` and
 `BOBFLIGHT_TARGET_MATEKF722PX` remain only to pick those two boards' version strings.
 
@@ -232,11 +287,11 @@ Configurator Flasher can tell which board, MCU and image profile a file was buil
 - CMake generates it into the build tree for `bobflight.elf`; `tools/build_f405_usb_diagnostic.py`
   generates it per diagnostic board (`--board mltempf4|custom_f405xg_usb`).
 - Each device linker script (`cmake/stm32f745.ld`, `cmake/stm32f722.ld`, `cmake/stm32f722_config.ld`,
-  `cmake/components/f4-component-sections.ld`) has `KEEP(*(.rodata.bobflight_board_id))` inside `.text`,
+  `cmake/stm32f405.ld`, `cmake/components/f4-component-sections.ld`) has `KEEP(*(.rodata.bobflight_board_id))` inside `.text`,
   so `--gc-sections` cannot drop it. It sits in `.rodata` after the vector table, inside the main
   application flash window (on Matek F722-PX, after the reserved settings sectors), and never in the
   vector table or configuration sectors.
-- New STM32F722/F745 boards added only as `boards/<board_id>.yaml` get their stamp automatically.
+- New STM32F722/F745/F405 boards added only as `boards/<board_id>.yaml` get their stamp automatically.
 
 ### Verification
 

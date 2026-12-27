@@ -28,3 +28,6 @@ set(BF_HAL_SOURCES
   src/hal/stm32f7/hal_bootloader.c
   src/hal/stm32f7/startup_stm32f722.c
 )
+set(BF_BACKEND_DEFINITIONS "")
+set(BF_NOR_HAL_SOURCE src/hal/stm32f7/nor_probe_hw.c)
+set(BF_I2C_HAL_SOURCE src/hal/stm32f7/i2c_reg.c)

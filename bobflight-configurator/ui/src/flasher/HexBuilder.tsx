@@ -384,7 +384,7 @@ export function HexBuilder(props: HexBuilderProps) {
         )}
       </div>
 
-      <p className="muted">Builds this clean local source checkout using installed ARM tools and Python. F7 also needs CMake and Make. No cloud build or automatic flashing.</p>
+      <p className="muted">Builds this clean local source checkout using installed ARM tools and Python. Board images also need CMake and Make. No cloud build or automatic flashing.</p>
       {!targetCheck.supported && targetCheck.reason && (
         <div
           className="hex-builder-warning"

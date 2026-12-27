@@ -13,9 +13,9 @@ const LIMIT = 8 * 1024 * 1024;
 // Board list, labels and custom-profile limits come only from boards/<board_id>.yaml,
 // through the validated generated catalog (npm run targets:check keeps it current).
 const catalog = require('../ui/src/targets/catalog.generated.json');
-// Main images: board has a build_label and an implemented F7 MCU backend (F4 is diagnostic-only).
+// Main images: board has a build_label and an implemented MCU backend.
 export function mainBoards(cat) {
-  return cat.boards.filter(b => { const m = cat.mcus.find(x => x.id === b.mcu); return b.support !== 'host-only' && b.build_label && m?.status === 'implemented' && m.family === 'F7'; });
+  return cat.boards.filter(b => { const m = cat.mcus.find(x => x.id === b.mcu); return b.support !== 'host-only' && b.build_label && m?.status === 'implemented'; });
 }
 export const MAIN_IMAGE_PROFILE = 'main';
 export function mainImageFilename(boardId) { return `bobflight-${boardId}-main.hex`; }
@@ -144,7 +144,7 @@ export function createBuildMiddleware({compile=compileHex}={}) {
   return async(req,res,next)=>{
     if(req.url?.split('?')[0]!=='/__bobflight_build'){next();return;}
     if(!allowedRequest(req)){json(res,403,{error:'Local builder accepts loopback, same-origin requests only.'});return;}
-    if(req.method==='GET'){json(res,200,{protocol:1,token,boards:known,requirements:'ARM GCC/objcopy and Python 3; F7 additionally requires CMake, Make and PyYAML. Local trusted source only.'});return;}
+    if(req.method==='GET'){json(res,200,{protocol:1,token,boards:known,requirements:'ARM GCC/objcopy and Python 3; board images additionally require CMake, Make and PyYAML. Local trusted source only.'});return;}
     if(req.method!=='POST'){json(res,405,{error:'Method not allowed.'});return;}
     const supplied=req.headers['x-bobflight-build-token'];
     if(typeof supplied!=='string'||!/^[0-9a-f]{64}$/.test(supplied)||!timingSafeEqual(Buffer.from(supplied),Buffer.from(token))){json(res,403,{error:'Invalid local build token.'});return;}

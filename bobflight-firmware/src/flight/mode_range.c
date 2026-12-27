@@ -37,12 +37,12 @@ static const char *const g_mode_names[MODE_COUNT]={
 };
 const char *mode_range_name(mode_id_t mode)
 {
-    if ((int)mode < 0 || mode >= MODE_COUNT) return NULL;
+    if ((unsigned)mode >= (unsigned)MODE_COUNT) return NULL;
     return g_mode_names[mode];
 }
 const mode_config_t *mode_range_default(mode_id_t mode)
 {
-    if ((int)mode < 0 || mode >= MODE_COUNT) return NULL;
+    if ((unsigned)mode >= (unsigned)MODE_COUNT) return NULL;
     return &g_mode_defaults[mode];
 }
 
@@ -59,7 +59,7 @@ void mode_range_init(void)
 
 const mode_config_t *mode_range_get(mode_id_t mode)
 {
-    if ((int)mode < 0 || mode >= MODE_COUNT) {
+    if ((unsigned)mode >= (unsigned)MODE_COUNT) {
         return NULL;
     }
     return &g_modes[mode];
@@ -67,7 +67,7 @@ const mode_config_t *mode_range_get(mode_id_t mode)
 
 bool mode_range_set(mode_id_t mode, bool enabled, uint8_t aux, uint16_t min_us, uint16_t max_us)
 {
-    if ((int)mode < 0 || mode >= MODE_COUNT) {
+    if ((unsigned)mode >= (unsigned)MODE_COUNT) {
         return false;
     }
     if (arming_state() == ARM_ARMED || bench_motor_active() || gyro_manual_calibration_active()) {
@@ -97,7 +97,7 @@ bool mode_range_set(mode_id_t mode, bool enabled, uint8_t aux, uint16_t min_us, 
 static bool range_input(mode_id_t mode, bool *active)
 {
     *active = false;
-    if ((int)mode < 0 || mode >= MODE_COUNT) return false;
+    if ((unsigned)mode >= (unsigned)MODE_COUNT) return false;
     const mode_config_t *cfg = &g_modes[mode];
     if (!cfg->enabled || cfg->min_us < 900 || cfg->max_us > 2100 ||
         cfg->min_us >= cfg->max_us) {

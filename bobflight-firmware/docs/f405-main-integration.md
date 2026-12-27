@@ -1,5 +1,8 @@
 # F405 shared-application integration boundary
 
+> Historical dependency map. Wave 3 Step 4 implemented the backend it describes: see
+> [STM32F405 flight HAL](f405-flight-hal.md). The physical acceptance steps below are still open.
+
 This is an implementation dependency map, not a supported-image declaration.
 F405 component tests and the working USB-only diagnostic do not yet make the
 normal application a working F405 target.

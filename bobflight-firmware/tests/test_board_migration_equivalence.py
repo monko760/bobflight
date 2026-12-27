@@ -104,6 +104,10 @@ class Equivalence(unittest.TestCase):
     def test_registry_catalog_identical(self):
         golden = json.loads((GOLDEN / "registry_list.json").read_text())
         new = TargetRegistry(ROOT).list_all()
+        # Wave 3 Step 4 implemented the STM32F405 backend; every other MCU entry is unchanged.
+        for m in golden["mcus"]:
+            if m["id"] == "stm32f405":
+                m.update(status="implemented", toolchain="cmake/stm32f405.cmake")
         self.assertEqual(new["mcus"], golden["mcus"])
         # Boards migrated from main 5bea523 must still match the frozen catalog. Boards added
         # later (e.g. Wave 3 Step 3) are allowed; each migrated board is compared by id.

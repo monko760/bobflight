@@ -65,6 +65,38 @@ BARO_I2C_ROUTES = {
     2: {"scl": ("PB10", "PF1", "PH4"), "sda": ("PB11", "PF0", "PH5")},
     3: {"scl": ("PA8", "PH7"), "sda": ("PC9", "PH8")},
 }
+# STM32F405 main images: implemented pin routes (DS8626 table 9). Each table mirrors the
+# C table named beside it; tests/test_new_f405_board_zero_c_edits.py compares them.
+F405_LINKER_SCRIPT = "cmake/stm32f405.ld"
+F405_FLASH_KIB = 1024
+F405_SPI_ROUTES = {   # hal_f4_priv.c k_spi_pins
+    1: {"sck": ("PA5", "PB3"), "miso": ("PA6", "PB4"), "mosi": ("PA7", "PB5")},
+    2: {"sck": ("PB10", "PB13", "PI1"), "miso": ("PB14", "PC2", "PI2"), "mosi": ("PB15", "PC3", "PI3")},
+    3: {"sck": ("PB3", "PC10"), "miso": ("PB4", "PC11"), "mosi": ("PB5", "PC12")},
+}
+F405_I2C_ROUTES = BARO_I2C_ROUTES   # i2c_reg.c k_pins
+F405_UART_ROUTES = {   # hal_uart.c k_uart_pins
+    1: {"tx": ("PA9", "PB6"), "rx": ("PA10", "PB7")},
+    2: {"tx": ("PA2", "PD5"), "rx": ("PA3", "PD6")},
+    3: {"tx": ("PB10", "PC10", "PD8"), "rx": ("PB11", "PC11", "PD9")},
+    4: {"tx": ("PA0", "PC10"), "rx": ("PA1", "PC11")},
+    5: {"tx": ("PC12",), "rx": ("PD2",)},
+    6: {"tx": ("PC6", "PG14"), "rx": ("PC7", "PG9")},
+}
+F405_MOTOR_ROUTES = {   # hal_tim_dma.c k_pins
+    ("TIM1", 1): ("PA8", "PE9"), ("TIM1", 2): ("PA9", "PE11"), ("TIM1", 3): ("PA10", "PE13"),
+    ("TIM1", 4): ("PE14",),
+    ("TIM2", 1): ("PA0", "PA5", "PA15"), ("TIM2", 2): ("PA1", "PB3"),
+    ("TIM2", 3): ("PA2", "PB10"), ("TIM2", 4): ("PA3", "PB11"),
+    ("TIM3", 1): ("PA6", "PB4", "PC6"), ("TIM3", 2): ("PA7", "PB5", "PC7"),
+    ("TIM3", 3): ("PB0", "PC8"), ("TIM3", 4): ("PB1", "PC9"),
+    ("TIM4", 1): ("PB6", "PD12"), ("TIM4", 2): ("PB7", "PD13"),
+    ("TIM4", 3): ("PB8", "PD14"), ("TIM4", 4): ("PB9", "PD15"),
+    ("TIM5", 1): ("PA0",), ("TIM5", 2): ("PA1",), ("TIM5", 3): ("PA2",), ("TIM5", 4): ("PA3",),
+    ("TIM8", 1): ("PC6",), ("TIM8", 2): ("PC7",), ("TIM8", 3): ("PC8",), ("TIM8", 4): ("PC9",),
+}
+F405_ADC_PINS = tuple(f"PA{n}" for n in range(8)) + ("PB0", "PB1") + tuple(f"PC{n}" for n in range(6))
+F405_USB_PINS = ("PA11", "PA12")
 MCU_RESOURCES = {
     "STM32F405": {"ports": "ABCDEFGHI", "spi": 3, "i2c": 3, "uart": 6, "timers": _F4F7_TIMERS},
     "STM32F722": {"ports": "ABCDEFGHI", "spi": 5, "i2c": 3, "uart": 8, "timers": _F4F7_TIMERS},
@@ -300,6 +332,38 @@ def _pins(d):
     return out
 
 
+def _check_f405_main(d, pins) -> None:
+    """Refuse an STM32F405 flight board that src/hal/stm32f4 could not drive.
+
+    The HAL refuses an unknown route at run time (sensor or motor simply absent), so a
+    wrong pin is reported here instead of on the bench.
+    """
+    mcu = d["mcu"]
+    _req(mcu.get("linker_script") == F405_LINKER_SCRIPT,
+         f"STM32F405 main images need mcu.linker_script: {F405_LINKER_SCRIPT}")
+    _req(mcu.get("flash_kib") == F405_FLASH_KIB, f"STM32F405 main images need mcu.flash_kib: {F405_FLASH_KIB}")
+    _req(mcu.get("hse_mhz") is not None, "STM32F405 main images need mcu.hse_mhz: USB timing comes from the crystal")
+    for owner, pin in pins:
+        _req(pin not in F405_USB_PINS or owner.startswith("usb."), f"{owner}: {pin} is a USB data pin on STM32F405")
+    for blk in ("gyro", "nor_flash", "sd"):
+        b = d.get(blk)
+        if b:
+            routes = F405_SPI_ROUTES.get(b["spi_bus"], {})
+            for sig in ("sck", "miso", "mosi"):
+                _req(b.get(sig) in routes.get(sig, ()),
+                     f"{blk}.{sig}: {b.get(sig)} is not an SPI{b['spi_bus']} {sig.upper()} pin on STM32F405")
+    for u in d["uarts"] or ([d["receiver"]] if d.get("receiver") else []):
+        routes = F405_UART_ROUTES.get(u["uart"], {})
+        for sig in ("tx", "rx"):
+            _req(u.get(sig) is None or u[sig] in routes.get(sig, ()),
+                 f"uart {u['uart']} {sig}: {u.get(sig)} is not a USART{u['uart']} {sig.upper()} pin on STM32F405")
+    for m in d["motors"]:
+        _req(m["pin"] in F405_MOTOR_ROUTES.get((m["timer"], m["channel"]), ()),
+             f"motors[{m['index']}]: {m['pin']} is not an implemented {m['timer']} CH{m['channel']} output on STM32F405")
+    for name, pin in (d.get("adc") or {}).items():
+        _req(pin is None or pin in F405_ADC_PINS, f"adc.{name}: {pin} is not an ADC1 input on STM32F405")
+
+
 def validate(d: dict, stem: str | None = None) -> dict:
     _req(isinstance(d, dict), "board definition must be a mapping")
     for k in d:
@@ -374,7 +438,9 @@ def validate(d: dict, stem: str | None = None) -> dict:
     if nf:
         bus = nf["spi_bus"]
         routes = NOR_SPI_ROUTES.get(bus)
-        _req(routes is not None and d["mcu"]["part"] in ("STM32F722", "STM32F745"),
+        if d["mcu"]["part"] == "STM32F405":
+            routes = F405_SPI_ROUTES.get(bus)
+        _req(routes is not None and d["mcu"]["part"] in ("STM32F405", "STM32F722", "STM32F745"),
              "unsupported flash SPI routing")
         _req(nf["sck"] in routes["sck"] and nf["miso"] in routes["miso"] and nf["mosi"] in routes["mosi"],
              "unsupported flash SPI routing")
@@ -383,7 +449,7 @@ def validate(d: dict, stem: str | None = None) -> dict:
     if br:
         _req(1 <= br["i2c_bus"] <= res["i2c"], f"baro.i2c_bus {br['i2c_bus']} does not exist on {d['mcu']['part']}")
         routes = BARO_I2C_ROUTES.get(br["i2c_bus"])
-        _req(routes is not None and d["mcu"]["part"] in ("STM32F722", "STM32F745")
+        _req(routes is not None and d["mcu"]["part"] in ("STM32F405", "STM32F722", "STM32F745")
              and br["scl"] in routes["scl"] and br["sda"] in routes["sda"],
              "unsupported barometer I2C routing")
     # support / status / capabilities
@@ -405,6 +471,8 @@ def validate(d: dict, stem: str | None = None) -> dict:
         _req(g is not None, "physical board requires a gyro block with exactly one orientation")
     cfg = d["configurator"]
     _req((cfg["image_profile"] == "main") == (sup != "diagnostic"), "configurator.image_profile must match support")
+    if d["mcu"]["part"] == "STM32F405" and sup not in ("diagnostic", "host-only"):
+        _check_f405_main(d, pins)
     if sup == "diagnostic":
         for k in ("build_label", "artifact_name", "mcu_display", "support_label"):
             _req(cfg.get(k), f"diagnostic profile requires configurator.{k}")

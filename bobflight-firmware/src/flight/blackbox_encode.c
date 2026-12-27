@@ -46,7 +46,8 @@ _Static_assert(sizeof names/sizeof names[0]==FIELD_COUNT,"field table must match
 static bool unsigned_field(unsigned i){return i<2u || (i>=35u&&i<45u) || (i>=51u&&i!=54u&&i!=55u&&i!=57u&&(!BLACKBOX_HAS_BAROMETER||(i!=62u&&i!=63u)));}
 static size_t add(char *b,size_t n,size_t cap,const char *s){ size_t k=strlen(s);if(n>=cap||k>=cap-n)return cap;memcpy(b+n,s,k);b[n+k]=0;return n+k; }
 size_t blackbox_header(char *dst,size_t cap,const blackbox_metadata_t *m){
- if(!dst||!m||!m->revision||!m->config)return 0; uint32_t hz=m->sample_hz;const char *revision=m->revision;
+ if(!dst||!m||!m->revision||!m->config)return 0;
+ uint32_t hz=m->sample_hz;const char *revision=m->revision;
  if((hz!=125u&&hz!=250u&&hz!=500u&&hz!=1000u)||m->loop_hz<hz||m->loop_hz>8000u||m->loop_hz%hz||(m->dshot_kbps!=300&&m->dshot_kbps!=600))return 0;
  size_t len=0;while(revision[len]){if(len>=96u||!((revision[len]>='a'&&revision[len]<='z')||(revision[len]>='A'&&revision[len]<='Z')||(revision[len]>='0'&&revision[len]<='9')||revision[len]=='.'||revision[len]=='-'||revision[len]=='_'))return 0;len++;}
  if(!len)return 0;
@@ -138,7 +139,8 @@ static size_t encode_frame(uint8_t *dst,size_t cap,const flight_log_sample_t *s,
  if(s->baro_valid){
   int32_t pressure;
   if(!isfinite(s->baro_pressure_pa)||s->baro_pressure_pa<30000.f||s->baro_pressure_pa>110000.f||!isfinite(s->baro_temp_c)||s->baro_temp_c< -40.f||s->baro_temp_c>85.f)return 0;
-  if(!quant(s->baro_temp_c,100,&v[63])||!quant(s->baro_pressure_pa,1,&pressure))return 0;u[64]=(uint32_t)pressure;
+  if(!quant(s->baro_temp_c,100,&v[63])||!quant(s->baro_pressure_pa,1,&pressure))return 0;
+  u[64]=(uint32_t)pressure;
   if(s->baro_alt_valid){int32_t reference;if(!quant(s->baro_alt_cm,1,&v[62])||!isfinite(s->baro_reference_pa)||s->baro_reference_pa<30000.f||s->baro_reference_pa>110000.f||!quant(s->baro_reference_pa,1,&reference))return 0;u[65]=(uint32_t)reference;}
  }
  u[66]=s->baro_age_ms;u[67]=s->baro_valid;u[68]=s->baro_alt_valid;u[69]=s->baro_sample;
@@ -161,7 +163,8 @@ static size_t encode_frame(uint8_t *dst,size_t cap,const flight_log_sample_t *s,
   else {int64_t value=unsigned_field(i)?(int64_t)u[i]:(int64_t)v[i];int32_t delta=(int32_t)(value-state->previous[i]);bits=((uint32_t)delta<<1)^(delta<0?UINT32_MAX:0u);}
   n+=uv(b+n,bits);
  }
- if(cap<n)return 0;memcpy(dst,b,n);
+ if(cap<n)return 0;
+ memcpy(dst,b,n);
  if(state){for(unsigned i=0;i<FIELD_COUNT;i++)state->previous[i]=unsigned_field(i)?(int64_t)u[i]:(int64_t)v[i];state->initialized=true;state->since_key=key?1u:state->since_key+1u;}
  return n;
 }

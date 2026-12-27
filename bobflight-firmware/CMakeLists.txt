@@ -110,6 +110,9 @@ endif()
 if(BOBFLIGHT_EXPECTED_MCU STREQUAL "STM32F722" AND NOT BOBFLIGHT_BOARD_SUPPORT STREQUAL "host-only")
   add_compile_definitions(BOBFLIGHT_TARGET_MCU_STM32F722=1)
 endif()
+if(BOBFLIGHT_EXPECTED_MCU STREQUAL "STM32F405" AND NOT BOBFLIGHT_BOARD_SUPPORT STREQUAL "host-only")
+  add_compile_definitions(BOBFLIGHT_TARGET_MCU_STM32F405=1)
+endif()
 # Optional peripherals are compiled when the board definition declares them.
 execute_process(COMMAND "${Python3_EXECUTABLE}" -c
   "import sys; sys.path.insert(0, sys.argv[1]); import board_def; d = board_def.load(sys.argv[2]); print('1' if d.get('nor_flash') else '0'); print('1' if d.get('baro') else '0'); print('1' if d['capabilities']['motor_output'] else '0')"
@@ -1038,7 +1041,10 @@ add_custom_target(bobflight_board_stamp DEPENDS "${BOBFLIGHT_BOARD_STAMP}")
     BOBFLIGHT_MCU=1
     BOBFLIGHT_HAVE_CMSIS=1
     BOBFLIGHT_BOARD_ID="${BOBFLIGHT_BOARD}"
-    CFG_TUSB_MCU=${BF_USB_MCU})
+    CFG_TUSB_MCU=${BF_USB_MCU}
+    ${BF_BACKEND_DEFINITIONS})
+  # A partial aggregate initializer zeroes the rest by definition; everything else stays a warning.
+  target_compile_options(bobflight.elf PRIVATE -Wno-missing-field-initializers)
   # Settings flash exists when the board's linker script reserves the config sectors.
   if(BOBFLIGHT_TARGET_MCU STREQUAL "STM32F745" AND BOBFLIGHT_BOARD_LINKER_SCRIPT STREQUAL "cmake/stm32f745.ld")
     target_compile_definitions(bobflight.elf PRIVATE BOBFLIGHT_CONFIG_FLASH_F745=1)
@@ -1049,16 +1055,16 @@ add_custom_target(bobflight_board_stamp DEPENDS "${BOBFLIGHT_BOARD_STAMP}")
   endif()
   # nor_flash: / baro: blocks in boards/<id>.yaml select the SPI NOR probe and I2C barometer.
   if(BOBFLIGHT_BOARD_HAS_NOR)
-    target_sources(bobflight.elf PRIVATE src/hal/stm32f7/nor_probe_hw.c src/drivers/nor_probe.c)
+    target_sources(bobflight.elf PRIVATE ${BF_NOR_HAL_SOURCE} src/drivers/nor_probe.c)
     target_compile_definitions(bobflight.elf PRIVATE BOBFLIGHT_NOR_PROBE=1)
   endif()
   if(BOBFLIGHT_BOARD_HAS_BARO)
     target_compile_definitions(bobflight.elf PRIVATE BOBFLIGHT_BARO=1)
-    target_sources(bobflight.elf PRIVATE src/hal/stm32f7/i2c_reg.c src/drivers/bmp280.c src/drivers/barometer.c)
+    target_sources(bobflight.elf PRIVATE ${BF_I2C_HAL_SOURCE} src/drivers/bmp280.c src/drivers/barometer.c)
   endif()
-  # Flight (motor output + arming) is implemented on the STM32F745 backend, and only for
+  # Flight (motor output + arming) is implemented on the STM32F745 and STM32F405 backends, and only for
   # boards whose definition allows it (capabilities.motor_output; never sensor-only).
-  if(BOBFLIGHT_TARGET_MCU STREQUAL "STM32F745")
+  if(BOBFLIGHT_TARGET_MCU STREQUAL "STM32F745" OR BOBFLIGHT_TARGET_MCU STREQUAL "STM32F405")
     if(BOBFLIGHT_BOARD_HAS_MOTOR_OUTPUT)
       target_compile_definitions(bobflight.elf PRIVATE BOBFLIGHT_FLIGHT_ENABLE=1)
     endif()
@@ -1094,7 +1100,8 @@ add_custom_target(bobflight_board_stamp DEPENDS "${BOBFLIGHT_BOARD_STAMP}")
     add_custom_command(TARGET bobflight.elf POST_BUILD
       COMMAND ${BF_OBJCOPY} -O ihex $<TARGET_FILE:bobflight.elf> ${CMAKE_BINARY_DIR}/bobflight.hex
       COMMENT "bobflight.hex (sparse memory regions preserved)")
-    if(BOBFLIGHT_BOARD_LINKER_SCRIPT STREQUAL "cmake/stm32f722_config.ld")
+    if(BOBFLIGHT_BOARD_LINKER_SCRIPT STREQUAL "cmake/stm32f722_config.ld" OR
+       BOBFLIGHT_BOARD_LINKER_SCRIPT STREQUAL "cmake/stm32f405.ld")
       # A flattened BIN would fill and overwrite the protected settings gap.
       add_custom_command(TARGET bobflight.elf POST_BUILD
         COMMAND ${CMAKE_COMMAND} -E rm -f ${CMAKE_BINARY_DIR}/bobflight.bin)
@@ -1102,8 +1109,9 @@ add_custom_target(bobflight_board_stamp DEPENDS "${BOBFLIGHT_BOARD_STAMP}")
       add_custom_command(TARGET bobflight.elf POST_BUILD
         COMMAND ${BF_OBJCOPY} -O binary $<TARGET_FILE:bobflight.elf> ${CMAKE_BINARY_DIR}/bobflight.bin)
     endif()
-    # Every STM32F722/STM32F745 board image gets the HEX checker (new boards included).
-    if(BOBFLIGHT_TARGET_MCU STREQUAL "STM32F722" OR BOBFLIGHT_TARGET_MCU STREQUAL "STM32F745")
+    # Every STM32F405/STM32F722/STM32F745 board image gets the HEX checker (new boards included).
+    if(BOBFLIGHT_TARGET_MCU STREQUAL "STM32F722" OR BOBFLIGHT_TARGET_MCU STREQUAL "STM32F745" OR
+       BOBFLIGHT_TARGET_MCU STREQUAL "STM32F405")
       add_custom_target(check_bootloader_image
         COMMAND "${Python3_EXECUTABLE}" "${CMAKE_SOURCE_DIR}/scripts/check_tmotor_image.py" "${CMAKE_BINARY_DIR}/bobflight.hex" "${BOBFLIGHT_BOARD}"
         DEPENDS bobflight.elf VERBATIM)
@@ -1124,5 +1132,5 @@ add_custom_target(bobflight_board_stamp DEPENDS "${BOBFLIGHT_BOARD_STAMP}")
   if(BOBFLIGHT_BOARD STREQUAL "tmotor_f7_v2" AND NOT BF_OBJCOPY)
     message(FATAL_ERROR "arm-none-eabi-objcopy is required for the TMOTORF7V2 image checker")
   endif()
-  message(STATUS "BobFlight: MCU target 'bobflight.elf' (F7 HAL + ARM CMSIS Core; MMIO gated on verified IR)")
+  message(STATUS "BobFlight: MCU target 'bobflight.elf' (${BF_BACKEND_FAMILY} HAL + ARM CMSIS Core; MMIO gated on verified IR)")
 endif()

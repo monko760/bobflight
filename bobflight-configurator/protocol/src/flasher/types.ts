@@ -109,7 +109,7 @@ export const BOARD_MCU: Readonly<Record<string, BobFlightMcu>> = GENERATED_BOARD
 
 /** Public ST flash sizes used for gating (bytes from 0x08000000). */
 export const MCU_FLASH_SIZE: Readonly<Record<BobFlightMcu, number>> = {
-  F405: 1024 * 1024, // Diagnostic profile only; not generic F4 support.
+  F405: 1024 * 1024, // STM32F405xG, 1 MiB
   F745: 1024 * 1024, // STM32F745 — 1 MiB
   F722: 512 * 1024, // STM32F722 — 512 KiB
 };
