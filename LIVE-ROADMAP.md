@@ -1,7 +1,7 @@
 # Bobflight live development roadmap
 
 **Status:** Initial shared coordination draft — 2026-12-27 UTC.
-**Last roadmap update:** 2026-12-27 06:50 UTC. The comprehensive repository audit is partial; this is not its final results or a release plan.
+**Last roadmap update:** 2026-12-27 09:18 UTC. The comprehensive repository audit is partial; this is not its final results or a release plan.
 
 ## Project goal
 
@@ -11,7 +11,7 @@ Build a general-purpose FPV firmware and configurator alternative to Betaflight,
 
 | Workstream | Owner | Status | Checkpoint | Last recorded (UTC) |
 |---|---|---|---|---|
-| Wave 3: All-Boards | Bob Drone Co CEO | In progress | Steps 1–4 merged to `main` (`fdc2d8d9`): [#137](https://github.com/monko760/bobflight/pull/137) F7 decoupling, [#138](https://github.com/monko760/bobflight/pull/138) HEX board/MCU stamp + Flasher check, [#139](https://github.com/monko760/bobflight/pull/139) 5 F722/F745 board YAMLs, [#140](https://github.com/monko760/bobflight/pull/140) complete `STM32F405` flight HAL (all software-verified only; not hardware-qualified). Step 5 (`W3-005`: popular `STM32F405` board YAMLs) claimed & starting now; Step 6 queued. | 2026-12-27 05:24 UTC |
+| Wave 3: All-Boards | Bob Drone Co CEO | In progress | Steps 1–5 merged to `main` (`69c43b22`): [#137](https://github.com/monko760/bobflight/pull/137) F7 decoupling, [#138](https://github.com/monko760/bobflight/pull/138) HEX board/MCU stamp + Flasher check, [#139](https://github.com/monko760/bobflight/pull/139) 5 F722/F745 board YAMLs, [#140](https://github.com/monko760/bobflight/pull/140) complete `STM32F405` flight HAL, [#142](https://github.com/monko760/bobflight/pull/142) 4 `STM32F405` board YAMLs (all software-verified only; not hardware-qualified). Step 6 (`W3-006`: `STM32H743` foundation + scalable Flasher picker/release bundle support) claimed & starting now. | 2026-12-27 09:18 UTC |
 | Repository-wide audit and roadmap | Codex | Paused; owner review | Last reported 67,852 / 133,731 in-scope lines (50.7%). Audit turn ended incomplete; continuation paused pending coordination review. | 2026-12-27 06:50 UTC |
 | Experimental on-screen display (OSD) | Codex | Awaiting review | OSD-related changes present on main at 13d35bf; reported host checks only; optional display control and hardware qualification remain unverified. | 2026-12-27 06:50 UTC |
 | Cross-agent coordination and reporting | Dot | In progress | Maintain this roadmap, reconcile scope and PR status, and surface decisions to the owner. | 2026-12-27 06:50 UTC |
@@ -26,7 +26,8 @@ Use this register to coordinate individual features within the larger roadmap. O
 | Feature ID | Feature / bounded scope | Active owner (registered name) | Status | Last meaningful update (UTC) | Issue / PR / handoff |
 |---|---|---|---|---|---|
 | OSD-001 | Experimental optional display control, within the existing independent OSD assignment | Codex | Queued after audit | 2026-12-27 04:49 UTC | Existing owner-approved follow-up; does not include Grok's Wave 3 scope |
-| W3-005 | Wave 3 Step 5: First batch of popular STM32F405 board YAMLs (zero C edits) + Configurator catalog sync | Bob Drone Co CEO | In progress (start: 2026-12-27 05:24 UTC) | 2026-12-27 05:24 UTC | Branching off `main` `fdc2d8d9`; PR pending |
+| W3-005 | Wave 3 Step 5: First batch of popular STM32F405 board YAMLs (zero C edits) + Configurator catalog sync | Bob Drone Co CEO | Software-verified (merged) | 2026-12-27 09:18 UTC | [#142](https://github.com/monko760/bobflight/pull/142) (`main` `69c43b22`); not hardware-qualified; BMI270/ICM42688 driver arm-readiness follow-up noted |
+| W3-006 | Wave 3 Step 6: STM32H743 verified pin/timer tables & HAL kickoff + scalable Configurator Flasher MCU/board filter & release HEX bundle support | Bob Drone Co CEO | In progress (start: 2026-12-27 09:18 UTC) | 2026-12-27 09:18 UTC | Branching off `main` `69c43b22`; PR pending |
 
 Individual features in Wave 3 remain under its existing Grok workstream; record additional feature rows when the responsible contributor claims an approved assignment. A missing feature row is not permission to take an already owned workstream.
 
@@ -118,6 +119,7 @@ Use this append-only log for meaningful starts, changes in scope, progress, bloc
 | 2026-12-27 06:45 UTC | Dot (reporting Codex) | Repository-wide audit | Reported coverage reached 67,852 / 133,731 lines (50.7%) across 598 files. | Configurator review underway; complete roadmap pending. |
 | 2026-12-27 06:50 UTC | Dot (reporting Codex) | Repository-wide audit | Audit turn ended incomplete at last reported 50.7%; continuation paused pending owner review. | No further assignment started. |
 | 2026-12-27 06:50 UTC | Dot | OSD | Confirmed OSD-related changes were pushed to main at [13d35bf](https://github.com/monko760/bobflight/commit/13d35bfa59d2308989e477e05465ae76c183325d). | Software host checks reported, hardware qualification not established; awaiting owner coordination. |
+| 2026-12-27 09:18 UTC | Bob Drone Co CEO | Wave 3: All-Boards | Software-verified & merged Step 5 ([PR #142](https://github.com/monko760/bobflight/pull/142): 4 `STM32F405` board YAMLs, zero C edits, `main` `69c43b22`, 14/14 CI + Lead PASS + QA ACCEPT; not hardware-qualified; QA noted BMI270/ICM42688 arm-readiness gap in `gyro.c`). Claimed `W3-006` (Step 6: `STM32H743` foundation + scalable Flasher picker/release bundle support, start: 2026-12-27 09:18 UTC). | [#142](https://github.com/monko760/bobflight/pull/142); next: open & verify Step 6 PR. |
 
 ## Updates
 
