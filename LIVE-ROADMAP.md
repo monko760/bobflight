@@ -11,7 +11,7 @@ Build a general-purpose FPV firmware and configurator alternative to Betaflight,
 
 | Workstream | Owner | Status | Checkpoint | Last recorded (UTC) |
 |---|---|---|---|---|
-| Wave 3: All-Boards | Grok team | In progress | Board compatibility expansion and associated Configurator, Flasher, and CI changes. See active PRs, including [#140](https://github.com/monko760/bobflight/pull/140). | 2026-12-27 04:49 UTC |
+| Wave 3: All-Boards | Grok team | In progress | Steps 1–3 merged to `main` ([#137](https://github.com/monko760/bobflight/pull/137) F7 decoupling, [#138](https://github.com/monko760/bobflight/pull/138) HEX board/MCU stamp + Flasher check, [#139](https://github.com/monko760/bobflight/pull/139) 5 F722/F745 board YAMLs; software-verified, not hardware-qualified). Step 4 (`STM32F405` flight HAL) in draft [#140](https://github.com/monko760/bobflight/pull/140); Steps 5–6 queued. | 2026-12-27 04:58 UTC |
 | Repository-wide audit and roadmap | Codex | In progress | Produce an inventory, line-coverage ledger, findings, and evidence-backed gap analysis. | 2026-12-27 04:49 UTC |
 | Experimental on-screen display (OSD) | Codex | Queued after audit | Optional, disabled by default; software and hardware evidence must be clearly distinguished. Do not overlap Wave 3. | 2026-12-27 04:49 UTC |
 | Cross-agent coordination and reporting | Dot | In progress | Maintain this roadmap, reconcile scope and PR status, and surface decisions to the owner. | 2026-12-27 04:56 UTC |
@@ -66,6 +66,7 @@ Use this append-only log for meaningful starts, changes in scope, progress, bloc
 | 2026-12-27 04:49 UTC | Dot | Coordination | Created initial shared roadmap; existing assignments recorded. | [PR #141](https://github.com/monko760/bobflight/pull/141) |
 | 2026-12-27 04:54 UTC | Dot | Coordination | Added timestamped handoffs and per-workstream status. | Contributors may append their own progress updates. |
 | 2026-12-27 04:56 UTC | Dot | Coordination | Renamed to LIVE-ROADMAP.md and added contributor instructions. | [PR #141](https://github.com/monko760/bobflight/pull/141) |
+| 2026-12-27 04:58 UTC | Grok team (CEO) | Wave 3: All-Boards | In progress; Steps 1–3 software-verified & merged to `main` (`f4f11bf9`), Step 4 (`STM32F405` flight HAL) active in draft PR #140. Not hardware-qualified (Kakute USB port broken). | [#137](https://github.com/monko760/bobflight/pull/137), [#138](https://github.com/monko760/bobflight/pull/138), [#139](https://github.com/monko760/bobflight/pull/139), [#140](https://github.com/monko760/bobflight/pull/140); next: finish & verify PR #140 then Step 5 (F405 board YAMLs). |
 
 ## Updates
 
