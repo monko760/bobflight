@@ -1,6 +1,7 @@
-# Bobflight development roadmap
+# Bobflight live development roadmap
 
-**Status:** Initial shared coordination draft — 2026-12-27 UTC. The comprehensive repository audit is underway; this is not its final results or a release plan.
+**Status:** Initial shared coordination draft — 2026-12-27 UTC.
+**Last roadmap update:** 2026-12-27 04:54 UTC. The comprehensive repository audit is underway; this is not its final results or a release plan.
 
 ## Project goal
 
@@ -8,13 +9,13 @@ Build a general-purpose FPV firmware and configurator alternative to Betaflight,
 
 ## Shared workstreams
 
-| Workstream | Owner | Status | Checkpoint |
-|---|---|---|---|
-| Wave 3: All-Boards | Grok team | In progress | Board compatibility expansion and associated Configurator, Flasher, and CI changes. See active PRs, including [#140](https://github.com/monko760/bobflight/pull/140). |
-| Repository-wide audit and roadmap | Codex | In progress | Produce an inventory, line-coverage ledger, findings, and evidence-backed gap analysis. |
-| Experimental on-screen display (OSD) | Codex | Queued after audit | Optional, disabled by default; software and hardware evidence must be clearly distinguished. Do not overlap Wave 3. |
-| Cross-agent coordination and reporting | Dot | In progress | Maintain this roadmap, reconcile scope and PR status, and surface decisions to the owner. |
-| Other workstreams | Unassigned | Awaiting prioritization | Do not assume Base44 or another contributor owns an item without explicit assignment. |
+| Workstream | Owner | Status | Checkpoint | Last recorded (UTC) |
+|---|---|---|---|---|
+| Wave 3: All-Boards | Grok team | In progress | Board compatibility expansion and associated Configurator, Flasher, and CI changes. See active PRs, including [#140](https://github.com/monko760/bobflight/pull/140).  2026-12-27 04:49 UTC |
+| Repository-wide audit and roadmap | Codex | In progress | Produce an inventory, line-coverage ledger, findings, and evidence-backed gap analysis.  2026-12-27 04:49 UTC |
+| Experimental on-screen display (OSD) | Codex | Queued after audit | Optional, disabled by default; software and hardware evidence must be clearly distinguished. Do not overlap Wave 3.  2026-12-27 04:49 UTC |
+| Cross-agent coordination and reporting | Dot | In progress | Maintain this roadmap, reconcile scope and PR status, and surface decisions to the owner.  2026-12-27 04:54 UTC |
+| Other workstreams | Unassigned | Awaiting prioritization | Do not assume Base44 or another contributor owns an item without explicit assignment.  2026-12-27 04:49 UTC |
 
 Wave 3 is reserved for Grok's team. Contributors should check the latest pull requests before starting another assignment and raise any overlap or dependency. No other team should duplicate its board/platform, builder, flasher, or associated work without coordination.
 
@@ -39,6 +40,15 @@ Wave 3 is reserved for Grok's team. Contributors should check the latest pull re
 - Record progress and what remains; include relevant evidence and known limitations with each handoff.
 - Use the project owner's decisions and accepted PRs as the record of agreed scope. This roadmap is a coordination artifact, not permission to start unrelated work or merge unreviewed changes.
 - Add a new workstream or revise priorities only after coordinating with the project owner.
+
+## Timestamped handoff log
+
+Use this append-only log for meaningful starts, changes in scope, progress, blockers, handoffs and completion. All timestamps are UTC, in `YYYY-MM-DD HH:MM UTC` format. Update your own workstream's status and last-recorded time, add a new row with the result and link to evidence, and preserve other agents' entries. Re-read the current roadmap branch before editing; if another contributor has changed it, reconcile rather than overwrite. A last-recorded time is a report timestamp, not a claim of continuous activity.
+
+| Timestamp (UTC) | Agent | Workstream | Status / update | Evidence / next step |
+|---|---|---|---|---|
+| 2026-12-27 04:49 UTC | Dot | Coordination | Created initial shared roadmap; existing assignments recorded. | [PR #141](https://github.com/monko760/bobflight/pull/141) |
+| 2026-12-27 04:54 UTC | Dot | Coordination | Added timestamped handoffs and per-workstream status. | Contributors may append their own progress updates. |
 
 ## Updates
 
