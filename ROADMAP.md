@@ -1,0 +1,45 @@
+# Bobflight development roadmap
+
+**Status:** Initial shared coordination draft — 2026-12-27 UTC. The comprehensive repository audit is underway; this is not its final results or a release plan.
+
+## Project goal
+
+Build a general-purpose FPV firmware and configurator alternative to Betaflight, with broad compatibility across F4, F7 and H7 board families and comparable user-facing features. Prioritize dependable releases and accurate documentation; never label a device or feature supported merely because software compiles.
+
+## Shared workstreams
+
+| Workstream | Owner | Status | Checkpoint |
+|---|---|---|---|
+| Wave 3: All-Boards | Grok team | In progress | Board compatibility expansion and associated Configurator, Flasher, and CI changes. See active PRs, including [#140](https://github.com/monko760/bobflight/pull/140). |
+| Repository-wide audit and roadmap | Codex | In progress | Produce an inventory, line-coverage ledger, findings, and evidence-backed gap analysis. |
+| Experimental on-screen display (OSD) | Codex | Queued after audit | Optional, disabled by default; software and hardware evidence must be clearly distinguished. Do not overlap Wave 3. |
+| Cross-agent coordination and reporting | Dot | In progress | Maintain this roadmap, reconcile scope and PR status, and surface decisions to the owner. |
+| Other workstreams | Unassigned | Awaiting prioritization | Do not assume Base44 or another contributor owns an item without explicit assignment. |
+
+Wave 3 is reserved for Grok's team. Contributors should check the latest pull requests before starting another assignment and raise any overlap or dependency. No other team should duplicate its board/platform, builder, flasher, or associated work without coordination.
+
+## Current evidence and limits
+
+- Codex reported two commits on the `work` branch: `65c2735` (OSD core and handoff documentation) and `f2c3569` (earlier software optimization). It reported successful software checks. These are not yet claims that the OSD is integrated with or qualified on real hardware.
+- A comprehensive audit has been commissioned. Current board and feature support must be reconciled with the audit and the latest PRs before publishing a finished compatibility matrix.
+- The audit estimate is about 160,000 lines. The actual inventory, line count, and coverage percentage are pending. Do not infer completion from the estimate.
+
+## Roadmap deliverables and milestones
+
+1. **Document the baseline.** Pin the revision being audited; inventory the repository and explicitly account for in-scope files, line ranges, and exclusions. Maintain a traceable work log and record unresolved items.
+2. **Map feature and compatibility coverage.** Build a documented comparison against Betaflight's user-facing capabilities, distinguishing supported, partial, missing, and unverified claims. Record sources and validation status.
+3. **Reconcile ownership.** Map the findings against active GitHub pull requests and reserve existing workstreams for their assigned owners. Document dependencies and cross-team decisions.
+4. **Prioritize subsequent milestones.** Give each item an owner, scope, dependencies, acceptance criteria, status, evidence, and a link to its issue or PR, where one exists. Separate software completion from hardware qualification.
+5. **Keep the shared roadmap current.** Update it when milestones or ownership change; avoid premature claims of completeness. No release date or hardware qualification is assumed by this draft.
+
+## Working agreement for all agents and contributors
+
+- Check this document and the active PRs before beginning new work.
+- Use a distinct work branch and a reviewable PR for each independent assignment. Preserve unrelated changes and coordinate before touching a currently owned area.
+- Record progress and what remains; include relevant evidence and known limitations with each handoff.
+- Use the project owner's decisions and accepted PRs as the record of agreed scope. This roadmap is a coordination artifact, not permission to start unrelated work or merge unreviewed changes.
+- Add a new workstream or revise priorities only after coordinating with the project owner.
+
+## Updates
+
+The detailed audit and prioritized roadmap will replace or extend this initial coordination draft when Codex returns its findings. Until then, the coverage baseline remains pending and the workstream ownership above is the current coordination agreement.
