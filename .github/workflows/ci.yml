@@ -7,7 +7,98 @@ on:
   workflow_dispatch:
 
 jobs:
+  classify:
+    name: PR scope and documentation validation
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    outputs:
+      docs_only: ${{ steps.scope.outputs.docs_only }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - id: scope
+        name: Check both PR and merge diffs and validate allowlisted documents
+        shell: bash
+        run: |
+          node <<'NODE'
+          const { execFileSync } = require('node:child_process');
+          const fs = require('node:fs');
+          const git = (...args) => execFileSync('git', args, { maxBuffer: 4 * 1024 * 1024 });
+          const { pull_request: pr } = JSON.parse(fs.readFileSync(process.env.GITHUB_EVENT_PATH));
+
+          // Only known prose paths. Never infer safety from an extension alone.
+          const docs = new Set([
+            'README.md', 'BASELINE.md', 'LIVE-ROADMAP.md', 'RELEASE-REVIEW.md',
+            'BLACKBOX_RECORDING.md', 'BOOTLOADER.md', 'CALIBRATION-PERSISTENCE.md',
+            'CLOSED-LOOP-DEV.md', 'CONFIGURED-ARM.md', 'FLIGHT-MODES.md', 'MAIN-BUILD.md',
+            'PERSISTENCE.md', 'PID-DIAGNOSTICS.md', 'PORTS-MODES.md', 'POWER-BATTERY.md',
+            'SD-CARD.md', 'SINGLE-BUILD-VALIDATION.md', 'TARGETS.md', 'TMOTORF7V2.md',
+            'USB-LOG-EXPORT.md', '.github/CI-TOOLCHAIN.md',
+            'bobflight-configurator/README.md', 'bobflight-configurator/FLASHER_REVIEW.md',
+            'bobflight-configurator/LOCAL_HEX_BUILDER.md', 'bobflight-configurator/WINDOWS.md',
+            'bobflight-firmware/README.md',
+            'bobflight-firmware/CONTRIBUTING.md', 'bobflight-configurator/CONTRIBUTING.md',
+            '.github/pull_request_template.md'
+          ]);
+
+          function paths(from, to) {
+            // NUL separators preserve unusual names. Renames expose a deletion and fall back.
+            const raw = git('diff', '--raw', '-z', '--no-abbrev', '--no-renames',
+                            '--no-ext-diff', from, to, '--').toString('latin1').split('\0');
+            if (raw.pop() !== '' || !raw.length || raw.length % 2) return null;
+            const names = new Set();
+            for (let i = 0; i < raw.length; i += 2) {
+              const match = /^:(000000|100644) 100644 [a-f0-9]{40} [a-f0-9]{40} ([AM])$/.exec(raw[i]);
+              if (!match || (match[1] === '000000') !== (match[2] === 'A')) return null;
+              if (!docs.has(raw[i + 1]) || names.has(raw[i + 1])) return null;
+              names.add(raw[i + 1]);
+            }
+            return names;
+          }
+
+          function classify() {
+            const base = pr?.base?.sha, head = pr?.head?.sha;
+            if (![base, head].every(s => /^[a-f0-9]{40}$/.test(s))) return null;
+            const parents = git('show', '-s', '--format=%P', 'HEAD').toString().trim();
+            if (parents !== base + ' ' + head) return null;
+            const ancestor = git('merge-base', '--all', base, head).toString().trim();
+            if (!/^[a-f0-9]{40}$/.test(ancestor)) return null;
+            const proposed = paths(ancestor, head);
+            const merged = paths(base, 'HEAD');
+            if (!proposed || !merged || proposed.size !== pr.changed_files ||
+                merged.size !== proposed.size || [...merged].some(p => !proposed.has(p))) return null;
+            return merged;
+          }
+
+          let files;
+          try {
+            files = classify();
+          } catch {
+            console.log('Cannot establish the complete diff. Running full CI.');
+          }
+          if (!files) {
+            console.log('Full software suite selected.');
+          } else {
+            for (const path of files) {
+              const bytes = git('show', 'HEAD:' + path);
+              const body = new TextDecoder('utf-8', { fatal: true }).decode(bytes);
+              if (!body.trim() || body.includes('\0') || /^(?:<{7}|>{7})(?: |$)/m.test(body))
+                throw new Error('Empty, binary or conflicted document: ' + path);
+              console.log('Checked UTF-8, content and conflict markers: ' + path);
+            }
+            fs.appendFileSync(process.env.GITHUB_OUTPUT, 'docs_only=true\n');
+          }
+          NODE
+
   firmware-host:
+    needs: classify
+    if: >-
+      ${{ !cancelled() && (github.event_name != 'pull_request' ||
+      needs.classify.result != 'success' || needs.classify.outputs.docs_only != 'true') }}
     strategy:
       matrix:
         board: [dummy, kakute_f7_hdv, tmotor_f7_v2, matek_f722_px]
@@ -26,6 +117,10 @@ jobs:
         run: ctest --test-dir build --output-on-failure
 
   firmware-flight-sim:
+    needs: classify
+    if: >-
+      ${{ !cancelled() && (github.event_name != 'pull_request' ||
+      needs.classify.result != 'success' || needs.classify.outputs.docs_only != 'true') }}
     name: Firmware — closed-loop flight simulator (N11)
     runs-on: ubuntu-latest
     defaults:
@@ -50,6 +145,10 @@ jobs:
         run: ./build-san/host_n11_flight_sim --verbose
 
   firmware-audit3:
+    needs: classify
+    if: >-
+      ${{ !cancelled() && (github.event_name != 'pull_request' ||
+      needs.classify.result != 'success' || needs.classify.outputs.docs_only != 'true') }}
     name: Audit 3 — CLI fuzz & storage migration stress (ASan+UBSan)
     runs-on: ubuntu-latest
     defaults:
@@ -78,6 +177,10 @@ jobs:
         run: ctest --test-dir build-san --output-on-failure
 
   board-definitions:
+    needs: classify
+    if: >-
+      ${{ !cancelled() && (github.event_name != 'pull_request' ||
+      needs.classify.result != 'success' || needs.classify.outputs.docs_only != 'true') }}
     name: Board definitions — schema validator and migration equivalence
     runs-on: ubuntu-latest
     defaults:
@@ -101,6 +204,10 @@ jobs:
         run: python3 scripts/ir_codegen.py boards/dummy.yaml -o src/board/pins_generated.h --check
 
   firmware-kakute:
+    needs: classify
+    if: >-
+      ${{ !cancelled() && (github.event_name != 'pull_request' ||
+      needs.classify.result != 'success' || needs.classify.outputs.docs_only != 'true') }}
     name: Firmware — Kakute F7 HDV cross build
     runs-on: ubuntu-24.04
     timeout-minutes: 20
@@ -126,6 +233,10 @@ jobs:
             bobflight-firmware/build/bobflight.bin
 
   firmware-matek:
+    needs: classify
+    if: >-
+      ${{ !cancelled() && (github.event_name != 'pull_request' ||
+      needs.classify.result != 'success' || needs.classify.outputs.docs_only != 'true') }}
     name: Matek F722-PX firmware and storage model
     runs-on: ubuntu-24.04
     timeout-minutes: 20
@@ -163,6 +274,10 @@ jobs:
           path: bobflight-firmware/build-matek/bobflight.hex
 
   firmware-all-boards:
+    needs: classify
+    if: >-
+      ${{ !cancelled() && (github.event_name != 'pull_request' ||
+      needs.classify.result != 'success' || needs.classify.outputs.docs_only != 'true') }}
     name: Firmware — every boards/*.yaml builds (HEX per flashable board)
     runs-on: ubuntu-24.04
     timeout-minutes: 25
@@ -196,6 +311,10 @@ jobs:
             bobflight-firmware/build-all-boards/logs/
 
   configurator:
+    needs: classify
+    if: >-
+      ${{ !cancelled() && (github.event_name != 'pull_request' ||
+      needs.classify.result != 'success' || needs.classify.outputs.docs_only != 'true') }}
     name: Configurator — typecheck, smoke, build
     runs-on: ubuntu-latest
     defaults:
@@ -444,6 +563,10 @@ jobs:
         run: npm run build
 
   configurator-flashable-list:
+    needs: classify
+    if: >-
+      ${{ !cancelled() && (github.event_name != 'pull_request' ||
+      needs.classify.result != 'success' || needs.classify.outputs.docs_only != 'true') }}
     name: Configurator — flashable list matches all-boards
     runs-on: ubuntu-latest
     defaults:
@@ -460,6 +583,10 @@ jobs:
         run: npm run test:flashable-list
 
   target-tooling-windows:
+    needs: classify
+    if: >-
+      ${{ !cancelled() && (github.event_name != 'pull_request' ||
+      needs.classify.result != 'success' || needs.classify.outputs.docs_only != 'true') }}
     name: Target selection and publication (Windows)
     runs-on: windows-latest
     steps:
@@ -486,6 +613,10 @@ jobs:
         run: '& ./bobflight-firmware/tests/test_target_tooling.ps1'
 
   firmware-f4-components:
+    needs: classify
+    if: >-
+      ${{ !cancelled() && (github.event_name != 'pull_request' ||
+      needs.classify.result != 'success' || needs.classify.outputs.docs_only != 'true') }}
     name: F4 components (compile, link and reset model)
     runs-on: ubuntu-24.04
     timeout-minutes: 20
