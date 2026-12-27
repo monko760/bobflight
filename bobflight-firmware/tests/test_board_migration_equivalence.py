@@ -105,8 +105,13 @@ class Equivalence(unittest.TestCase):
         golden = json.loads((GOLDEN / "registry_list.json").read_text())
         new = TargetRegistry(ROOT).list_all()
         self.assertEqual(new["mcus"], golden["mcus"])
-        self.assertEqual([b["id"] for b in new["boards"]], [b["id"] for b in golden["boards"]])
-        for old, cur in zip(golden["boards"], new["boards"]):
+        # Boards migrated from main 5bea523 must still match the frozen catalog. Boards added
+        # later (e.g. Wave 3 Step 3) are allowed; each migrated board is compared by id.
+        current = {b["id"]: b for b in new["boards"]}
+        for old in golden["boards"]:
+            self.assertIn(old["id"], current)
+        for old in golden["boards"]:
+            cur = current[old["id"]]
             self.assertEqual(cur["ir"], f"boards/{cur['id']}.yaml")
             strip_keys = lambda b: {k: v for k, v in b.items() if k not in ("ir", "build_label")}
             self.assertEqual(strip_keys(cur), strip_keys(old))

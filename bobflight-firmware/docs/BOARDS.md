@@ -62,6 +62,28 @@ existing board id are skipped for the synthesized boards.
 The legacy board-name macros `BOBFLIGHT_TARGET_TMOTORF7V2` and
 `BOBFLIGHT_TARGET_MATEKF722PX` remain only to pick those two boards' version strings.
 
+## Board inventory
+
+| board_id | MCU | Gyro | Support | Notes |
+| --- | --- | --- | --- | --- |
+| `dummy` | STM32F722 (host) | none | host-only | host simulation, never flashable |
+| `kakute_f7_hdv` | STM32F745 | MPU6000 (SPI4) | development | SD on SPI1 |
+| `matek_f722_px` | STM32F722 | MPU6000 (SPI1) | development | BMP280, NOR on SPI2, settings storage |
+| `tmotor_f7_v2` | STM32F722 | MPU6000 (SPI1) | sensor-only | fixed receiver UART |
+| `mltempf4` | STM32F405 | none used | diagnostic | USB-only diagnostic image |
+| `custom_f405xg_usb` | STM32F405 | none | diagnostic | USB-only reference profile |
+| `matek_f722_se` | STM32F722 | MPU6000 (SPI1) | sensor-only | Wave 3 Step 3; MicroSD on SPI3 (not driven) |
+| `matek_f722_mini` | STM32F722 | MPU6000 (SPI1) | sensor-only | Wave 3 Step 3; NOR on SPI3 |
+| `kakute_f7_mini_v3` | STM32F722 | MPU6000 (SPI1) | sensor-only | Wave 3 Step 3; BMP280, NOR on SPI2 |
+| `kakute_f7_v15` | STM32F745 | MPU6000 (SPI4) | development | Wave 3 Step 3; BMP280, SD on SPI1 |
+| `speedybee_f745_aio` | STM32F745 | MPU6000 (SPI4) | development | Wave 3 Step 3; BMP280, NOR on SPI1 |
+
+The Wave 3 Step 3 boards were added as `boards/<board_id>.yaml` only, with no C or header
+edits. Their citations are in each YAML header. Pins that the cited references do not state
+(for example every new board's gyro interrupt pin) are `absent`. The three new STM32F722
+boards are sensor-only because all four of their motor outputs are on TIM3, while the DShot
+backend needs two timer groups. STM32F722 firmware also probes the MPU6000 only.
+
 ## Schema (schema_version 1)
 
 Every top-level key is required; optional blocks are written as `absent`, never omitted.
@@ -144,8 +166,9 @@ Each board uses the recipe the repository already has for it, chosen from its de
 | `support: diagnostic` (`mltempf4`, `custom_f405xg_usb`) | `tools/build_f405_usb_diagnostic.py`, Intel HEX checked against `mcu.flash_kib` | `hex/<board_id>/<configurator.artifact_name>` |
 | anything else, `image_profile: main` (`kakute_f7_hdv`, `matek_f722_px`, `tmotor_f7_v2`) | CMake cross build with the registry toolchain, `check_bootloader_image`, `scripts/publish_target_image.py` | `hex/<board_id>/bobflight-<board_id>-main.hex` and its `.hex.json` provenance manifest |
 
-The two diagnostic profiles are built by the same tool and give the same image
-(`custom_f405xg_usb.yaml`: "same diagnostic image as MLTEMPF4"); only the file name differs.
+The two diagnostic profiles are built by the same tool from the same firmware, but since the
+Wave 3 Step 2 board identity stamp each image carries its own `board_id` (`mltempf4` or
+`custom_f405xg_usb`), so the two HEX files and their SHA-256 values differ, as do their file names.
 
 ### Output contract
 
@@ -178,10 +201,11 @@ set of results differs from `boards/*.yaml`. On success the `bobflight-all-board
 artifact holds `boards.json` and `hex/`; on failure `bobflight-all-boards-logs` holds the
 per-board logs.
 
-Board identity metadata inside the HEX (planned for the safer-flashing work) is not part
-of these images yet; it will join this pipeline when that lands. Today the board identity
-comes from the file location, `boards.json`, the main-image manifest, and the firmware's
-`version` reply after flashing.
+Every device HEX written here carries exactly one embedded `BFBID01` board identity record
+(`board_id`, `mcu`, `image_profile`, CRC-32); see "Embedded HEX board identity stamp" below.
+`build_all_boards.py` verifies the stamp of every HEX it writes and records it in `boards.json`.
+The board identity is also available from the file location, `boards.json`, the main-image
+manifest, and the firmware's `version` reply after flashing.
 
 ## Embedded HEX board identity stamp (Wave 3 Step 2)
 

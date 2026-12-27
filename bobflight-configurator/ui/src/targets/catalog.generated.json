@@ -78,6 +78,48 @@
     },
     {
       "schema_version": 1,
+      "id": "kakute_f7_mini_v3",
+      "mcu": "stm32f722",
+      "ir": "boards/kakute_f7_mini_v3.yaml",
+      "support": "sensor-only",
+      "capabilities": {
+        "motor_output": false,
+        "usb_cdc": true,
+        "sd_logging": false
+      },
+      "display_name": "Kakute F7 Mini V3",
+      "build_label": "Kakute F7 Mini V3 sensor/CRSF bring-up with settings storage; no motor output."
+    },
+    {
+      "schema_version": 1,
+      "id": "kakute_f7_v15",
+      "mcu": "stm32f745",
+      "ir": "boards/kakute_f7_v15.yaml",
+      "support": "development",
+      "capabilities": {
+        "motor_output": true,
+        "usb_cdc": true,
+        "sd_logging": true
+      },
+      "display_name": "Kakute F7 V1.5",
+      "build_label": "Kakute F7 V1.5 development firmware; not flight-qualified."
+    },
+    {
+      "schema_version": 1,
+      "id": "matek_f722_mini",
+      "mcu": "stm32f722",
+      "ir": "boards/matek_f722_mini.yaml",
+      "support": "sensor-only",
+      "capabilities": {
+        "motor_output": false,
+        "usb_cdc": true,
+        "sd_logging": false
+      },
+      "display_name": "Matek F722-mini",
+      "build_label": "Matek F722-mini sensor/CRSF bring-up with settings storage; no motor output."
+    },
+    {
+      "schema_version": 1,
       "id": "matek_f722_px",
       "mcu": "stm32f722",
       "ir": "boards/matek_f722_px.yaml",
@@ -89,6 +131,34 @@
       },
       "display_name": "Matek F722-PX",
       "build_label": "Matek F722-PX sensor/CRSF bring-up with settings storage; no motor output, OSD or onboard blackbox logging."
+    },
+    {
+      "schema_version": 1,
+      "id": "matek_f722_se",
+      "mcu": "stm32f722",
+      "ir": "boards/matek_f722_se.yaml",
+      "support": "sensor-only",
+      "capabilities": {
+        "motor_output": false,
+        "usb_cdc": true,
+        "sd_logging": false
+      },
+      "display_name": "Matek F722-SE",
+      "build_label": "Matek F722-SE sensor/CRSF bring-up with settings storage; no motor output."
+    },
+    {
+      "schema_version": 1,
+      "id": "speedybee_f745_aio",
+      "mcu": "stm32f745",
+      "ir": "boards/speedybee_f745_aio.yaml",
+      "support": "development",
+      "capabilities": {
+        "motor_output": true,
+        "usb_cdc": true,
+        "sd_logging": false
+      },
+      "display_name": "SpeedyBee F745 AIO",
+      "build_label": "SpeedyBee F745 AIO development firmware; not flight-qualified."
     },
     {
       "schema_version": 1,

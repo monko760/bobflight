@@ -1,0 +1,80 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright 2026 Robert Leclercq
+# Holybro Kakute F7 V1.5 (STM32F745). Clean-room board definition; not bench-verified.
+# Not the original Kakute F7 (ICM20689 IMU) and not the Kakute F7 HDV.
+# OEM reference (hardware facts only):
+#   Holybro Kakute F7 V1.5 Manual
+#   https://docs.holybro.com/company/user-manuals/kakute-flight-controller
+#     MCU STM32F745; IMU upgraded to MPU6000 (SPI); barometer BMP280; TF card for Blackbox.
+# MCU-pin facts are restated (not copied) from public pin facts for the Kakute F7 layout:
+#   https://github.com/iNavFlight/inav/blob/master/src/main/target/KAKUTEF7/target.h
+#   https://github.com/iNavFlight/inav/blob/master/src/main/target/KAKUTEF7/target.c
+#   https://github.com/ArduPilot/ardupilot/blob/master/libraries/AP_HAL_ChibiOS/hwdef/KakuteF7/hwdef.dat
+# No GPL source text is included.
+# Gyro: MPU6000 on SPI4 (PE2/PE5/PE6, CS PE4).
+# gyro.exti: absent (interrupt pin not stated in the cited references).
+# sd: TF card on SPI1 PA4 CS, PA5 SCK, PA6 MISO, PA7 MOSI, detect PD8.
+# motors: M1-M4 PB0 TIM3_CH3, PB1 TIM3_CH4, PE9 TIM1_CH1, PE11 TIM1_CH2 (same layout as
+#   Kakute F7 HDV). Motors 5-6 are not listed.
+# flash_kib: absent (not stated in the OEM manual; not checked, never guessed).
+# beeper: absent (not recorded). usb dm/dp: absent (not recorded).
+# HSE 8 MHz is the reference default, not a crystal measurement.
+# receiver: R6 pad (UART6 RX) per the Kakute F7 UART mapping; CRSF is the only supported protocol.
+schema_version: 1
+board_id: kakute_f7_v15
+display_name: Kakute F7 V1.5
+manufacturer: Holybro
+status: verified
+support: development
+capabilities: {motor_output: true, usb_cdc: true, sd_logging: true}
+configurator:
+  image_profile: main
+  build_label: "Kakute F7 V1.5 development firmware; not flight-qualified."
+mcu:
+  target: stm32f745
+  part: STM32F745
+  hse_mhz: 8
+  flash_kib: absent
+  linker_script: cmake/stm32f745.ld
+usb:
+  cdc: true
+  dm: absent
+  dp: absent
+gyro:
+  chip: MPU6000
+  spi_bus: 4
+  cs: PE4
+  exti: absent
+  sck: PE2
+  miso: PE5
+  mosi: PE6
+  orientation: CW270_DEG
+baro:
+  chip: BMP280
+  i2c_bus: 1
+  scl: PB6
+  sda: PB7
+nor_flash: absent
+sd:
+  spi_bus: 1
+  cs: PA4
+  sck: PA5
+  miso: PA6
+  mosi: PA7
+  detect: PD8
+adc: {vbat: PC3, current: PC2}
+motors:
+  - {index: 1, pin: PB0, timer: TIM3, channel: 3, dma: absent}
+  - {index: 2, pin: PB1, timer: TIM3, channel: 4, dma: absent}
+  - {index: 3, pin: PE9, timer: TIM1, channel: 1, dma: absent}
+  - {index: 4, pin: PE11, timer: TIM1, channel: 2, dma: absent}
+led: {led0: PA2}
+beeper: absent
+uarts:
+  - {uart: 1, tx: PA9, rx: PA10}
+  - {uart: 2, tx: PD5, rx: PD6}
+  - {uart: 3, tx: PB10, rx: PB11}
+  - {uart: 4, tx: PA0, rx: PA1}
+  - {uart: 6, tx: PC6, rx: PC7}
+  - {uart: 7, tx: absent, rx: PE7}
+receiver: {uart: 6, tx: PC6, rx: PC7, protocol: CRSF}

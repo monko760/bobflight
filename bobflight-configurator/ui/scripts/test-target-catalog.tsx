@@ -8,7 +8,7 @@ import {BOARD_OPTIONS} from '../src/flasher/types';
 import {GENERATED_BOARD_MCU} from '../../protocol/src/flasher/board-targets.generated';
 assert.equal(catalog.schema_version,1);
 assert.equal(boardsForFamily('F4').length,0); assert.equal(boardsForFamily('H7').length,0);
-assert.equal(boardsForFamily('F7').length,3);
+assert.equal(boardsForFamily('F7').length,8); // 3 migrated boards + 5 Wave 3 Step 3 F722/F745 boards
 assert.equal(mcuForBoard('unknown'),undefined);
 assert.equal(mcuForBoard('tmotor_f7_v2')?.part,'STM32F722');
 assert.equal(catalog.boards.find(b=>b.id==='tmotor_f7_v2')?.capabilities.motor_output,false);
@@ -37,7 +37,9 @@ assert.deepEqual(BOARD_OPTIONS.filter(b=>b.imageProfile),[
   {boardId:'custom_f405xg_usb', label:'Custom / unknown board (basic bring-up)', mcu:'F405', mcuDisplay:'STM32F405xG', support:'USB-only reference profile', motorOutput:false, primary:false, imageProfile:'f405-usb-diagnostic'},
 ]);
 assert.deepEqual(BOARD_OPTIONS.filter(b=>!b.imageProfile).map(b=>[b.boardId,b.label,b.mcu,b.support,b.motorOutput]),[
-  ['kakute_f7_hdv','Kakute F7 HDV','F745','development',true],['matek_f722_px','Matek F722-PX','F722','development',true],['tmotor_f7_v2','T-Motor F7 V2','F722','sensor-only',false]]);
+  ['kakute_f7_hdv','Kakute F7 HDV','F745','development',true],['kakute_f7_mini_v3','Kakute F7 Mini V3','F722','sensor-only',false],['kakute_f7_v15','Kakute F7 V1.5','F745','development',true],
+  ['matek_f722_mini','Matek F722-mini','F722','sensor-only',false],['matek_f722_px','Matek F722-PX','F722','development',true],['matek_f722_se','Matek F722-SE','F722','sensor-only',false],
+  ['speedybee_f745_aio','SpeedyBee F745 AIO','F745','development',true],['tmotor_f7_v2','T-Motor F7 V2','F722','sensor-only',false]]);
 console.log('PASS board options match main 5bea523 and come only from board definitions');
 
 // buildableBoard: build_label (K5a), implemented MCU (K5b) and main's F7-family guard.
@@ -50,7 +52,7 @@ import {mcuHintFromFilename,boardNameHints} from '../src/flasher/intelHex';
   const cat={mcus,boards:[b('ok','f7','L'),b('nolabel','f7',null),b('emptylabel','f7',''),b('planned','f7p','L'),b('f4main','f4','L'),b('host','f7','L','host-only')]};
   assert.equal(buildableBoard('ok',cat)?.id,'ok');
   for(const id of ['nolabel','emptylabel','planned','f4main','host','missing'])assert.equal(buildableBoard(id,cat),undefined,id);
-  for(const id of ['kakute_f7_hdv','matek_f722_px','tmotor_f7_v2'])assert.equal(buildableBoard(id)?.id,id);
+  for(const id of ['kakute_f7_hdv','kakute_f7_mini_v3','kakute_f7_v15','matek_f722_mini','matek_f722_px','matek_f722_se','speedybee_f745_aio','tmotor_f7_v2'])assert.equal(buildableBoard(id)?.id,id);
   assert.equal(buildableBoard('dummy'),undefined);assert.equal(buildableBoard('mltempf4'),undefined);
   console.log('PASS buildableBoard: needs build_label, implemented MCU, F7 family (main 5bea523 guard), not host-only');
 }
@@ -69,8 +71,10 @@ import {mcuHintFromFilename,boardNameHints} from '../src/flasher/intelHex';
   console.log('PASS custom profile limits come from the catalog');
 }
 {
-  assert.deepEqual(boardNameHints(),[['kakute','F745'],['matek','F722'],['tmotor','F722']]);
-  assert.equal(mcuHintFromFilename('Kakute-build.hex'),'F745');assert.equal(mcuHintFromFilename('tmotor.hex'),'F722');
+  // Wave 3 Step 3: 'kakute' and 'matek' are now shared by boards (some F722, some F745), so they give no hint.
+  assert.deepEqual(boardNameHints(),[['speedybee','F745'],['tmotor','F722']]);
+  assert.equal(mcuHintFromFilename('Kakute-build.hex'),undefined);assert.equal(mcuHintFromFilename('matek.hex'),undefined);
+  assert.equal(mcuHintFromFilename('speedybee.hex'),'F745');assert.equal(mcuHintFromFilename('tmotor.hex'),'F722');
   assert.equal(mcuHintFromFilename('bobflight-stm32f745.hex'),'F745');assert.equal(mcuHintFromFilename('dummy.hex'),undefined);
   assert.equal(mcuHintFromFilename('random.hex'),undefined);
   console.log('PASS filename hints derived from the catalog');
