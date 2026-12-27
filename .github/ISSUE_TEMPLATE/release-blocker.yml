@@ -1,0 +1,70 @@
+name: Release blocker
+description: Report a failed check or missing evidence for a specific BobFlight release claim.
+title: "[Release blocker] "
+body:
+  - type: markdown
+    attributes:
+      value: |
+        See the [release review checklist](https://github.com/monko760/bobflight/blob/main/RELEASE-REVIEW.md).
+        Use existing observations. Do not recreate unsafe behavior to file a report.
+        Issues are public. Remove secrets, personal data and precise locations from logs.
+        Report security vulnerabilities privately, not here.
+  - type: textarea
+    id: candidate
+    attributes:
+      label: Which build and configuration are affected?
+      description: Include the PR or full commit, configurator revision, board and revision, target, MCU, configuration and image SHA-256 when relevant. Mark unknowns explicitly.
+    validations:
+      required: true
+  - type: dropdown
+    id: evidence
+    attributes:
+      label: What evidence is affected?
+      multiple: true
+      options:
+        - Build or artifact identity
+        - Host tests or simulation
+        - Configurator or integration
+        - Physical bench
+        - Flight observations
+        - Documentation or support claim
+    validations:
+      required: true
+  - type: dropdown
+    id: result
+    attributes:
+      label: What happened?
+      options:
+        - Failed check
+        - Missing or untested evidence
+        - Conflicting results
+        - Evidence belongs to another revision
+    validations:
+      required: true
+  - type: textarea
+    id: observation
+    attributes:
+      label: What was expected and what was observed?
+      description: Give the acceptance criterion, setup, UTC time and actual result. Link the original run or redacted log. If evidence is missing, specify exactly what is absent.
+    validations:
+      required: true
+  - type: textarea
+    id: impact
+    attributes:
+      label: What should be held and why?
+      description: Identify the candidate or narrower claim, affected users, safety implications and known limitations. Distinguish observed behavior from suspected causes.
+    validations:
+      required: true
+  - type: textarea
+    id: follow-up
+    attributes:
+      label: Who will follow up and what would resolve this?
+      description: If known, name the owner, proposed fix or missing evidence, and the pass criterion for a retest.
+  - type: markdown
+    attributes:
+      value: |
+        **Reviewers:** Link this issue in the release record. Preserve the original failure.
+        Append each retest as a comment with the fix commit, exact artifact, configuration,
+        reviewer, UTC time, expected and observed results, evidence link and remaining limits.
+        A passing host test cannot replace a missing hardware check. Closing this issue does
+        not authorize a release.
