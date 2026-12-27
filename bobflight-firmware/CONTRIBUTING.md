@@ -9,17 +9,11 @@ Thanks for helping. This is a **clean-room, Apache-2.0** project (Path B). It is
 3. **Tests / evidence** — firmware flight-affecting changes should include bench notes, unit tests, and/or blackbox/log evidence when available.
 4. **Code of conduct** — be respectful (see `CODE_OF_CONDUCT.md` when published).
 
-## Developer Certificate of Origin (DCO)
+## Developer Certificate of Origin (DCO) (optional)
 
-Every commit must be signed off:
+DCO sign-off is encouraged but optional for all contributors. Absence of a commit sign-off alone is not a merge blocker. Every contribution must still be lawfully submitted under the project's Apache-2.0 license; the contributor must confirm in the PR description that they have the right to submit it. The required clean-room attestation, review, and evidence checks remain unchanged.
 
-```text
-Signed-off-by: Your Name <you@example.com>
-```
-
-Use `git commit -s`. By signing off, you certify the [Developer Certificate of Origin](https://developercertificate.org/) (DCO 1.1): you have the right to submit the work under the project’s license (Apache-2.0).
-
-PRs without a valid DCO will not be merged. CI may enforce this with a DCO bot.
+Contributors who choose to sign off may use `git commit -s` to certify the [Developer Certificate of Origin](https://developercertificate.org/) (DCO 1.1) using their own authorized identity. Do not sign on behalf of another person.
 
 ## Clean-room attestation (required)
 
@@ -61,7 +55,7 @@ Maintainers will close PRs that omit attestation or that clearly paste GPL mater
 
 ## PR checklist
 
-- [ ] DCO sign-off on all commits (`git commit -s`)
+- [ ] Contributor confirms the right to submit this work under Apache-2.0 (DCO commit sign-off optional)
 - [ ] Clean-room attestation block completed
 - [ ] Tests / build green (as applicable)
 - [ ] Docs updated if behavior or schema changed

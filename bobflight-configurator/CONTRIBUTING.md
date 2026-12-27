@@ -9,15 +9,11 @@ Thanks for helping. This repo is **clean-room Apache-2.0**. It is **not** a fork
 3. Include repro steps or screenshots for UI changes; link protocol fixtures for link-layer changes.
 4. Coordinate firmware-facing MSP/command changes with the firmware team.
 
-## DCO
+## DCO (optional)
 
-Every commit must be signed off:
+DCO sign-off is encouraged but optional for all contributors. Absence of a commit sign-off alone is not a merge blocker. Every contribution must still be lawfully submitted under the project's Apache-2.0 license; the contributor must confirm in the PR description that they have the right to submit it. The required clean-room attestation, review, and evidence checks remain unchanged.
 
-```text
-Signed-off-by: Your Name <you@example.com>
-```
-
-Use `git commit -s` ([DCO 1.1](https://developercertificate.org/)). Contributions are under **Apache-2.0**.
+Contributors who choose to sign off may use `git commit -s` to certify the [Developer Certificate of Origin](https://developercertificate.org/) (DCO 1.1) using their own authorized identity. Do not sign on behalf of another person.
 
 ## Clean-room attestation (required)
 
@@ -41,7 +37,7 @@ Use `git commit -s` ([DCO 1.1](https://developercertificate.org/)). Contribution
 
 ## PR checklist
 
-- [ ] DCO (`git commit -s`)
+- [ ] Contributor confirms the right to submit this work under Apache-2.0 (DCO commit sign-off optional)
 - [ ] Clean-room attestation completed
 - [ ] Tests / lint / build green (as applicable)
 - [ ] No secrets; no vendored GPL configurator trees
