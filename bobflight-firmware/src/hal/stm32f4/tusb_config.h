@@ -100,7 +100,9 @@ extern "C" {
 #define CFG_TUD_VENDOR           0
 
 #define CFG_TUD_CDC_RX_BUFSIZE   256
+#ifndef CFG_TUD_CDC_TX_BUFSIZE  /* flight images need a whole CLI reply (cmake/backends/stm32f4.cmake) */
 #define CFG_TUD_CDC_TX_BUFSIZE   2048
+#endif
 #define CFG_TUD_CDC_EP_BUFSIZE   64
 
 #ifdef __cplusplus

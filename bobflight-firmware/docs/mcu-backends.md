@@ -14,7 +14,7 @@ The build now selects an explicit MCU backend instead of hardwiring the F7 sourc
 
 Existing STM32F722 and STM32F745 select the F7 module with unchanged source order, startup, flags, USB identity and linker layouts. Missing, unknown, ambiguous or unimplemented parts fail configuration. The previous default-to-F722 linker fallback is removed. Direct inclusion of the F7 module also rejects unsupported parts.
 
-STM32F405, STM32F411 and STM32H743 remain planned and cannot produce a hardware image. An F7-family label does not enable every F7 part either. The registry still enforces board identity, support level and the exact registered toolchain before hardware builds. Tests ensure implemented registry entries have matching backend selection.
+STM32F405 selects the F4 module (cmake/backends/stm32f4.cmake) since Wave 3 Step 4; see [STM32F405 flight HAL](f405-flight-hal.md). STM32F411 and STM32H743 remain planned and cannot produce a hardware image. An F7-family label does not enable every F7 part either. The registry still enforces board identity, support level and the exact registered toolchain before hardware builds. Tests ensure implemented registry entries have matching backend selection.
 
 ## Shared interfaces, family-owned implementations
 

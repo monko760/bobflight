@@ -9,17 +9,17 @@ When adding a dependency, record SPDX + provenance and keep LICENSE intact.
 
 | Field | Value |
 |-------|--------|
-| Component | ARM CMSIS-Core (Cortex-M7 subset) |
+| Component | ARM CMSIS-Core (Cortex-M4 and Cortex-M7 subset) |
 | Upstream | https://github.com/ARM-software/CMSIS_6 |
 | Release | v6.3.0 (2026-01-12) |
 | SPDX | Apache-2.0 |
 | Tarball | https://github.com/ARM-software/CMSIS_6/archive/refs/tags/v6.3.0.tar.gz |
 | Tarball SHA-256 | `331df74000876b8fb07933658cbf402c4d9f831b429258792d2c34ab5a6c5bf7` |
 | Tree | `third_party/cmsis-core/` (`LICENSE` + `Include/`) |
-| What we took | `CMSIS/Core/Include/core_cm7.h`, compiler/version headers, `m-profile/*`, `tz_context.h`, repo `LICENSE` |
+| What we took | `CMSIS/Core/Include/core_cm4.h`, `core_cm7.h`, compiler/version headers, `m-profile/*`, `tz_context.h`, repo `LICENSE` |
 | What we did **not** take | CMSIS-RTOS2, CMSIS-Driver, A/R-profile, other `core_*.h`, ST Cube, ST CMSIS-Device |
 
-Owned glue (not ARM): `src/hal/stm32f7/cmsis_cm7_device.h` — F7 family CMSIS macros + OTG_FS IRQ (no pins).
+Owned glue (not ARM): `src/hal/stm32f7/cmsis_cm7_device.h` — F7 family CMSIS macros + OTG_FS IRQ (no pins); `src/hal/stm32f4/cmsis_cm4_device.h` — the same for STM32F405.
 
 MMIO: `board_mmio_permitted()` is false for dummy / unverified IR. Valid-looking pins still do not poke registers until Hardware marks IR `verified` (bf-derived exception allows Kakute/T-Motor bring-up).
 
@@ -39,7 +39,7 @@ MMIO: `board_mmio_permitted()` is false for dummy / unverified IR. Valid-looking
 
 Owned glue (Apache-2.0, not TinyUSB): `src/hal/stm32f7/tusb_config.h`, `src/hal/stm32f7/stm32f7xx.h` (RM0431 shim — no ST CMSIS-Device), `src/usb/usb_descriptors.c`, `src/hal/stm32f7/hal_usb_cdc.c`.
 
-MCU CMake defines `CFG_TUSB_MCU=OPT_MCU_STM32F7`. Host smoke does **not** link TinyUSB (stdin CDC in `hal_host.c`).
+MCU CMake defines `CFG_TUSB_MCU=OPT_MCU_STM32F7` (`OPT_MCU_STM32F4` for STM32F405). Host smoke does **not** link TinyUSB (stdin CDC in `hal_host.c`).
 
 ## Still not vendored
 

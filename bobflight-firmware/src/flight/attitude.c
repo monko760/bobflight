@@ -109,5 +109,6 @@ void attitude_setpoint(const float sticks[4],float out[3]){
     const float limit=config_angle_limit_deg(),strength=config_angle_strength(),max_rate=config_angle_max_rate_dps();
     out[0]=strength*(sticks[0]*limit-angle[0]);out[1]=strength*(sticks[1]*limit-angle[1]);out[2]=sticks[2]*200.f;
     for(unsigned i=0;i<2;i++){if(out[i]>max_rate)out[i]=max_rate;if(out[i]< -max_rate)out[i]=-max_rate;}
-    if(out[2]>200.f)out[2]=200.f;if(out[2]< -200.f)out[2]=-200.f;
+    if(out[2]>200.f)out[2]=200.f;
+    if(out[2]< -200.f)out[2]=-200.f;
 }

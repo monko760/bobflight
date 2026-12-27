@@ -94,6 +94,10 @@ bool board_init(void)
 #endif
     target_mcu_ok=((*(volatile const uint32_t *)(uintptr_t)0xE0042000u & 0xFFFu)==0x452u);
     if(target_mcu_ok)target_mcu_ok=(*(volatile const uint16_t *)(uintptr_t)0x1FF07A22u==BOARD_GENERATED_FLASH_KIB);
+#elif defined(BOBFLIGHT_MCU) && defined(BOBFLIGHT_TARGET_MCU_STM32F405)
+    /* RM0090: DBGMCU_IDCODE DEV_ID 0x413 (F405/407/415/417), FLASHSIZE 0x1FFF7A22. */
+    target_mcu_ok=((*(volatile const uint32_t *)(uintptr_t)0xE0042000u & 0xFFFu)==0x413u);
+    if(target_mcu_ok)target_mcu_ok=(*(volatile const uint16_t *)(uintptr_t)0x1FFF7A22u==BOARD_GENERATED_FLASH_KIB);
 #endif
     return loaded && target_mcu_ok;
 }

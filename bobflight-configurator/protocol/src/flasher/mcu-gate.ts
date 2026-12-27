@@ -5,6 +5,7 @@
  * MCU / image gating for ST ROM DFU flash (F745 vs F722).
  */
 
+import { hasF405MainStamp, validateF405MainImage } from "./f405-main";
 import { hasF405DiagnosticMarkers, validateF405DiagnosticImage } from "./f405-diagnostic";
 import type { ParsedHex } from "./intel-hex";
 import {
@@ -44,7 +45,13 @@ export function assertMcuGate(
     );
   }
 
-  if (expected === "F405" || tagged === "F405" || opts?.imageProfile !== undefined || hasF405DiagnosticMarkers(firmware)) {
+  // A normal F405 application is recognised by its embedded record, never by default.
+  const f405Main = expected === "F405" && opts?.imageProfile === undefined &&
+    !hasF405DiagnosticMarkers(firmware) && hasF405MainStamp(firmware);
+  if (f405Main) {
+    if (opts?.startAddress !== undefined && opts.startAddress !== DEFAULT_FLASH_BASE) throw new Error("F405 firmware requires application base 0x08000000.");
+    validateF405MainImage(firmware); // also covers full-chip erase
+  } else if (expected === "F405" || tagged === "F405" || opts?.imageProfile !== undefined || hasF405DiagnosticMarkers(firmware)) {
     if (expected !== "F405" || opts?.imageProfile !== "f405-usb-diagnostic") throw new Error("F405 diagnostic requires its explicit profile and expected MCU; no fallback is allowed.");
     if (opts.verify === false || opts.leave !== false) throw new Error("F405 diagnostic requires readback verification and leave=false for a cold power-cycle.");
     if (opts.startAddress !== undefined && opts.startAddress !== DEFAULT_FLASH_BASE) throw new Error("F405 diagnostic requires application base 0x08000000.");
@@ -55,7 +62,7 @@ export function assertMcuGate(
     if (!expected || opts.verify === false) throw new Error("Full chip erase requires an explicit supported MCU and readback verification.");
     // Full erase destroys even sectors outside the image. Validate the actual
     // application vectors and programmed bytes before any USB write, not only
-    // UI selection or a filename. F405 has its stricter diagnostic gate above.
+    // UI selection or a filename. F405 images have their stricter gates above.
     if (expected !== "F405") {
       if (firmware.baseAddress !== DEFAULT_FLASH_BASE || firmware.bytes.length < 8 || !firmware.regions.length)
         throw new Error("Full chip erase requires an application vector table at 0x08000000.");

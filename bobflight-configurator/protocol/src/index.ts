@@ -216,6 +216,7 @@ export type { MotorDirectionOption, MotorDirectionCliCommand, MotorDirectionGetR
 export { MockMotorDirection, MOTOR_DIRECTION_MOCK_SCENARIOS, MOTOR_DIRECTION_MOCK_FUTURE_TOKEN } from "./motor-direction-mock";
 export type { MotorDirectionMockScenario } from "./motor-direction-mock";
 
+export { F405_MAIN_IMAGE, hasF405MainStamp, validateF405MainImage } from "./flasher/f405-main";
 export { F405_USB_DIAGNOSTIC_PROFILE, F405_DIAGNOSTIC_MARKERS, hasF405DiagnosticMarkers, validateF405DiagnosticImage, assertF405DfuLayout } from "./flasher/f405-diagnostic";
 
 export {isBoardAlignmentCommand,STORAGE_SCOPE_V13,STORAGE_PAYLOAD_BYTES_V13} from "./storage";

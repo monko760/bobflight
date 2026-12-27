@@ -58,7 +58,7 @@ class RegistryTests(unittest.TestCase):
     def test_core_mismatch(self):
         self.edit('targets/mcus/stm32f722.json',lambda d:d.update(core='cortex-m4'));self.bad()
     def test_planned_toolchain(self):
-        self.edit('targets/mcus/stm32f405.json',lambda d:d.update(toolchain='cmake/stm32f722.cmake'));self.bad()
+        self.edit('targets/mcus/stm32f411.json',lambda d:d.update(toolchain='cmake/stm32f722.cmake'));self.bad()
     def test_missing_toolchain(self):
         self.edit('targets/mcus/stm32f722.json',lambda d:d.update(toolchain='missing.cmake'));self.bad()
     def test_resolved_paths_stay_inside(self):
@@ -92,8 +92,9 @@ class RegistryTests(unittest.TestCase):
         (self.root/'boards/twin_fixture.yaml').write_text(raw)
         with self.assertRaisesRegex(Exception,'duplicate display_name'):TargetRegistry(self.root)
     def test_planned_board_hardware_refused(self):
-        raw=(self.root/'boards/tmotor_f7_v2.yaml').read_text().replace('board_id: tmotor_f7_v2','board_id: planned_fixture').replace('display_name: ','display_name: Planned ',1).replace('target: stm32f722','target: stm32f405').replace('part: STM32F722','part: STM32F405').replace('linker_script: cmake/stm32f722.ld','linker_script: cmake/components/f405xg.ld')
+        raw=(self.root/'boards/tmotor_f7_v2.yaml').read_text().replace('board_id: tmotor_f7_v2','board_id: planned_fixture').replace('display_name: ','display_name: Planned ',1)
         (self.root/'boards/planned_fixture.yaml').write_text(raw)
+        self.edit('targets/mcus/stm32f722.json',lambda d:d.update(status='planned',toolchain=''))
         r=TargetRegistry(self.root)
         with self.assertRaises(TargetRegistryError):r.resolve('planned_fixture',True)
     def test_diagnostic_profiles_are_not_build_targets(self):

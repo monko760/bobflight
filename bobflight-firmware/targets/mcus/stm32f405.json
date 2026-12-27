@@ -4,6 +4,6 @@
   "family": "F4",
   "part": "STM32F405",
   "core": "cortex-m4",
-  "toolchain": "",
-  "status": "planned"
+  "toolchain": "cmake/stm32f405.cmake",
+  "status": "implemented"
 }

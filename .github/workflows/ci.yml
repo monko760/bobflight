@@ -534,3 +534,5 @@ jobs:
           python3 tests/test_f405_sensor_chain.py
       - name: Build F405 diagnostic and test read-only console
         run: python3 tests/test_f405_diagnostic.py
+      - name: New F405 boards need zero C edits (build, stamp and flight HAL register model)
+        run: python3 tests/test_new_f405_board_zero_c_edits.py

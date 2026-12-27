@@ -14,7 +14,8 @@ assert.equal(mcuForBoard('tmotor_f7_v2')?.part,'STM32F722');
 assert.equal(catalog.boards.find(b=>b.id==='tmotor_f7_v2')?.capabilities.motor_output,false);
 assert.equal(BOARD_OPTIONS.some(b=>b.boardId==='dummy'),false);
 assert.deepEqual(BOARD_OPTIONS.filter(b=>!b.imageProfile).map(b=>b.boardId).sort(),Object.keys(GENERATED_BOARD_MCU).sort());
-assert(catalog.mcus.filter(m=>m.family!=='F7').every(m=>m.status==='planned'&&!m.toolchain));
+assert(catalog.mcus.filter(m=>m.family!=='F7'&&m.id!=='stm32f405').every(m=>m.status==='planned'&&!m.toolchain));
+assert.equal(catalog.mcus.find(m=>m.id==='stm32f405')?.toolchain,'cmake/stm32f405.cmake');
 const html=renderToStaticMarkup(<TargetCatalog/>);
 assert(html.includes('informational'));assert(html.includes('not hardware or flight qualification'));
 assert(!html.includes('<button')); assert(!html.includes('href='));
@@ -42,7 +43,7 @@ assert.deepEqual(BOARD_OPTIONS.filter(b=>!b.imageProfile).map(b=>[b.boardId,b.la
   ['speedybee_f745_aio','SpeedyBee F745 AIO','F745','development',true],['tmotor_f7_v2','T-Motor F7 V2','F722','sensor-only',false]]);
 console.log('PASS board options match main 5bea523 and come only from board definitions');
 
-// buildableBoard: build_label (K5a), implemented MCU (K5b) and main's F7-family guard.
+// buildableBoard: build_label (K5a), implemented MCU (K5b).
 import {buildableBoard,customProfile} from '../src/targets/catalog';
 import {customProfileProblem} from '../src/flasher/DiagnosticProfileControls';
 import {mcuHintFromFilename,boardNameHints} from '../src/flasher/intelHex';
@@ -50,11 +51,11 @@ import {mcuHintFromFilename,boardNameHints} from '../src/flasher/intelHex';
   const mcus=[{id:'f7',family:'F7',status:'implemented'},{id:'f7p',family:'F7',status:'planned'},{id:'f4',family:'F4',status:'implemented'}];
   const b=(id:string,mcu:string,build_label:string|null,support='development')=>({id,mcu,support,build_label});
   const cat={mcus,boards:[b('ok','f7','L'),b('nolabel','f7',null),b('emptylabel','f7',''),b('planned','f7p','L'),b('f4main','f4','L'),b('host','f7','L','host-only')]};
-  assert.equal(buildableBoard('ok',cat)?.id,'ok');
-  for(const id of ['nolabel','emptylabel','planned','f4main','host','missing'])assert.equal(buildableBoard(id,cat),undefined,id);
+  for(const id of ['ok','f4main'])assert.equal(buildableBoard(id,cat)?.id,id);
+  for(const id of ['nolabel','emptylabel','planned','host','missing'])assert.equal(buildableBoard(id,cat),undefined,id);
   for(const id of ['kakute_f7_hdv','kakute_f7_mini_v3','kakute_f7_v15','matek_f722_mini','matek_f722_px','matek_f722_se','speedybee_f745_aio','tmotor_f7_v2'])assert.equal(buildableBoard(id)?.id,id);
   assert.equal(buildableBoard('dummy'),undefined);assert.equal(buildableBoard('mltempf4'),undefined);
-  console.log('PASS buildableBoard: needs build_label, implemented MCU, F7 family (main 5bea523 guard), not host-only');
+  console.log('PASS buildableBoard: needs build_label, implemented MCU, not host-only');
 }
 {
   // Custom-profile identity and limits come from the YAML via the catalog, not from string ids.

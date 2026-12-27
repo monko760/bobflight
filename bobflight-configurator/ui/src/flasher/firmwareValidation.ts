@@ -1,5 +1,5 @@
 // Copyright 2026 Robert Leclercq. SPDX-License-Identifier: Apache-2.0
-import { validateF405DiagnosticImage, hasF405DiagnosticMarkers, MCU_FLASH_SIZE } from '@bobflight/protocol';
+import { validateF405MainImage, validateF405DiagnosticImage, hasF405DiagnosticMarkers, MCU_FLASH_SIZE } from '@bobflight/protocol';
 import { BOARD_OPTIONS, type ParsedHex } from './types';
 import { readHexBoardStamp, hexBoardStampProblem } from './hexBoardStamp';
 const BASE = 0x08000000;
@@ -41,13 +41,17 @@ export function validateFirmwareForBoard(image: ParsedHex | null, boardId: strin
     try { validateF405DiagnosticImage(image); return null; }
     catch (error) { return error instanceof Error ? error.message : String(error); }
   }
-  if (hasF405DiagnosticMarkers(image)) return 'F405 diagnostic cannot be flashed as a normal F7 board image.';
+  if (hasF405DiagnosticMarkers(image)) return 'F405 diagnostic cannot be flashed as a normal board image.';
   if (/prove-reset|blink|diagnostic/i.test(filename)) return 'Diagnostic/blink images are not normal configurator firmware. Load the board application HEX.';
   const canonical = /^bobflight-([a-z0-9_]+)-main\.hex$/i.exec(filename);
   if (canonical && canonical[1].toLowerCase() !== boardId) return `Firmware filename names ${canonical[1]}, not selected target ${boardId}.`;
   const filenameMcu = /(?:stm32)?([fh]\d{3})(?!\d)/i.exec(filename)?.[1].toUpperCase();
   const tagged = image.mcu?.toUpperCase().replace(/^STM32/, '');
   if ((filenameMcu && filenameMcu !== board.mcu) || (tagged && tagged !== board.mcu)) return `Firmware MCU hint does not match selected ${board.mcu}. Filename hints do not prove board identity.`;
+  if (board.mcu === 'F405') {
+    try { validateF405MainImage(image); return null; }
+    catch (error) { return error instanceof Error ? error.message : String(error); }
+  }
   if (image.baseAddress !== BASE || image.bytes.length < 8 || image.regions.length === 0) return 'Image must include the application vector table at 0x08000000.';
   for (const region of image.regions) {
     const end = region.address + region.data.length;

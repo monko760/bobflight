@@ -73,7 +73,7 @@ A future implementation must keep a safe current system clock, disable the affec
 - 142/142 native CTest checks passed after the register-plan addition.
 - Independent static code review found no blocking implementation issue in the pure register planner.
 
-No live F4 hardware backend, arming/failsafe, PID cadence, NVM schema, motor capability or flashing workflow is changed. No user rebuild is requested. Hardware startup, peripheral drivers, current errata review, recovery and physical `bl` validation remain separate work.
+In this component stage, no live F4 hardware backend, arming/failsafe, PID cadence, NVM schema, motor capability or flashing workflow is changed. No user rebuild is requested. Hardware startup, peripheral drivers, current errata review, recovery and physical `bl` validation remain separate work.
 
 ## Retrieved-reference fingerprints
 

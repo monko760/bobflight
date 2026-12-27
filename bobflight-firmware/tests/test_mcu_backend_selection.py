@@ -3,6 +3,7 @@
 """Build selection/interface checks only; no MCU or flight qualification."""
 from pathlib import Path
 import json
+import re
 import subprocess
 import sys
 import tempfile
@@ -51,7 +52,7 @@ class BackendSelection(unittest.TestCase):
                     self.assertIn('PROBE_BF_BACKEND_FAMILY='+mcu['family'], result.stdout)
 
     def test_planned_unknown_and_ambiguous_parts_rejected(self):
-        for part in ('', 'STM32F405', 'STM32F411', 'STM32H743', 'STM32F767',
+        for part in ('', 'STM32F411', 'STM32H743', 'STM32F767',
                      'STM32F999', 'stm32f722', 'STM32F722;STM32F745'):
             with self.subTest(part=part):
                 result = self.probe(part)
@@ -60,6 +61,17 @@ class BackendSelection(unittest.TestCase):
 
     def test_family_module_cannot_silently_default(self):
         self.assertNotEqual(self.probe('STM32F405', 'backends/stm32f7.cmake').returncode, 0)
+        for part in ('STM32F722', 'STM32F411', ''):
+            self.assertNotEqual(self.probe(part, 'backends/stm32f4.cmake').returncode, 0, part)
+
+    def test_f405_backend_uses_only_its_own_family(self):
+        result = self.probe('STM32F405')
+        self.assertEqual(result.returncode, 0, result.stdout)
+        fields = dict(re.findall(r'PROBE_(\w+)=(.*)', result.stdout))
+        self.assertEqual(fields['BF_USB_MCU'], 'OPT_MCU_STM32F4')
+        self.assertTrue(fields['BF_LINKER_SCRIPT'].endswith('cmake/stm32f405.ld'))
+        sources = fields['BF_HAL_SOURCES'].split(';')
+        self.assertTrue(all(s.startswith('src/hal/stm32f4/') and (ROOT/s).is_file() for s in sources), sources)
 
     def test_shared_sources_do_not_import_family_headers(self):
         for path in (ROOT/'src').rglob('*'):
