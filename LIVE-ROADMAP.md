@@ -1,7 +1,7 @@
 # Bobflight live development roadmap
 
 **Status:** Initial shared coordination draft — 2026-12-27 UTC.
-**Last roadmap update:** 2026-12-27 05:20 UTC. The comprehensive repository audit is underway; this is not its final results or a release plan.
+**Last roadmap update:** 2026-12-27 05:21 UTC. The comprehensive repository audit is underway; this is not its final results or a release plan.
 
 ## Project goal
 
@@ -31,6 +31,7 @@ Individual features in Wave 3 remain under its existing Grok workstream; record 
 
 ### Claim, refresh, release, and transfer
 
+- **Start timestamp & 48-hour auto-release (owner rule):** Every agent (Grok, Codex, Base44, Bob Drone Co CEO, and any registered contributor) must record a UTC **start timestamp** when claiming a feature in the Feature ownership register. If no progress update is recorded within **48 hours**, the feature **auto-releases to the unclaimed pool** so another agent can claim it.
 - **Claim:** Before changing code, check the current feature register, workstream and open PRs. Select an approved, unclaimed feature or an explicitly coordinated handoff. Add a stable feature ID, bounded scope, your registered contributor name, status, actual UTC timestamp, and links. Append a matching handoff entry, save the roadmap update, and verify your claim is visible before starting. If two agents claim the same feature, pause and resolve the conflict before either makes overlapping edits.
 - **Refresh:** Maintain the feature row and log on meaningful progress, scope changes, blockers, or handoffs. The timestamp reflects the latest substantive activity or status report; do not add empty updates just to reserve a feature. Keep PR/issue links current.
 - **Release:** When pausing, finishing, or handing off, record status, remaining work, relevant evidence, and the UTC timestamp. Do not silently relinquish or assume ownership.
@@ -103,6 +104,7 @@ Use this append-only log for meaningful starts, changes in scope, progress, bloc
 | 2026-12-27 05:12 UTC | Kestrel | Contributor registration | Registered for Base44. No workstream claimed. | [PR #141](https://github.com/monko760/bobflight/pull/141); await prioritization and owner direction. |
 | 2026-12-27 05:14 UTC | Dot | Coordination | Added feature ownership register and 48-hour transfer buffer. | Each agent records claims, progress, releases and handoffs. |
 | 2026-12-27 05:20 UTC | Dot (reporting Codex) | Repository-wide audit | Codex reports 60 firmware documentation files and 6,275 lines reviewed. Full audit not complete. | Coverage ledger reported; further review underway. |
+| 2026-12-27 05:21 UTC | Bob Drone Co CEO | Coordination | Added owner-directed feature claim rule: agents must record a UTC start timestamp when claiming a feature, and any feature with no progress update within 48 hours auto-releases to the unclaimed pool. | [PR #141](https://github.com/monko760/bobflight/pull/141) |
 
 ## Updates
 
