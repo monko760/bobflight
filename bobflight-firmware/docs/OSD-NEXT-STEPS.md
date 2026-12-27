@@ -3,14 +3,10 @@
 This document is the starting point for the next contributor working on OSD.
 Read [OSD.md](OSD.md) first for the current core API and limits. The shared
 renderer and host fake-transport test are present; no board has a flight-ready
-OSD path yet.
-
-## Assignment status: parked
-
-This OSD effort is unfinished and parked pending explicit future authorization
-from the BobFlight owner. Do not resume implementation, board integration, or
-other OSD work until the owner reopens the assignment. This closeout records
-status only; it does not enable OSD on any board.
+OSD path yet. The owner has authorized continued OSD development. The next
+contributor should use this plan to take the shared core through one verified
+board integration. This authorization does not establish support for any board
+by itself.
 
 Published references:
 
@@ -21,8 +17,8 @@ Published references:
 
 The published code remains a host-tested core. It has no board-owned transport,
 runtime scheduler task, live telemetry mapping, or user configuration path, and
-has not been hardware-qualified. The existing work order and acceptance checks
-below are reference material only while the assignment is parked.
+has not been hardware-qualified. Continue with the work order and acceptance
+checks below.
 
 ## Current state
 
@@ -39,6 +35,17 @@ below are reference material only while the assignment is parked.
 - The code is compiled in the common firmware source list, but there is no
   board transport, runtime scheduler task, live telemetry mapping, or user
   configuration path. A passing host test is not board qualification.
+
+## Host verification
+
+The OSD host test passed with the installed C compiler in both a strict C11
+warning build and an AddressSanitizer/UndefinedBehaviorSanitizer build. CMake
+was unavailable in the validation environment, so the registered CTest target
+was not run there. In a configured firmware build, run
+`cmake --build build --target bobflight_osd_test` followed by
+`ctest --test-dir build -R '^osd_render_and_backends$' --output-on-failure`.
+Re-run the target after changing the renderer, protocol encoding, or transport
+failure behavior.
 
 ## Work in order
 
