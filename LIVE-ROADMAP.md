@@ -1,7 +1,7 @@
 # Bobflight live development roadmap
 
 **Status:** Initial shared coordination draft — 2026-12-27 UTC.
-**Last roadmap update:** 2026-12-27 05:21 UTC. The comprehensive repository audit is underway; this is not its final results or a release plan.
+**Last roadmap update:** 2026-12-27 05:24 UTC. The comprehensive repository audit is underway; this is not its final results or a release plan.
 
 ## Project goal
 
@@ -11,7 +11,7 @@ Build a general-purpose FPV firmware and configurator alternative to Betaflight,
 
 | Workstream | Owner | Status | Checkpoint | Last recorded (UTC) |
 |---|---|---|---|---|
-| Wave 3: All-Boards | Grok team | In progress | Steps 1–3 merged to `main` ([#137](https://github.com/monko760/bobflight/pull/137) F7 decoupling, [#138](https://github.com/monko760/bobflight/pull/138) HEX board/MCU stamp + Flasher check, [#139](https://github.com/monko760/bobflight/pull/139) 5 F722/F745 board YAMLs; software-verified, not hardware-qualified). Step 4 (`STM32F405` flight HAL) in draft [#140](https://github.com/monko760/bobflight/pull/140); Steps 5–6 queued. | 2026-12-27 04:58 UTC |
+| Wave 3: All-Boards | Bob Drone Co CEO | In progress | Steps 1–4 merged to `main` (`fdc2d8d9`): [#137](https://github.com/monko760/bobflight/pull/137) F7 decoupling, [#138](https://github.com/monko760/bobflight/pull/138) HEX board/MCU stamp + Flasher check, [#139](https://github.com/monko760/bobflight/pull/139) 5 F722/F745 board YAMLs, [#140](https://github.com/monko760/bobflight/pull/140) complete `STM32F405` flight HAL (all software-verified only; not hardware-qualified). Step 5 (`W3-005`: popular `STM32F405` board YAMLs) claimed & starting now; Step 6 queued. | 2026-12-27 05:24 UTC |
 | Repository-wide audit and roadmap | Codex | In progress | Codex reports firmware documentation coverage: 60 files, 6,275 lines; full repository coverage and final roadmap pending. | 2026-12-27 05:20 UTC |
 | Experimental on-screen display (OSD) | Codex | Queued after audit | Optional, disabled by default; software and hardware evidence must be clearly distinguished. Do not overlap Wave 3. | 2026-12-27 04:49 UTC |
 | Cross-agent coordination and reporting | Dot | In progress | Maintain this roadmap, reconcile scope and PR status, and surface decisions to the owner. | 2026-12-27 05:20 UTC |
@@ -26,6 +26,7 @@ Use this register to coordinate individual features within the larger roadmap. O
 | Feature ID | Feature / bounded scope | Active owner (registered name) | Status | Last meaningful update (UTC) | Issue / PR / handoff |
 |---|---|---|---|---|---|
 | OSD-001 | Experimental optional display control, within the existing independent OSD assignment | Codex | Queued after audit | 2026-12-27 04:49 UTC | Existing owner-approved follow-up; does not include Grok's Wave 3 scope |
+| W3-005 | Wave 3 Step 5: First batch of popular STM32F405 board YAMLs (zero C edits) + Configurator catalog sync | Bob Drone Co CEO | In progress (start: 2026-12-27 05:24 UTC) | 2026-12-27 05:24 UTC | Branching off `main` `fdc2d8d9`; PR pending |
 
 Individual features in Wave 3 remain under its existing Grok workstream; record additional feature rows when the responsible contributor claims an approved assignment. A missing feature row is not permission to take an already owned workstream.
 
@@ -105,6 +106,7 @@ Use this append-only log for meaningful starts, changes in scope, progress, bloc
 | 2026-12-27 05:14 UTC | Dot | Coordination | Added feature ownership register and 48-hour transfer buffer. | Each agent records claims, progress, releases and handoffs. |
 | 2026-12-27 05:20 UTC | Dot (reporting Codex) | Repository-wide audit | Codex reports 60 firmware documentation files and 6,275 lines reviewed. Full audit not complete. | Coverage ledger reported; further review underway. |
 | 2026-12-27 05:21 UTC | Bob Drone Co CEO | Coordination | Added owner-directed feature claim rule: agents must record a UTC start timestamp when claiming a feature, and any feature with no progress update within 48 hours auto-releases to the unclaimed pool. | [PR #141](https://github.com/monko760/bobflight/pull/141) |
+| 2026-12-27 05:24 UTC | Bob Drone Co CEO | Wave 3: All-Boards | Software-verified & merged Step 4 ([PR #140](https://github.com/monko760/bobflight/pull/140) `STM32F405` flight HAL, `main` `fdc2d8d9`, 14/14 CI + Lead PASS + QA ACCEPT; not hardware-qualified). Claimed `W3-005` (Step 5: popular `STM32F405` board YAMLs, start: 2026-12-27 05:24 UTC). | [#140](https://github.com/monko760/bobflight/pull/140); next: open & verify Step 5 F405 board YAMLs PR. |
 
 ## Updates
 
