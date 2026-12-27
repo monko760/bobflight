@@ -93,6 +93,8 @@ jobs:
         run: python3 tests/test_board_schema.py
       - name: Generated pin headers, UART tables and catalog identical to main 5bea523
         run: python3 tests/test_board_migration_equivalence.py cc
+      - name: STM32H743 foundation scaffold (schema tables, build gate, scaffold link and HEX layout)
+        run: python3 tests/test_h743_foundation.py
       - name: Target registry reads only board definitions
         run: python3 tests/test_target_registry.py
       - name: Checked-in src/board/pins_generated.h is not stale
@@ -239,6 +241,7 @@ jobs:
           npm --prefix protocol run test:bootloader
           npm --prefix ui run test:firmware-validation
           npm --prefix ui run test:flasher-hex-identity
+          npm --prefix ui run test:flasher-picker-bundle
           npm --prefix ui run test:flasher-journey
           npm --prefix ui run test:safer-flashing
           npm --prefix ui run test:diagnostic-console

@@ -108,7 +108,8 @@ class Equivalence(unittest.TestCase):
         for m in golden["mcus"]:
             if m["id"] == "stm32f405":
                 m.update(status="implemented", toolchain="cmake/stm32f405.cmake")
-        self.assertEqual(new["mcus"], golden["mcus"])
+        # Wave 3 Step 6 adds descriptive "foundation" metadata to the planned STM32H743 entry.
+        self.assertEqual([{k: v for k, v in m.items() if k != "foundation"} for m in new["mcus"]], golden["mcus"])
         # Boards migrated from main 5bea523 must still match the frozen catalog. Boards added
         # later (e.g. Wave 3 Step 3) are allowed; each migrated board is compared by id.
         current = {b["id"]: b for b in new["boards"]}
@@ -117,7 +118,8 @@ class Equivalence(unittest.TestCase):
         for old in golden["boards"]:
             cur = current[old["id"]]
             self.assertEqual(cur["ir"], f"boards/{cur['id']}.yaml")
-            strip_keys = lambda b: {k: v for k, v in b.items() if k not in ("ir", "build_label")}
+            # Wave 3 Step 6 adds "manufacturer" (from boards/<id>.yaml) for the Flasher picker search.
+            strip_keys = lambda b: {k: v for k, v in b.items() if k not in ("ir", "build_label", "manufacturer")}
             self.assertEqual(strip_keys(cur), strip_keys(old))
         self.assertEqual(sorted(p["id"] for p in new["diagnostic_profiles"]), ["custom_f405xg_usb", "mltempf4"])
 
