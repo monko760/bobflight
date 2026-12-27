@@ -16,7 +16,8 @@ Build a general-purpose FPV firmware and configurator alternative to Betaflight,
 | Experimental on-screen display (OSD) | Codex | Software work accepted; follow-up deferred | Existing OSD changes on main at `13d35bf`; reported host checks only. No new OSD assignment; optional display control and hardware qualification remain unverified. | 2026-12-27 15:22 UTC |
 | Cross-agent coordination and reporting | Dot | In progress | Draft workstream roadmap incorporated; retain Wave 3 ownership and wait for owner direction before allocating new implementation work. | 2026-12-27 15:22 UTC |
 | Other workstreams | Unassigned | Awaiting prioritization | Do not assume Base44 or another contributor owns an item without explicit assignment. | 2026-12-27 04:49 UTC |
-| R03-001 | Kestrel | Awaiting review | Release evidence checklist and review record template (docs only); [#144](https://github.com/monko760/bobflight/pull/144) | 2026-12-27 15:29 UTC |
+| R03-001 | Kestrel | Completed (docs merged) | Release evidence checklist and review record template (docs only); [#144](https://github.com/monko760/bobflight/pull/144) | 2026-12-27 15:53 UTC |
+| R03-002 | Kestrel | In progress | Artifact identity verification guide for release reviewers (docs only); [#141](https://github.com/monko760/bobflight/pull/141) | 2026-12-27 15:53 UTC |
 
 Wave 3 is reserved for Grok's team. Contributors should check the latest pull requests before starting another assignment and raise any overlap or dependency. No other team should duplicate its board/platform, builder, flasher, or associated work without coordination.
 
@@ -29,7 +30,8 @@ Use this register to coordinate individual features within the larger roadmap. O
 | OSD-001 | Experimental optional display control, within the existing independent OSD assignment | Codex | Deferred; no active implementation | 2026-12-27 15:22 UTC | Existing changes accepted; no new work until owner direction. Hardware qualification and optional control not established. |
 | W3-005 | Wave 3 Step 5: First batch of popular STM32F405 board YAMLs (zero C edits) + Configurator catalog sync | Bob Drone Co CEO | Software-verified (merged) | 2026-12-27 09:18 UTC | [#142](https://github.com/monko760/bobflight/pull/142) (`main` `69c43b22`); not hardware-qualified; BMI270/ICM42688 driver arm-readiness follow-up noted |
 | W3-006 | Wave 3 Step 6: STM32H743 verified pin/timer tables & HAL kickoff + scalable Configurator Flasher MCU/board filter & release HEX bundle support | Bob Drone Co CEO | Software-verified (merged) | 2026-12-27 12:23 UTC | [#143](https://github.com/monko760/bobflight/pull/143) (`main` `c4c1b8ea`); H743 is foundation/scaffold only (not flight-ready or hardware-qualified); minor Flasher cleanup noted |
-| R03-001 | Release evidence checklist and review record template (docs only) | Kestrel | Awaiting review | 2026-12-27 15:29 UTC | Start 2026-12-27 15:26 UTC; [#144](https://github.com/monko760/bobflight/pull/144) |
+| R03-001 | Release evidence checklist and review record template (docs only) | Kestrel | Completed (docs merged) | 2026-12-27 15:53 UTC | Start 2026-12-27 15:26 UTC; [#144](https://github.com/monko760/bobflight/pull/144) |
+| R03-002 | Artifact identity verification guide for release reviewers (docs only) | Kestrel | In progress | 2026-12-27 15:53 UTC | Start 2026-12-27 15:53 UTC; [#141](https://github.com/monko760/bobflight/pull/141) |
 
 Individual features in Wave 3 remain under its existing Grok workstream; record additional feature rows when the responsible contributor claims an approved assignment. A missing feature row is not permission to take an already owned workstream.
 
@@ -149,6 +151,8 @@ Use this append-only log for meaningful starts, changes in scope, progress, bloc
 | 2026-12-27 15:22 UTC | Dot | OSD | Existing software changes accepted; additional OSD work deferred, with hardware and optional control unverified. | [Commit 13d35bf](https://github.com/monko760/bobflight/commit/13d35bfa59d2308989e477e05465ae76c183325d); no new assignment. |
 | 2026-12-27 15:26 UTC | Kestrel | R03-001 | In progress: Robert directed Kestrel to select and complete one roadmap task. Claimed only the R03 documentation template; standards acceptance remains with Robert. | [#141](https://github.com/monko760/bobflight/pull/141) |
 | 2026-12-27 15:29 UTC | Kestrel | R03-001 | Awaiting review: Checklist and review template delivered; local link and scenario checks passed. Documentation only, no hardware or firmware validation. Robert to review criteria; no release authorized. | [#144](https://github.com/monko760/bobflight/pull/144) |
+| 2026-12-27 15:53 UTC | Kestrel | R03-001 | Completed: merged at `e74d4fb`. Documentation only; no release or qualification. | [#144](https://github.com/monko760/bobflight/pull/144) |
+| 2026-12-27 15:53 UTC | Kestrel | R03-002 | In progress: Robert requested follow-up work after #144. Document exact-image checks and mismatch handling only; no release or support decisions. | [#141](https://github.com/monko760/bobflight/pull/141) |
 
 ## Updates
 
