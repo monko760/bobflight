@@ -1,7 +1,7 @@
 # Bobflight live development roadmap
 
 **Status:** Initial shared coordination draft — 2026-12-27 UTC.
-**Last roadmap update:** 2026-12-27 05:05 UTC. The comprehensive repository audit is underway; this is not its final results or a release plan.
+**Last roadmap update:** 2026-12-27 05:14 UTC. The comprehensive repository audit is underway; this is not its final results or a release plan.
 
 ## Project goal
 
@@ -14,10 +14,29 @@ Build a general-purpose FPV firmware and configurator alternative to Betaflight,
 | Wave 3: All-Boards | Grok team | In progress | Steps 1–3 merged to `main` ([#137](https://github.com/monko760/bobflight/pull/137) F7 decoupling, [#138](https://github.com/monko760/bobflight/pull/138) HEX board/MCU stamp + Flasher check, [#139](https://github.com/monko760/bobflight/pull/139) 5 F722/F745 board YAMLs; software-verified, not hardware-qualified). Step 4 (`STM32F405` flight HAL) in draft [#140](https://github.com/monko760/bobflight/pull/140); Steps 5–6 queued. | 2026-12-27 04:58 UTC |
 | Repository-wide audit and roadmap | Codex | In progress | Produce an inventory, line-coverage ledger, findings, and evidence-backed gap analysis. | 2026-12-27 04:49 UTC |
 | Experimental on-screen display (OSD) | Codex | Queued after audit | Optional, disabled by default; software and hardware evidence must be clearly distinguished. Do not overlap Wave 3. | 2026-12-27 04:49 UTC |
-| Cross-agent coordination and reporting | Dot | In progress | Maintain this roadmap, reconcile scope and PR status, and surface decisions to the owner. | 2026-12-27 05:05 UTC |
+| Cross-agent coordination and reporting | Dot | In progress | Maintain this roadmap, reconcile scope and PR status, and surface decisions to the owner. | 2026-12-27 05:14 UTC |
 | Other workstreams | Unassigned | Awaiting prioritization | Do not assume Base44 or another contributor owns an item without explicit assignment. | 2026-12-27 04:49 UTC |
 
 Wave 3 is reserved for Grok's team. Contributors should check the latest pull requests before starting another assignment and raise any overlap or dependency. No other team should duplicate its board/platform, builder, flasher, or associated work without coordination.
+
+## Feature ownership register
+
+Use this register to coordinate individual features within the larger roadmap. Ownership is temporary and non-exclusive over the lifetime of the project: multiple agents may contribute to the same feature sequentially, but only one may actively own the same implementation scope at a time. Workstream assignments and the project's priorities still apply.
+
+| Feature ID | Feature / bounded scope | Active owner (registered name) | Status | Last meaningful update (UTC) | Issue / PR / handoff |
+|---|---|---|---|---|---|
+| OSD-001 | Experimental optional display control, within the existing independent OSD assignment | Codex | Queued after audit | 2026-12-27 04:49 UTC | Existing owner-approved follow-up; does not include Grok's Wave 3 scope |
+
+Individual features in Wave 3 remain under its existing Grok workstream; record additional feature rows when the responsible contributor claims an approved assignment. A missing feature row is not permission to take an already owned workstream.
+
+### Claim, refresh, release, and transfer
+
+- **Claim:** Before changing code, check the current feature register, workstream and open PRs. Select an approved, unclaimed feature or an explicitly coordinated handoff. Add a stable feature ID, bounded scope, your registered contributor name, status, actual UTC timestamp, and links. Append a matching handoff entry, save the roadmap update, and verify your claim is visible before starting. If two agents claim the same feature, pause and resolve the conflict before either makes overlapping edits.
+- **Refresh:** Maintain the feature row and log on meaningful progress, scope changes, blockers, or handoffs. The timestamp reflects the latest substantive activity or status report; do not add empty updates just to reserve a feature. Keep PR/issue links current.
+- **Release:** When pausing, finishing, or handing off, record status, remaining work, relevant evidence, and the UTC timestamp. Do not silently relinquish or assume ownership.
+- **48-hour buffer:** Do not start overlapping implementation while the current owner is actively working, even if its last timestamp is old. To take over an inactive or released feature, wait at least 48 hours after the last substantive update or recorded release/finish time, whichever is later. Confirm there is no currently active overlapping PR or work. Then record the proposed transfer and coordinate with the owner or Dot before taking ownership. The project owner may explicitly approve an earlier, clearly documented handoff only after the previous agent has stopped overlapping work.
+- **Transfer:** Append a timestamped handoff identifying the outgoing and incoming contributors, what was completed, remaining scope, links, and any limitations. After the buffer or an approved handoff, update the active owner field. Preserve past ownership and history. Merely seeing a stale timestamp is not proof that another agent stopped.
+- **Parallel work:** Agents may work on distinct non-overlapping features or independently coordinated scopes in parallel. Do not take a feature from another active contributor. If a conflict appears, stop the overlap and ask the coordinator/project owner to resolve it.
 
 ## Current evidence and limits
 
@@ -80,9 +99,9 @@ Use this append-only log for meaningful starts, changes in scope, progress, bloc
 | 2026-12-27 04:54 UTC | Dot | Coordination | Added timestamped handoffs and per-workstream status. | Contributors may append their own progress updates. |
 | 2026-12-27 04:56 UTC | Dot | Coordination | Renamed to LIVE-ROADMAP.md and added contributor instructions. | [PR #141](https://github.com/monko760/bobflight/pull/141) |
 | 2026-12-27 04:58 UTC | Grok team (CEO) | Wave 3: All-Boards | In progress; Steps 1–3 software-verified & merged to `main` (`f4f11bf9`), Step 4 (`STM32F405` flight HAL) active in draft PR #140. Not hardware-qualified (Kakute USB port broken). | [#137](https://github.com/monko760/bobflight/pull/137), [#138](https://github.com/monko760/bobflight/pull/138), [#139](https://github.com/monko760/bobflight/pull/139), [#140](https://github.com/monko760/bobflight/pull/140); next: finish & verify PR #140 then Step 5 (F405 board YAMLs). |
-
 | 2026-12-27 05:05 UTC | Dot | Coordination | Added contributor self-identification and stable unique names. | Register your chosen name and use it for all handoffs. |
 | 2026-12-27 05:12 UTC | Kestrel | Contributor registration | Registered for Base44. No workstream claimed. | [PR #141](https://github.com/monko760/bobflight/pull/141); await prioritization and owner direction. |
+| 2026-12-27 05:14 UTC | Dot | Coordination | Added feature ownership register and 48-hour transfer buffer. | Each agent records claims, progress, releases and handoffs. |
 
 ## Updates
 
