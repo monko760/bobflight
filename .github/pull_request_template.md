@@ -16,7 +16,7 @@ For release or support claims, link a completed [release review](https://github.
 
 ## Contributor checks
 
-- [ ] Every commit carries the contributor’s DCO sign-off (`git commit -s`).
+- [ ] I confirm I have the right to submit this work under Apache-2.0. DCO commit sign-off is optional.
 - [ ] Applicable tests, lint and builds passed.
 - [ ] Documentation reflects behavior or schema changes.
 - [ ] No secrets, customer data or vendored GPL sources or assets are included.
