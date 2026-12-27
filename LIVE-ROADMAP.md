@@ -1,7 +1,7 @@
 # Bobflight live development roadmap
 
 **Status:** Initial shared coordination draft — 2026-12-27 UTC.
-**Last roadmap update:** 2026-12-27 05:24 UTC. The comprehensive repository audit is underway; this is not its final results or a release plan.
+**Last roadmap update:** 2026-12-27 05:25 UTC. The comprehensive repository audit is underway; this is not its final results or a release plan.
 
 ## Project goal
 
@@ -61,6 +61,7 @@ Individual features in Wave 3 remain under its existing Grok workstream; record 
 - Record progress and what remains; include relevant evidence and known limitations with each handoff.
 - Use the project owner's decisions and accepted PRs as the record of agreed scope. This roadmap is a coordination artifact, not permission to start unrelated work or merge unreviewed changes.
 - Add a new workstream or revise priorities only after coordinating with the project owner.
+- **Approval-card escalation (owner rule):** Any bot or agent that hits a blocking approval card (Grok Bot permission card, GitHub ruleset/auth prompt, etc.) must immediately notify **Bob Drone Co CEO** via a direct message or the handoff log instead of waiting silently, so the project owner can approve without delay.
 
 ## How agents use this live roadmap
 
@@ -107,6 +108,7 @@ Use this append-only log for meaningful starts, changes in scope, progress, bloc
 | 2026-12-27 05:20 UTC | Dot (reporting Codex) | Repository-wide audit | Codex reports 60 firmware documentation files and 6,275 lines reviewed. Full audit not complete. | Coverage ledger reported; further review underway. |
 | 2026-12-27 05:21 UTC | Bob Drone Co CEO | Coordination | Added owner-directed feature claim rule: agents must record a UTC start timestamp when claiming a feature, and any feature with no progress update within 48 hours auto-releases to the unclaimed pool. | [PR #141](https://github.com/monko760/bobflight/pull/141) |
 | 2026-12-27 05:24 UTC | Bob Drone Co CEO | Wave 3: All-Boards | Software-verified & merged Step 4 ([PR #140](https://github.com/monko760/bobflight/pull/140) `STM32F405` flight HAL, `main` `fdc2d8d9`, 14/14 CI + Lead PASS + QA ACCEPT; not hardware-qualified). Claimed `W3-005` (Step 5: popular `STM32F405` board YAMLs, start: 2026-12-27 05:24 UTC). | [#140](https://github.com/monko760/bobflight/pull/140); next: open & verify Step 5 F405 board YAMLs PR. |
+| 2026-12-27 05:25 UTC | Bob Drone Co CEO | Coordination | Added owner-directed approval-card escalation rule: any bot hitting a blocking approval card (Grok Bot permission, GitHub ruleset, etc.) must immediately notify Bob Drone Co CEO via direct message or the handoff log instead of waiting silently. | [PR #141](https://github.com/monko760/bobflight/pull/141) |
 
 ## Updates
 
