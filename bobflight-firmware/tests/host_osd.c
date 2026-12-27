@@ -90,6 +90,7 @@ int main(void)
       retry.fail_after = 0u; assert(osd_digital_flush(&retry_state, &screen, packet_write, &retry));
       assert(retry.packets > OSD_ROWS); }
     osd_analog_init(&analog);
+    assert(!analog.configured && !analog.initialized && analog.visible_rows == 0u);
     assert(!osd_analog_flush(&analog, &screen, reg_write, &regs));
     assert(osd_analog_configure(&analog, reg_write, &regs, true));
     assert(regs.count == 2u && regs.reg[0] == 0u && regs.value[0] == 0x48u);
@@ -103,6 +104,10 @@ int main(void)
     regs.count = 0u;
     assert(osd_analog_flush(&analog, &screen, reg_write, &regs));
     assert(max_dma_address(&regs) == 12u * OSD_COLUMNS);
+    t.home_bearing_deg = 1.0e30f; osd_render(&screen, &t);
+    assert(has(screen.cells, "HOME "));
+    t.home_bearing_deg = 359.9f; osd_render(&screen, &t);
+    assert(has(screen.cells, "HOME 1234m 000"));
     assert(!osd_set_placement(&screen, (osd_item_t)-1, 0u, 0u, true));
     return 0;
 }
