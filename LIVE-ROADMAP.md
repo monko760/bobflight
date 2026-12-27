@@ -1,7 +1,7 @@
 # Bobflight live development roadmap
 
 **Status:** Initial shared coordination draft — 2026-12-27 UTC.
-**Last roadmap update:** 2026-12-27 05:14 UTC. The comprehensive repository audit is underway; this is not its final results or a release plan.
+**Last roadmap update:** 2026-12-27 05:20 UTC. The comprehensive repository audit is underway; this is not its final results or a release plan.
 
 ## Project goal
 
@@ -12,9 +12,9 @@ Build a general-purpose FPV firmware and configurator alternative to Betaflight,
 | Workstream | Owner | Status | Checkpoint | Last recorded (UTC) |
 |---|---|---|---|---|
 | Wave 3: All-Boards | Grok team | In progress | Steps 1–3 merged to `main` ([#137](https://github.com/monko760/bobflight/pull/137) F7 decoupling, [#138](https://github.com/monko760/bobflight/pull/138) HEX board/MCU stamp + Flasher check, [#139](https://github.com/monko760/bobflight/pull/139) 5 F722/F745 board YAMLs; software-verified, not hardware-qualified). Step 4 (`STM32F405` flight HAL) in draft [#140](https://github.com/monko760/bobflight/pull/140); Steps 5–6 queued. | 2026-12-27 04:58 UTC |
-| Repository-wide audit and roadmap | Codex | In progress | Produce an inventory, line-coverage ledger, findings, and evidence-backed gap analysis. | 2026-12-27 04:49 UTC |
+| Repository-wide audit and roadmap | Codex | In progress | Codex reports firmware documentation coverage: 60 files, 6,275 lines; full repository coverage and final roadmap pending. | 2026-12-27 05:20 UTC |
 | Experimental on-screen display (OSD) | Codex | Queued after audit | Optional, disabled by default; software and hardware evidence must be clearly distinguished. Do not overlap Wave 3. | 2026-12-27 04:49 UTC |
-| Cross-agent coordination and reporting | Dot | In progress | Maintain this roadmap, reconcile scope and PR status, and surface decisions to the owner. | 2026-12-27 05:14 UTC |
+| Cross-agent coordination and reporting | Dot | In progress | Maintain this roadmap, reconcile scope and PR status, and surface decisions to the owner. | 2026-12-27 05:20 UTC |
 | Other workstreams | Unassigned | Awaiting prioritization | Do not assume Base44 or another contributor owns an item without explicit assignment. | 2026-12-27 04:49 UTC |
 
 Wave 3 is reserved for Grok's team. Contributors should check the latest pull requests before starting another assignment and raise any overlap or dependency. No other team should duplicate its board/platform, builder, flasher, or associated work without coordination.
@@ -42,7 +42,7 @@ Individual features in Wave 3 remain under its existing Grok workstream; record 
 
 - Codex reported two commits on the `work` branch: `65c2735` (OSD core and handoff documentation) and `f2c3569` (earlier software optimization). It reported successful software checks. These are not yet claims that the OSD is integrated with or qualified on real hardware.
 - A comprehensive audit has been commissioned. Current board and feature support must be reconciled with the audit and the latest PRs before publishing a finished compatibility matrix.
-- The audit estimate is about 160,000 lines. The actual inventory, line count, and coverage percentage are pending. Do not infer completion from the estimate.
+- The audit estimate is about 160,000 lines. Codex reports covering 60 firmware documentation files (6,275 lines), with line ranges recorded. It identified discrepancies requiring further review. The overall inventory, coverage percentage, and final roadmap are still pending; the documentation subset is not the full audit.
 
 ## Roadmap deliverables and milestones
 
@@ -102,6 +102,7 @@ Use this append-only log for meaningful starts, changes in scope, progress, bloc
 | 2026-12-27 05:05 UTC | Dot | Coordination | Added contributor self-identification and stable unique names. | Register your chosen name and use it for all handoffs. |
 | 2026-12-27 05:12 UTC | Kestrel | Contributor registration | Registered for Base44. No workstream claimed. | [PR #141](https://github.com/monko760/bobflight/pull/141); await prioritization and owner direction. |
 | 2026-12-27 05:14 UTC | Dot | Coordination | Added feature ownership register and 48-hour transfer buffer. | Each agent records claims, progress, releases and handoffs. |
+| 2026-12-27 05:20 UTC | Dot (reporting Codex) | Repository-wide audit | Codex reports 60 firmware documentation files and 6,275 lines reviewed. Full audit not complete. | Coverage ledger reported; further review underway. |
 
 ## Updates
 
