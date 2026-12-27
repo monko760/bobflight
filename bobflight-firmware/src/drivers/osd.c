@@ -121,8 +121,10 @@ void osd_render(osd_screen_t *screen, const osd_telemetry_t *t)
         (void)snprintf(b, sizeof(b), "HDG %03u", (unsigned)(h + 0.5f) % 360u); put_item(screen, OSD_ITEM_HEADING, b);
     }
     if (t->home_valid && isfinite(t->home_distance_m) && isfinite(t->home_bearing_deg)) {
+        float bearing = fmodf(t->home_bearing_deg, 360.0f);
+        if (bearing < 0.0f) bearing += 360.0f;
         (void)snprintf(b, sizeof(b), "HOME %.0fm %03u", (double)t->home_distance_m,
-                       (unsigned)((int)t->home_bearing_deg % 360 + 360) % 360u);
+                       (unsigned)(bearing + 0.5f) % 360u);
         put_item(screen, OSD_ITEM_HOME, b);
     }
     if (isfinite(t->throttle)) {
@@ -214,7 +216,10 @@ bool osd_digital_flush(osd_digital_t *digital, const osd_screen_t *screen,
 void osd_analog_init(osd_analog_t *analog)
 {
     if (!analog) return;
-    memset(analog->previous, 0, sizeof(analog->previous)); analog->initialized = false;
+    memset(analog->previous, 0, sizeof(analog->previous));
+    analog->visible_rows = 0u;
+    analog->configured = false;
+    analog->initialized = false;
 }
 
 bool osd_analog_configure(osd_analog_t *analog, osd_register_write_fn write,
