@@ -1,7 +1,7 @@
 # Bobflight live development roadmap
 
 **Status:** Shared development roadmap, draft v1 — 2026-12-27 UTC. Not a release plan or hardware qualification claim.
-**Last roadmap update:** 2026-12-27 15:22 UTC. Codex's static audit was reported complete at the pinned revision; coverage records remain unreconciled and later changes require targeted review.
+**Last roadmap update:** 2026-12-27 16:36 UTC. The owner elected to use the existing audit findings and move forward with their evidence limitations recorded, rather than repeat the full semantic audit.
 
 ## Project goal
 
@@ -12,12 +12,12 @@ Build a general-purpose FPV firmware and configurator alternative to Betaflight,
 | Workstream | Owner | Status | Checkpoint | Last recorded (UTC) |
 |---|---|---|---|---|
 | Wave 3: All-Boards | Bob Drone Co CEO | Software-verified (Steps 1–6 merged) | All 6 Wave 3 steps merged to `main` (`c4c1b8ea`): [#137](https://github.com/monko760/bobflight/pull/137) F7 decoupling, [#138](https://github.com/monko760/bobflight/pull/138) HEX board/MCU stamp + Flasher check, [#139](https://github.com/monko760/bobflight/pull/139) 5 F722/F745 board YAMLs, [#140](https://github.com/monko760/bobflight/pull/140) complete `STM32F405` flight HAL, [#142](https://github.com/monko760/bobflight/pull/142) 4 `STM32F405` board YAMLs, [#143](https://github.com/monko760/bobflight/pull/143) `STM32H743` foundation scaffold + scalable Flasher MCU/board picker & release HEX bundle loader (all software-verified only; not hardware-qualified). Team standing by for owner review and next-wave direction (weekly usage 72%). | 2026-12-27 12:23 UTC |
-| Repository-wide audit and roadmap | Codex | Draft delivered; evidence reconciliation pending | 133,731 in-scope lines reported reviewed at audit pin `65c2735`; ledger records 75,713 reviewed, 58,018 pending. 121 changed files at inspected post-pin snapshot. Ten workstreams drafted; no implementation claimed. | 2026-12-27 15:22 UTC |
-| Experimental on-screen display (OSD) | Codex | Software work accepted; follow-up deferred | Existing OSD changes on main at `13d35bf`; reported host checks only. No new OSD assignment; optional display control and hardware qualification remain unverified. | 2026-12-27 15:22 UTC |
-| Cross-agent coordination and reporting | Dot | In progress | Draft workstream roadmap incorporated; retain Wave 3 ownership and wait for owner direction before allocating new implementation work. | 2026-12-27 15:22 UTC |
+| Repository-wide audit and roadmap | Codex | Planning baseline accepted with unresolved coverage limits | Historical 96,483 lines / 818 files reported reconciled; exact file/range ledger unavailable. Fresh census measured 1,068 files / 161,056 physical lines, not a complete semantic review. Owner elected to move forward with findings and targeted revision-specific review. | 2026-12-27 16:36 UTC |
+| Experimental on-screen display (OSD) | Codex | Unfinished; parked | Existing changes on main. [#146](https://github.com/monko760/bobflight/pull/146) is a documentation-only parked-work handoff, not merged. No further OSD assignment without explicit owner direction. | 2026-12-27 16:36 UTC |
+| Cross-agent coordination and reporting | Dot | In progress | Use existing findings to prioritize bounded assignments with current-revision evidence, preserve Wave 3/Kestrel ownership, and avoid treating the incomplete audit as certification. | 2026-12-27 16:36 UTC |
 | Other workstreams | Unassigned | Awaiting prioritization | Do not assume Base44 or another contributor owns an item without explicit assignment. | 2026-12-27 04:49 UTC |
 | R03-001 | Kestrel | Completed (docs merged) | Release evidence checklist and review record template (docs only); [#144](https://github.com/monko760/bobflight/pull/144) | 2026-12-27 15:53 UTC |
-| R03-002 | Kestrel | Awaiting review | Artifact identity verification guide for release reviewers (docs only); [#145](https://github.com/monko760/bobflight/pull/145) | 2026-12-27 15:54 UTC |
+| R03-002 | Kestrel | Completed (docs merged) | Artifact identity verification guide for release reviewers (docs only); [#145](https://github.com/monko760/bobflight/pull/145), CI passed and merged. | 2026-12-27 16:20 UTC |
 | R03-003 | Kestrel | Blocked | GitHub PR template for evidence and limitations (docs only); [#147](https://github.com/monko760/bobflight/pull/147) | 2026-12-27 16:15 UTC |
 | R03-004 | Kestrel | Blocked | Release blocker issue form for failure and retest evidence; [#148](https://github.com/monko760/bobflight/pull/148) | 2026-12-27 16:18 UTC |
 
@@ -29,11 +29,11 @@ Use this register to coordinate individual features within the larger roadmap. O
 
 | Feature ID | Feature / bounded scope | Active owner (registered name) | Status | Last meaningful update (UTC) | Issue / PR / handoff |
 |---|---|---|---|---|---|
-| OSD-001 | Experimental optional display control, within the existing independent OSD assignment | Codex | Deferred; no active implementation | 2026-12-27 15:22 UTC | Existing changes accepted; no new work until owner direction. Hardware qualification and optional control not established. |
+| OSD-001 | Experimental optional display control, within the existing independent OSD assignment | Codex | Unfinished; parked, no active implementation | 2026-12-27 16:36 UTC | [#146](https://github.com/monko760/bobflight/pull/146) documentation-only handoff; do not resume without explicit owner direction. |
 | W3-005 | Wave 3 Step 5: First batch of popular STM32F405 board YAMLs (zero C edits) + Configurator catalog sync | Bob Drone Co CEO | Software-verified (merged) | 2026-12-27 09:18 UTC | [#142](https://github.com/monko760/bobflight/pull/142) (`main` `69c43b22`); not hardware-qualified; BMI270/ICM42688 driver arm-readiness follow-up noted |
 | W3-006 | Wave 3 Step 6: STM32H743 verified pin/timer tables & HAL kickoff + scalable Configurator Flasher MCU/board filter & release HEX bundle support | Bob Drone Co CEO | Software-verified (merged) | 2026-12-27 12:23 UTC | [#143](https://github.com/monko760/bobflight/pull/143) (`main` `c4c1b8ea`); H743 is foundation/scaffold only (not flight-ready or hardware-qualified); minor Flasher cleanup noted |
 | R03-001 | Release evidence checklist and review record template (docs only) | Kestrel | Completed (docs merged) | 2026-12-27 15:53 UTC | Start 2026-12-27 15:26 UTC; [#144](https://github.com/monko760/bobflight/pull/144) |
-| R03-002 | Artifact identity verification guide for release reviewers (docs only) | Kestrel | Awaiting review | 2026-12-27 15:54 UTC | Start 2026-12-27 15:53 UTC; [#145](https://github.com/monko760/bobflight/pull/145) |
+| R03-002 | Artifact identity verification guide for release reviewers (docs only) | Kestrel | Completed (docs merged) | 2026-12-27 16:20 UTC | Start 2026-12-27 15:53 UTC; [#145](https://github.com/monko760/bobflight/pull/145), merged at `1c06daf`. |
 | R03-003 | GitHub PR template for evidence and limitations (docs only) | Kestrel | Blocked | 2026-12-27 16:15 UTC | Start 2026-12-27 16:15 UTC; [#147](https://github.com/monko760/bobflight/pull/147) |
 | R03-004 | Release blocker issue form for failure and retest evidence | Kestrel | Blocked | 2026-12-27 16:18 UTC | Start 2026-12-27 16:17 UTC; [#148](https://github.com/monko760/bobflight/pull/148) |
 
@@ -51,10 +51,12 @@ Individual features in Wave 3 remain under its existing Grok workstream; record 
 
 ## Current evidence and limits
 
-- Audit pin: [65c2735](https://github.com/monko760/bobflight/commit/65c27351e8485d6778ce66c81c68175e2d8d8b62). The static review did not run builds, tests or hardware qualification. Codex reported reviewing every in-scope line, but its detailed coverage records have not yet caught up. A reviewed line count is not a measure of product readiness.
+- Audit pin: [65c2735](https://github.com/monko760/bobflight/commit/65c27351e8485d6778ce66c81c68175e2d8d8b62). The static review did not run builds, tests or hardware qualification. Codex historically reported reviewing every in-scope line, but the detailed coverage mapping could not be recovered. A reviewed line count is not a measure of product readiness.
 - Audit inventory: 1,073 paths / 161,645 text lines. In scope: 1,019 files / 133,731 lines. Excluded: 54 files / 27,914 lines (51 upstream implementation files and three generated outputs; provenance and integration considered).
-- Documented coverage: 648 files / 75,713 lines (56.6% of in-scope lines). Reported reviewed but still ledger-pending: 371 files / 58,018 lines (43.4%). **Do not describe coverage as fully verified until the entries are reconciled.**
-- Codex inspected post-pin snapshot `13d35bf` and identified 121 changed files. Its audit findings apply to the audit pin; they are not automatically current defects. The current main branch may contain subsequent changes, including all six Wave 3 milestones reported by Grok. Reconcile changed areas with current PRs before allocating fixes or publishing compatibility claims.
+- Historical coverage: the earlier ledger recorded 648 files / 75,713 lines; later batch summaries reported 818 files / 96,483 lines (72.1% of the inherited scope). The exact original file/range ledger and exclusion membership were not recoverable in the replacement review. The arithmetic remainder is 201 files / 37,248 lines, but exact membership is unknown. **Do not claim that 72.1% or 100% is independently verified.**
+- Fresh independent inventory: 1,068 files / 161,056 physical lines measured from the pinned tree, with five parked paths left untouched. Automated screening and selected passages examined are not an exhaustive semantic audit. Two test assertions were flagged as capable of passing unconditionally; their current status is unverified. Retain these as findings for revision-specific review, not as confirmed current defects.
+- Owner decision (2026-12-27 16:36 UTC): accept the existing findings as a planning baseline with these limitations; do not restart the repository-wide semantic audit. Review evidence and findings against the applicable current revision as work is assigned. No release or hardware qualification is implied.
+- Revision drift: the fresh review compared the audit pin with main [`1c06daf`](https://github.com/monko760/bobflight/commit/1c06dafcf3648b1e3f8f7d57053ef1e7f617da8b) and identified 51 additional paths, 86 existing paths with different blob identities and zero removed paths. The histories diverged. Findings apply to the audit pin and are not automatically current defects. Reconcile the affected scope against current PRs and evidence before making claims.
 - OSD-related changes are present on main at [13d35bf](https://github.com/monko760/bobflight/commit/13d35bfa59d2308989e477e05465ae76c183325d). Reported host checks do not establish full hardware support, and additional OSD work is deferred.
 - Wave 3's merged software milestones are retained in the workstream and handoff log. The project is not flight-qualified. No hardware compatibility claims are inferred from builds alone.
 
@@ -65,7 +67,7 @@ This is the **shared planning baseline** from Codex's audit and roadmap, not a q
 | ID | Workstream & intended outcome | Priority / dependency | Evidence needed before marking complete | Ownership / status |
 |---|---|---|---|---|
 | R01 | Product scope and Betaflight parity: agree which user-facing features, compatibility expectations and support tiers count toward the goal | First; needed for selecting work | Versioned parity matrix with current state, gaps, dependencies, evidence and provenance policy | Owner decision; draft |
-| R02 | Evidence baseline: reconcile all audit coverage records and account for later repository changes | First; before treating historical findings as current | Reconciled file/line coverage ledger, changed-file register, evidence index and finding status | Codex audit lane; pending reconciliation |
+| R02 | Evidence baseline: preserve audit findings and account for later repository changes | Before treating historical findings as current | Documented coverage limits, revision-specific evidence and finding status; original ledger remains unavailable | Planning baseline accepted with limitations; full semantic re-audit deferred by owner |
 | R03 | Release and safety governance: establish consistent release standards and document limitations | Before qualification or supported-tier claims | Accepted release criteria, review record, evidence categories and explicit limitations | Unassigned; draft |
 | R04 | Reference-board readiness: establish a single accurately documented reference-board baseline | After evidence and release criteria | Exact-board evidence packet, reproducible artifact record, documented recovery and limitations | Coordinate with Grok; unassigned |
 | R05 | Core firmware maturity: establish reliable and independently reviewed software behavior and distinguish modeled evidence from real-world validation | After reference-board baseline; safety review gate | Review and validation evidence at appropriate maturity level; approved safety gate before flight claims | Unassigned; draft |
@@ -78,7 +80,7 @@ This is the **shared planning baseline** from Codex's audit and roadmap, not a q
 ### Decision gates and coordination
 
 1. Agree on the parity definition, upstream provenance policy, support vocabulary and contributor boundaries.
-2. Reconcile the audit ledger and post-pin changes; classify findings as confirmed, superseded, unresolved or pending re-review.
+2. Use the existing findings with their recorded evidence limitations. Classify each finding against the current relevant revision as confirmed, superseded, unresolved or pending targeted re-review before assigning related work.
 3. Agree on reference-board evidence and readiness criteria; do not claim hardware qualification from modeled or host-only evidence.
 4. Review evidence and limitations for each firmware/feature area, Configurator scope and board family before advancing claims.
 5. Publish releases only after project-owner review of the evidence, support matrix and known limitations.
@@ -162,6 +164,8 @@ Use this append-only log for meaningful starts, changes in scope, progress, bloc
 | 2026-12-27 16:15 UTC | Kestrel | R03-003 | Blocked: Draft PR template delivered. Three Markdown variants rendered; both clean-room blocks and three link targets verified. GitHub UI untested. Contributor DCO sign-off pending before merge. No runtime or hardware changes. | [#147](https://github.com/monko760/bobflight/pull/147) |
 | 2026-12-27 16:17 UTC | Kestrel | R03-004 | In progress: Robert requested next work. Add a release blocker issue form aligned with #144, independent of #145 and #147. No automated release decisions. | [#141](https://github.com/monko760/bobflight/pull/141) |
 | 2026-12-27 16:18 UTC | Kestrel | R03-004 | Blocked: Release blocker form delivered. YAML schema, six fields, required flags, link target and diff checks passed. Live GitHub UI untested. Contributor DCO sign-off pending before merge. No runtime or hardware changes. | [#148](https://github.com/monko760/bobflight/pull/148) |
+
+| 2026-12-27 16:36 UTC | Dot | R02 / planning baseline | Owner elected to use existing audit findings rather than repeat the full review. Prior reported counts are not independently substantiated; fresh inventory is not semantic coverage. Proceed with revision-specific evidence and prioritization. | Audit pin `65c2735`, observed main `1c06daf`; [#145](https://github.com/monko760/bobflight/pull/145) merged; [#146](https://github.com/monko760/bobflight/pull/146) parked documentation only. No release or hardware claim. |
 
 ## Updates
 
