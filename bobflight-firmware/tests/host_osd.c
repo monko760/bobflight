@@ -9,7 +9,7 @@ typedef struct {
     uint8_t first[OSD_MAX_PACKET], last[OSD_MAX_PACKET];
     size_t first_len, last_len;
 } wire_t;
-typedef struct { unsigned count; uint8_t reg[3000], value[3000]; } regs_t;
+typedef struct { unsigned count, fail_after; uint8_t reg[3000], value[3000]; } regs_t;
 static bool packet_write(void *ctx, const uint8_t *p, size_t n)
 {
     wire_t *w = ctx;
@@ -33,7 +33,9 @@ static unsigned max_dma_address(const regs_t *r)
 }
 static bool reg_write(void *ctx, uint8_t reg, uint8_t value)
 {
-    regs_t *r = ctx; assert(r->count < 3000u); r->reg[r->count] = reg; r->value[r->count++] = value; return true;
+    regs_t *r = ctx;
+    if (r->fail_after && r->count + 1u >= r->fail_after) return false;
+    assert(r->count < 3000u); r->reg[r->count] = reg; r->value[r->count++] = value; return true;
 }
 static bool has(const char *cells, const char *needle)
 {
@@ -92,8 +94,16 @@ int main(void)
     osd_analog_init(&analog);
     assert(!analog.configured && !analog.initialized && analog.visible_rows == 0u);
     assert(!osd_analog_flush(&analog, &screen, reg_write, &regs));
+    regs.fail_after = 2u;
+    assert(!osd_analog_configure(&analog, reg_write, &regs, true));
+    assert(!analog.configured && !analog.initialized && regs.count == 1u);
+    regs.fail_after = 0u; regs.count = 0u;
     assert(osd_analog_configure(&analog, reg_write, &regs, true));
     assert(regs.count == 2u && regs.reg[0] == 0u && regs.value[0] == 0x48u);
+    regs.count = 0u; regs.fail_after = 10u;
+    assert(!osd_analog_flush(&analog, &screen, reg_write, &regs));
+    assert(!analog.initialized && regs.count == 9u);
+    regs.count = 0u; regs.fail_after = 0u;
     assert(osd_analog_flush(&analog, &screen, reg_write, &regs));
     assert(regs.count > OSD_CELLS && analog.visible_rows == OSD_ROWS);
     assert(max_dma_address(&regs) == 15u * OSD_COLUMNS);

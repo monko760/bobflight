@@ -30,15 +30,12 @@ OSD path yet.
    absent. The Kakute F7 HDV definition currently lacks these OSD resources.
    The Matek F722-PX definition mentions UART6 for Frsky Pixel OSD but excludes
    it; confirm its electrical and protocol role before reusing it.
-2. **Coordinate board resources before writing a board adapter.** Send verified
-   OSD facts to the board-support owner and wait for them to land in the board
-   definition/resource model. The Wave 3 all-boards workstream owns board
-   definitions, resource schema/validator, board onboarding and build-target
-   changes; an OSD contributor must not make parallel edits there. Check
-   SPI/UART/pin ownership against gyro, flash, receiver, motors and other
-   active peripherals. Keep a board without verified resources fail-closed.
-   Do not add guessed pins or assume all F7 boards share the same display
-   hardware.
+2. **Coordinate board resources before writing a board adapter.** Add verified
+   OSD facts to the board definition and resource model, then run the board
+   schema and resource-conflict checks. Check SPI/UART/pin ownership against
+   gyro, flash, receiver, motors and other active peripherals. Keep a board
+   without verified resources fail-closed. Do not add guessed pins or assume
+   all F7 boards share the same display hardware.
 3. **Add a board-owned transport adapter.** The MAX7456 callback must acquire
    the correct SPI bus, assert/deassert chip select, and return transport
    failure without corrupting the OSD cache. The digital path needs a UART/MSP
@@ -85,8 +82,6 @@ presence of this shared core, from a board marketing name, or from the Matek
 UART6 comment. Do not upload glyphs to MAX7456 NVM until a separate bounded
 font-provisioning design and recovery behavior are tested.
 
-Wave 3 is externally owned by Grok's agents. Its board-profile, builder,
-Configurator and CI work is not part of this OSD handoff. If a chosen OSD board
-or transport requires a change in that scope, provide the evidence and needed
-resource fields to the Wave 3 owner and coordinate the dependency instead of
-duplicating the change.
+If the board definition or resource model cannot describe the verified OSD
+hardware, document the missing fields and coordinate that schema change with
+the board-support maintainers before adding a board-specific transport.
