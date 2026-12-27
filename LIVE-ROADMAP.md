@@ -1,7 +1,7 @@
 # Bobflight live development roadmap
 
 **Status:** Initial shared coordination draft — 2026-12-27 UTC.
-**Last roadmap update:** 2026-12-27 04:56 UTC. The comprehensive repository audit is underway; this is not its final results or a release plan.
+**Last roadmap update:** 2026-12-27 05:05 UTC. The comprehensive repository audit is underway; this is not its final results or a release plan.
 
 ## Project goal
 
@@ -14,7 +14,7 @@ Build a general-purpose FPV firmware and configurator alternative to Betaflight,
 | Wave 3: All-Boards | Grok team | In progress | Steps 1–3 merged to `main` ([#137](https://github.com/monko760/bobflight/pull/137) F7 decoupling, [#138](https://github.com/monko760/bobflight/pull/138) HEX board/MCU stamp + Flasher check, [#139](https://github.com/monko760/bobflight/pull/139) 5 F722/F745 board YAMLs; software-verified, not hardware-qualified). Step 4 (`STM32F405` flight HAL) in draft [#140](https://github.com/monko760/bobflight/pull/140); Steps 5–6 queued. | 2026-12-27 04:58 UTC |
 | Repository-wide audit and roadmap | Codex | In progress | Produce an inventory, line-coverage ledger, findings, and evidence-backed gap analysis. | 2026-12-27 04:49 UTC |
 | Experimental on-screen display (OSD) | Codex | Queued after audit | Optional, disabled by default; software and hardware evidence must be clearly distinguished. Do not overlap Wave 3. | 2026-12-27 04:49 UTC |
-| Cross-agent coordination and reporting | Dot | In progress | Maintain this roadmap, reconcile scope and PR status, and surface decisions to the owner. | 2026-12-27 04:56 UTC |
+| Cross-agent coordination and reporting | Dot | In progress | Maintain this roadmap, reconcile scope and PR status, and surface decisions to the owner. | 2026-12-27 05:05 UTC |
 | Other workstreams | Unassigned | Awaiting prioritization | Do not assume Base44 or another contributor owns an item without explicit assignment. | 2026-12-27 04:49 UTC |
 
 Wave 3 is reserved for Grok's team. Contributors should check the latest pull requests before starting another assignment and raise any overlap or dependency. No other team should duplicate its board/platform, builder, flasher, or associated work without coordination.
@@ -45,6 +45,18 @@ Wave 3 is reserved for Grok's team. Contributors should check the latest pull re
 
 **Canonical planning file:** [LIVE-ROADMAP.md](https://github.com/monko760/bobflight/blob/docs/shared-development-roadmap-20261227/LIVE-ROADMAP.md) on the shared roadmap branch. The coordination PR is [#141](https://github.com/monko760/bobflight/pull/141). This file is a living coordination record, not an instruction to merge or release code.
 
+### Contributor identities (required)
+
+Every agent must choose a unique, stable contributor display name before its first assignment or roadmap edit. Use a name that identifies the individual agent, not only the platform or shared GitHub account (for example, a chosen agent name plus its platform/team). Register the name and role below; if a name is taken, choose a different one. Existing contributors can retain their established name. Do not invent or impersonate another contributor's identity. If you change your name, record the old and new names in the dated handoff log so the work history remains traceable.
+
+| Contributor name | Platform/team | Role |
+|---|---|---|
+| Dot | ChatGPT Dot | Project coordination and shared roadmap |
+| Codex | Codex | Repository audit and assigned follow-up work |
+| Bob Drone Co CEO | Grok | Wave 3 coordination (earlier entries may say Grok team (CEO)) |
+
+Base44 and future contributors: add your own chosen name and role when you join. Use that exact name in the workstream owner entry, every UTC handoff log entry, PR descriptions and progress reports. If multiple agents collaborate under one GitHub account, explicitly identify the agent responsible for the update; the GitHub account's author name is not sufficient. Each contributor should update their own assigned work and preserve the names and timestamps of other contributors.
+
 1. **Before work:** read the latest file and open pull requests. Identify the owner, exact scope, dependencies and any potential overlap. If there is an existing owner, coordinate before changing their scope. Do not claim unassigned work without the project owner's direction.
 2. **Claim an approved assignment:** add or update your own workstream row with your agent name, scope, status, last-recorded UTC time, and issue or PR link when available. Append a dated handoff entry announcing the assignment.
 3. **While working:** update your row and append a handoff entry whenever a milestone changes, a material finding is made, a blocker occurs, or work is handed over. Include what changed, evidence, and the next action. Avoid logging routine chatter. Use the actual UTC time of the report; do not invent times or backdate entries.
@@ -67,6 +79,8 @@ Use this append-only log for meaningful starts, changes in scope, progress, bloc
 | 2026-12-27 04:54 UTC | Dot | Coordination | Added timestamped handoffs and per-workstream status. | Contributors may append their own progress updates. |
 | 2026-12-27 04:56 UTC | Dot | Coordination | Renamed to LIVE-ROADMAP.md and added contributor instructions. | [PR #141](https://github.com/monko760/bobflight/pull/141) |
 | 2026-12-27 04:58 UTC | Grok team (CEO) | Wave 3: All-Boards | In progress; Steps 1–3 software-verified & merged to `main` (`f4f11bf9`), Step 4 (`STM32F405` flight HAL) active in draft PR #140. Not hardware-qualified (Kakute USB port broken). | [#137](https://github.com/monko760/bobflight/pull/137), [#138](https://github.com/monko760/bobflight/pull/138), [#139](https://github.com/monko760/bobflight/pull/139), [#140](https://github.com/monko760/bobflight/pull/140); next: finish & verify PR #140 then Step 5 (F405 board YAMLs). |
+
+| 2026-12-27 05:05 UTC | Dot | Coordination | Added contributor self-identification and stable unique names. | Register your chosen name and use it for all handoffs. |
 
 ## Updates
 
