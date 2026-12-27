@@ -40,7 +40,9 @@ jobs:
             'USB-LOG-EXPORT.md', '.github/CI-TOOLCHAIN.md',
             'bobflight-configurator/README.md', 'bobflight-configurator/FLASHER_REVIEW.md',
             'bobflight-configurator/LOCAL_HEX_BUILDER.md', 'bobflight-configurator/WINDOWS.md',
-            'bobflight-firmware/README.md'
+            'bobflight-firmware/README.md',
+            'bobflight-firmware/CONTRIBUTING.md', 'bobflight-configurator/CONTRIBUTING.md',
+            '.github/pull_request_template.md'
           ]);
 
           function paths(from, to) {
