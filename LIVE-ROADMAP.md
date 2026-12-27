@@ -18,8 +18,8 @@ Build a general-purpose FPV firmware and configurator alternative to Betaflight,
 | Other workstreams | Unassigned | Awaiting prioritization | Do not assume Base44 or another contributor owns an item without explicit assignment. | 2026-12-27 04:49 UTC |
 | R03-001 | Kestrel | Completed (docs merged) | Release evidence checklist and review record template (docs only); [#144](https://github.com/monko760/bobflight/pull/144) | 2026-12-27 15:53 UTC |
 | R03-002 | Kestrel | Completed (docs merged) | Artifact identity verification guide for release reviewers (docs only); [#145](https://github.com/monko760/bobflight/pull/145), CI passed and merged. | 2026-12-27 16:20 UTC |
-| R03-003 | Kestrel | Blocked | GitHub PR template for evidence and limitations (docs only); [#147](https://github.com/monko760/bobflight/pull/147) | 2026-12-27 16:15 UTC |
-| R03-004 | Kestrel | Blocked | Release blocker issue form for failure and retest evidence; [#148](https://github.com/monko760/bobflight/pull/148) | 2026-12-27 16:18 UTC |
+| R03-003 | Kestrel | Awaiting #149 | GitHub PR template for evidence and limitations (docs only); [#147](https://github.com/monko760/bobflight/pull/147) | 2026-12-27 16:53 UTC |
+| R03-004 | Kestrel | Awaiting #149 | Release blocker issue form for failure and retest evidence; [#148](https://github.com/monko760/bobflight/pull/148) | 2026-12-27 16:53 UTC |
 
 Wave 3 is reserved for Grok's team. Contributors should check the latest pull requests before starting another assignment and raise any overlap or dependency. No other team should duplicate its board/platform, builder, flasher, or associated work without coordination.
 
@@ -34,8 +34,8 @@ Use this register to coordinate individual features within the larger roadmap. O
 | W3-006 | Wave 3 Step 6: STM32H743 verified pin/timer tables & HAL kickoff + scalable Configurator Flasher MCU/board filter & release HEX bundle support | Bob Drone Co CEO | Software-verified (merged) | 2026-12-27 12:23 UTC | [#143](https://github.com/monko760/bobflight/pull/143) (`main` `c4c1b8ea`); H743 is foundation/scaffold only (not flight-ready or hardware-qualified); minor Flasher cleanup noted |
 | R03-001 | Release evidence checklist and review record template (docs only) | Kestrel | Completed (docs merged) | 2026-12-27 15:53 UTC | Start 2026-12-27 15:26 UTC; [#144](https://github.com/monko760/bobflight/pull/144) |
 | R03-002 | Artifact identity verification guide for release reviewers (docs only) | Kestrel | Completed (docs merged) | 2026-12-27 16:20 UTC | Start 2026-12-27 15:53 UTC; [#145](https://github.com/monko760/bobflight/pull/145), merged at `1c06daf`. |
-| R03-003 | GitHub PR template for evidence and limitations (docs only) | Kestrel | Blocked | 2026-12-27 16:15 UTC | Start 2026-12-27 16:15 UTC; [#147](https://github.com/monko760/bobflight/pull/147) |
-| R03-004 | Release blocker issue form for failure and retest evidence | Kestrel | Blocked | 2026-12-27 16:18 UTC | Start 2026-12-27 16:17 UTC; [#148](https://github.com/monko760/bobflight/pull/148) |
+| R03-003 | GitHub PR template for evidence and limitations (docs only) | Kestrel | Awaiting #149 | 2026-12-27 16:53 UTC | Start 2026-12-27 16:15 UTC; [#147](https://github.com/monko760/bobflight/pull/147) |
+| R03-004 | Release blocker issue form for failure and retest evidence | Kestrel | Awaiting #149 | 2026-12-27 16:53 UTC | Start 2026-12-27 16:17 UTC; [#148](https://github.com/monko760/bobflight/pull/148) |
 
 Individual features in Wave 3 remain under its existing Grok workstream; record additional feature rows when the responsible contributor claims an approved assignment. A missing feature row is not permission to take an already owned workstream.
 
@@ -166,6 +166,8 @@ Use this append-only log for meaningful starts, changes in scope, progress, bloc
 | 2026-12-27 16:18 UTC | Kestrel | R03-004 | Blocked: Release blocker form delivered. YAML schema, six fields, required flags, link target and diff checks passed. Live GitHub UI untested. Contributor DCO sign-off pending before merge. No runtime or hardware changes. | [#148](https://github.com/monko760/bobflight/pull/148) |
 
 | 2026-12-27 16:36 UTC | Dot | R02 / planning baseline | Owner elected to use existing audit findings rather than repeat the full review. Prior reported counts are not independently substantiated; fresh inventory is not semantic coverage. Proceed with revision-specific evidence and prioritization. | Audit pin `65c2735`, observed main `1c06daf`; [#145](https://github.com/monko760/bobflight/pull/145) merged; [#146](https://github.com/monko760/bobflight/pull/146) parked documentation only. No release or hardware claim. |
+| 2026-12-27 16:53 UTC | Kestrel | R03-003 | Awaiting #149: Only rights checkbox changed; three Markdown variants passed. Apache-2.0 rights confirmed; both clean-room blocks retained. DCO hold pending #149. | [#147](https://github.com/monko760/bobflight/pull/147) `56e112a8`: 2/14 checks passing at report time. |
+| 2026-12-27 16:53 UTC | Kestrel | R03-004 | Awaiting #149: Issue form unchanged. Apache-2.0 rights confirmed; both clean-room blocks retained. DCO hold pending #149. | [#148](https://github.com/monko760/bobflight/pull/148) `16c1056b`: 14/14 checks passing at report time. |
 
 ## Updates
 
