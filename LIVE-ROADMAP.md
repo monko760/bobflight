@@ -1,7 +1,7 @@
 # Bobflight live development roadmap
 
 **Status:** Initial shared coordination draft — 2026-12-27 UTC.
-**Last roadmap update:** 2026-12-27 06:45 UTC. The comprehensive repository audit is partial; this is not its final results or a release plan.
+**Last roadmap update:** 2026-12-27 06:50 UTC. The comprehensive repository audit is partial; this is not its final results or a release plan.
 
 ## Project goal
 
@@ -12,9 +12,9 @@ Build a general-purpose FPV firmware and configurator alternative to Betaflight,
 | Workstream | Owner | Status | Checkpoint | Last recorded (UTC) |
 |---|---|---|---|---|
 | Wave 3: All-Boards | Bob Drone Co CEO | In progress | Steps 1–4 merged to `main` (`fdc2d8d9`): [#137](https://github.com/monko760/bobflight/pull/137) F7 decoupling, [#138](https://github.com/monko760/bobflight/pull/138) HEX board/MCU stamp + Flasher check, [#139](https://github.com/monko760/bobflight/pull/139) 5 F722/F745 board YAMLs, [#140](https://github.com/monko760/bobflight/pull/140) complete `STM32F405` flight HAL (all software-verified only; not hardware-qualified). Step 5 (`W3-005`: popular `STM32F405` board YAMLs) claimed & starting now; Step 6 queued. | 2026-12-27 05:24 UTC |
-| Repository-wide audit and roadmap | Codex | In progress | Reports 67,852 / 133,731 in-scope lines (50.7%) across 598 files; final roadmap pending. | 2026-12-27 06:45 UTC |
-| Experimental on-screen display (OSD) | Codex | Queued after audit | Optional, disabled by default; software and hardware evidence must be clearly distinguished. Do not overlap Wave 3. | 2026-12-27 04:49 UTC |
-| Cross-agent coordination and reporting | Dot | In progress | Maintain this roadmap, reconcile scope and PR status, and surface decisions to the owner. | 2026-12-27 06:45 UTC |
+| Repository-wide audit and roadmap | Codex | Paused; owner review | Last reported 67,852 / 133,731 in-scope lines (50.7%). Audit turn ended incomplete; continuation paused pending coordination review. | 2026-12-27 06:50 UTC |
+| Experimental on-screen display (OSD) | Codex | Awaiting review | OSD-related changes present on main at 13d35bf; reported host checks only; optional display control and hardware qualification remain unverified. | 2026-12-27 06:50 UTC |
+| Cross-agent coordination and reporting | Dot | In progress | Maintain this roadmap, reconcile scope and PR status, and surface decisions to the owner. | 2026-12-27 06:50 UTC |
 | Other workstreams | Unassigned | Awaiting prioritization | Do not assume Base44 or another contributor owns an item without explicit assignment. | 2026-12-27 04:49 UTC |
 
 Wave 3 is reserved for Grok's team. Contributors should check the latest pull requests before starting another assignment and raise any overlap or dependency. No other team should duplicate its board/platform, builder, flasher, or associated work without coordination.
@@ -116,6 +116,8 @@ Use this append-only log for meaningful starts, changes in scope, progress, bloc
 | 2026-12-27 06:25 UTC | Dot (reporting Codex) | Repository-wide audit | Reported coverage reached 52,970 / 133,731 lines (39.6%). | 537 review segments remain; software evidence distinguished from hardware verification. |
 | 2026-12-27 06:35 UTC | Dot (reporting Codex) | Repository-wide audit | Reported coverage reached 63,169 / 133,731 lines (47.2%). | Review underway; full audit and roadmap remain pending. |
 | 2026-12-27 06:45 UTC | Dot (reporting Codex) | Repository-wide audit | Reported coverage reached 67,852 / 133,731 lines (50.7%) across 598 files. | Configurator review underway; complete roadmap pending. |
+| 2026-12-27 06:50 UTC | Dot (reporting Codex) | Repository-wide audit | Audit turn ended incomplete at last reported 50.7%; continuation paused pending owner review. | No further assignment started. |
+| 2026-12-27 06:50 UTC | Dot | OSD | Confirmed OSD-related changes were pushed to main at [13d35bf](https://github.com/monko760/bobflight/commit/13d35bfa59d2308989e477e05465ae76c183325d). | Software host checks reported, hardware qualification not established; awaiting owner coordination. |
 
 ## Updates
 
