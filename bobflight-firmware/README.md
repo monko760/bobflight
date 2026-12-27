@@ -30,7 +30,7 @@ See `NOTICE`, `CONTRIBUTING.md`, `SECURITY.md`.
 
 ## Deferred
 
-OSD · blackbox · GPS/baro/mag · bidir DShot / RPM · dyn notch · MSP / stock
+GPS/baro/mag · bidir DShot / RPM · dyn notch · MSP / stock
 Configurator · analog ESC · LED/VTX · RTOS · multi-board interpreter ·
 ANGLE/HORIZON.
 
@@ -66,6 +66,10 @@ cmake/         stm32f722.cmake + stm32f745.cmake toolchain stubs
 ## Build notes
 
 ### Host smoke (no MCU) — recommended first
+
+The shared analog MAX7456/AT7456E and digital MSP DisplayPort OSD renderer
+core is documented in [`docs/OSD.md`](docs/OSD.md). It is host-tested, while
+board wiring and live telemetry integration remain target-specific.
 
 Board select (default **dummy** / fail-closed):
 

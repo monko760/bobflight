@@ -44,7 +44,7 @@ Until `verified`, firmware uses dummy F722 (`board: dummy`, all pins invalid).
 
 ## Deferred (not in skeleton feature code)
 
-OSD · blackbox · GPS/baro/mag · bidir DShot · dyn notch · MSP/Configurator ·
+blackbox · GPS/baro/mag · bidir DShot · dyn notch · MSP/Configurator ·
 LED/VTX · FreeRTOS · ANGLE/HORIZON.
 
 ## HAL pin packing
