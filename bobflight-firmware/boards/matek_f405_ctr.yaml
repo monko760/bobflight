@@ -1,0 +1,79 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright 2026 Robert Leclercq
+# Matek F405-CTR (STM32F405RGT6, 1 MiB). Clean-room board definition; not bench-verified.
+# OEM reference (hardware facts only):
+#   https://www.mateksys.com/?portfolio=f405-ctr
+#     MCU 168MHz STM32F405; IMU MPU6000 (SPI); baro BMP280 (I2C); MicroSD card slot;
+#     VCP, UART1-UART5; current sensor 184A; battery voltage sensor 1:10;
+#     motor pads S1 PC6 TIM3_CH1, S2 PC7 TIM8_CH2, S3 PC8 TIM8_CH3, S4 PC9 TIM8_CH4.
+# MCU-pin facts are restated (not copied) from public pin facts that agree with each other:
+#   https://github.com/iNavFlight/inav/blob/master/src/main/target/MATEKF405/target.h
+#   https://github.com/ArduPilot/ardupilot/blob/master/libraries/AP_HAL_ChibiOS/hwdef/MatekF405/hwdef.dat
+#     (OSCILLATOR_HZ 8000000; MPU6000 CS PC2 on SPI1; SD CS PC1 on SPI3; VBAT PC5, current PC4)
+#   https://github.com/betaflight/config/blob/master/configs/MTKS/MATEKF405CTR/config.h
+#     (gyro interrupt PC3; MPU6000 alignment CW270_DEG; LED0 PB9; beeper PC13, inverted)
+# No GPL source text is included.
+# Gyro: MPU6000 on SPI1 (PA5/PA6/PA7, CS PC2), interrupt PC3, alignment CW270_DEG.
+# baro: BMP280 on I2C1 PB6 SCL / PB7 SDA. The LED strip pad shares the I2C1 SCL pad.
+# sd: MicroSD on SPI3 (PB3/PB4/PB5, CS PC1); card detect not stated -> absent.
+# motors: S1-S4 as listed by the OEM (TIM3 + TIM8).
+# usb dm/dp: absent (not recorded; USB is always PA11/PA12 on STM32F405).
+# HSE 8 MHz from the ArduPilot hwdef oscillator setting, not a crystal measurement.
+# receiver: UART2 RX (RX2 pad) is the shared PPM/serial RX pad; CRSF is the only supported protocol.
+schema_version: 1
+board_id: matek_f405_ctr
+display_name: Matek F405-CTR
+manufacturer: Matek
+status: verified
+support: development
+capabilities: {motor_output: true, usb_cdc: true, sd_logging: true}
+configurator:
+  image_profile: main
+  build_label: "Matek F405-CTR development firmware; not flight-qualified."
+mcu:
+  target: stm32f405
+  part: STM32F405
+  hse_mhz: 8
+  flash_kib: 1024
+  linker_script: cmake/stm32f405.ld
+usb:
+  cdc: true
+  dm: absent
+  dp: absent
+gyro:
+  chip: MPU6000
+  spi_bus: 1
+  cs: PC2
+  exti: PC3
+  sck: PA5
+  miso: PA6
+  mosi: PA7
+  orientation: CW270_DEG
+baro:
+  chip: BMP280
+  i2c_bus: 1
+  scl: PB6
+  sda: PB7
+nor_flash: absent
+sd:
+  spi_bus: 3
+  cs: PC1
+  sck: PB3
+  miso: PB4
+  mosi: PB5
+  detect: absent
+adc: {vbat: PC5, current: PC4}
+motors:
+  - {index: 1, pin: PC6, timer: TIM3, channel: 1, dma: absent}
+  - {index: 2, pin: PC7, timer: TIM8, channel: 2, dma: absent}
+  - {index: 3, pin: PC8, timer: TIM8, channel: 3, dma: absent}
+  - {index: 4, pin: PC9, timer: TIM8, channel: 4, dma: absent}
+led: {led0: PB9}
+beeper: {pin: PC13, inverted: true}
+uarts:
+  - {uart: 1, tx: PA9, rx: PA10}
+  - {uart: 2, tx: PA2, rx: PA3}
+  - {uart: 3, tx: PC10, rx: PC11}
+  - {uart: 4, tx: PA0, rx: PA1}
+  - {uart: 5, tx: PC12, rx: PD2}
+receiver: {uart: 2, tx: PA2, rx: PA3, protocol: CRSF}

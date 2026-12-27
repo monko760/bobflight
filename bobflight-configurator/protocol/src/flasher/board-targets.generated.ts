@@ -3,9 +3,13 @@ export const GENERATED_BOARD_MCU = {
   "kakute_f7_hdv": "F745",
   "kakute_f7_mini_v3": "F722",
   "kakute_f7_v15": "F745",
+  "matek_f405_ctr": "F405",
+  "matek_f405_se": "F405",
   "matek_f722_mini": "F722",
   "matek_f722_px": "F722",
   "matek_f722_se": "F722",
+  "speedybee_f405_v3": "F405",
+  "speedybee_f405_v4": "F405",
   "speedybee_f745_aio": "F745",
   "tmotor_f7_v2": "F722"
 } as const;
