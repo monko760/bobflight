@@ -1,0 +1,77 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright 2026 Robert Leclercq
+# SpeedyBee F745 35A BLS AIO (STM32F745). Clean-room board definition; not bench-verified.
+# OEM reference (hardware facts only):
+#   https://www.speedybee.com/speedybee-f745-35a-bls-25-5x25-5-aio-flight-controller/
+#     MCU STM32F745; IMU MPU6000; barometer BMP280; 8MB flash for blackbox;
+#     UART1, UART2, UART3, UART4; firmware target SPEEDYBEE F745AIO.
+# MCU-pin facts are restated (not copied) from the public INAV target pin facts:
+#   https://github.com/iNavFlight/inav/blob/master/src/main/target/SPEEDYBEEF745AIO/target.h
+#   https://github.com/iNavFlight/inav/blob/master/src/main/target/SPEEDYBEEF745AIO/target.c
+# No GPL source text is included.
+# Gyro: MPU6000 on SPI4 (PE2/PE5/PE6, CS PE4).
+# gyro.exti: absent (interrupt pin not stated in the cited references).
+# nor_flash: SPI flash on SPI1 PA4 CS, PA5 SCK, PA6 MISO, PA7 MOSI.
+# uarts: UART1-4 are the OEM-listed UARTs. UART6 (PC6/PC7) appears in the pin facts but not in
+#   the OEM UART list, so it is not listed.
+# motors: S1-S4 PB0 TIM3_CH3, PB1 TIM3_CH4, PE9 TIM1_CH1, PE11 TIM1_CH2.
+# flash_kib: absent (not stated by the OEM; not checked, never guessed).
+# beeper: absent (not recorded). usb dm/dp: absent (not recorded).
+# HSE 8 MHz is the reference default, not a crystal measurement.
+# receiver: default serial RX UART not stated by the OEM; UART2 is used as the receiver default.
+#   CRSF is the only supported protocol.
+schema_version: 1
+board_id: speedybee_f745_aio
+display_name: SpeedyBee F745 AIO
+manufacturer: SpeedyBee
+status: verified
+support: development
+capabilities: {motor_output: true, usb_cdc: true, sd_logging: false}
+configurator:
+  image_profile: main
+  build_label: "SpeedyBee F745 AIO development firmware; not flight-qualified."
+mcu:
+  target: stm32f745
+  part: STM32F745
+  hse_mhz: 8
+  flash_kib: absent
+  linker_script: cmake/stm32f745.ld
+usb:
+  cdc: true
+  dm: absent
+  dp: absent
+gyro:
+  chip: MPU6000
+  spi_bus: 4
+  cs: PE4
+  exti: absent
+  sck: PE2
+  miso: PE5
+  mosi: PE6
+  orientation: CW90_DEG
+baro:
+  chip: BMP280
+  i2c_bus: 1
+  scl: PB6
+  sda: PB7
+nor_flash:
+  spi_bus: 1
+  cs: PA4
+  sck: PA5
+  miso: PA6
+  mosi: PA7
+sd: absent
+adc: {vbat: PC3, current: PC2}
+motors:
+  - {index: 1, pin: PB0, timer: TIM3, channel: 3, dma: absent}
+  - {index: 2, pin: PB1, timer: TIM3, channel: 4, dma: absent}
+  - {index: 3, pin: PE9, timer: TIM1, channel: 1, dma: absent}
+  - {index: 4, pin: PE11, timer: TIM1, channel: 2, dma: absent}
+led: {led0: PA2}
+beeper: absent
+uarts:
+  - {uart: 1, tx: PA9, rx: PA10}
+  - {uart: 2, tx: PD5, rx: PD6}
+  - {uart: 3, tx: PB10, rx: PB11}
+  - {uart: 4, tx: PA0, rx: PA1}
+receiver: {uart: 2, tx: PD5, rx: PD6, protocol: CRSF}

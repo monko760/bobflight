@@ -1,0 +1,77 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright 2026 Robert Leclercq
+# Matek F722-mini (STM32F722RET6, 512 KiB). Clean-room board definition; not bench-verified.
+# Not the F722-miniSE (different blackbox device per its manual).
+# OEM references (hardware facts only):
+#   https://www.mateksys.com/?portfolio=f722-mini
+#     MCU STM32F722RET6; IMU MPU6000 & ICM20602 (dual gyro); 32M-byte SPI flash; no barometer
+#     built in; 5 UARTs (1,2,3,4,6); motor pads S1 PB4 TIM3_CH1, S2 PB5 TIM3_CH2,
+#     S3 PB0 TIM3_CH3, S4 PB1 TIM3_CH4.
+#   https://www.mateksys.com/downloads/F722-mini_Manual.pdf
+# MCU-pin facts are restated (not copied) from the public INAV target pin facts, where the
+# F722-mini shares the MATEKF722SE pin map except for the SPI flash on SPI3 CS PD2:
+#   https://github.com/iNavFlight/inav/blob/master/src/main/target/MATEKF722SE/target.h
+#   https://github.com/iNavFlight/inav/blob/master/src/main/target/MATEKF722SE/target.c
+# No GPL source text is included.
+# Gyro: MPU6000 on SPI1 (PA5/PA6/PA7, CS PB2); the second gyro (ICM20602, CS PC15) is not used.
+# gyro.exti: absent (interrupt pin not stated in the cited references).
+# baro: absent (no barometer built in, per OEM page).
+# nor_flash: 32M-byte SPI flash on SPI3 (PC10/PC11/PC12, CS PD2).
+# adc.current: absent (no current sensor built in, per OEM page).
+# motors: all four on TIM3; the DShot backend needs two timer groups, so motor output is not
+#   advertised (sensor-only). Motors 5-8 (TIM2/TIM4) are not listed.
+# beeper: absent (not recorded). usb dm/dp: absent (not recorded).
+# HSE 8 MHz is the STM32F7X2 reference default, not a crystal measurement.
+# receiver: RX2 pad (UART2) is the default serial RX; protocol CRSF is the only supported one.
+schema_version: 1
+board_id: matek_f722_mini
+display_name: Matek F722-mini
+manufacturer: Matek
+status: verified
+support: sensor-only
+capabilities: {motor_output: false, usb_cdc: true, sd_logging: false}
+configurator:
+  image_profile: main
+  build_label: "Matek F722-mini sensor/CRSF bring-up with settings storage; no motor output."
+mcu:
+  target: stm32f722
+  part: STM32F722
+  hse_mhz: 8
+  flash_kib: 512             # STM32F722RET6 (OEM); checked at boot against the FLASHSIZE register
+  linker_script: cmake/stm32f722_config.ld
+usb:
+  cdc: true
+  dm: absent
+  dp: absent
+gyro:
+  chip: MPU6000
+  spi_bus: 1
+  cs: PB2
+  exti: absent
+  sck: PA5
+  miso: PA6
+  mosi: PA7
+  orientation: CW180_DEG_FLIP
+baro: absent
+nor_flash:
+  spi_bus: 3
+  cs: PD2
+  sck: PC10
+  miso: PC11
+  mosi: PC12
+sd: absent
+adc: {vbat: PC2, current: absent}
+motors:
+  - {index: 1, pin: PB4, timer: TIM3, channel: 1, dma: absent}
+  - {index: 2, pin: PB5, timer: TIM3, channel: 2, dma: absent}
+  - {index: 3, pin: PB0, timer: TIM3, channel: 3, dma: absent}
+  - {index: 4, pin: PB1, timer: TIM3, channel: 4, dma: absent}
+led: {led0: PA14}
+beeper: absent
+uarts:
+  - {uart: 1, tx: PA9, rx: PA10}
+  - {uart: 2, tx: PA2, rx: PA3}
+  - {uart: 3, tx: PB10, rx: PB11}
+  - {uart: 4, tx: PA0, rx: PA1}
+  - {uart: 6, tx: PC6, rx: PC7}
+receiver: {uart: 2, tx: PA2, rx: PA3, protocol: CRSF}
