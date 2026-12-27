@@ -17,6 +17,8 @@ and live telemetry wiring remain pending verified hardware resource data; see
 
 ## Status
 
+[Release review checklist and record](RELEASE-REVIEW.md) (proposed criteria).
+
 Bench-verified baseline: USB connection and live sensor telemetry on the
 Kakute F7 HDV. **This is not flight-qualified firmware.** See
 [BASELINE.md](BASELINE.md) for the hardware-verified starting point and
