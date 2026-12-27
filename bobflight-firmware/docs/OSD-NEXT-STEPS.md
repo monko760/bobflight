@@ -5,6 +5,25 @@ Read [OSD.md](OSD.md) first for the current core API and limits. The shared
 renderer and host fake-transport test are present; no board has a flight-ready
 OSD path yet.
 
+## Assignment status: parked
+
+This OSD effort is unfinished and parked pending explicit future authorization
+from the BobFlight owner. Do not resume implementation, board integration, or
+other OSD work until the owner reopens the assignment. This closeout records
+status only; it does not enable OSD on any board.
+
+Published references:
+
+- [Shared analog/digital OSD core and host test](https://github.com/monko760/bobflight/commit/a8d0d2a)
+- [Initialization and bearing follow-up](https://github.com/monko760/bobflight/commit/773d233)
+- [Analog retry coverage and this contributor handoff](https://github.com/monko760/bobflight/commit/13d35bf)
+- [OSD core guide](OSD.md)
+
+The published code remains a host-tested core. It has no board-owned transport,
+runtime scheduler task, live telemetry mapping, or user configuration path, and
+has not been hardware-qualified. The existing work order and acceptance checks
+below are reference material only while the assignment is parked.
+
 ## Current state
 
 - `src/drivers/osd.c` renders a 30 by 16 character screen with validity-aware
