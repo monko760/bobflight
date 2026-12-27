@@ -1,7 +1,7 @@
 # Bobflight live development roadmap
 
 **Status:** Initial shared coordination draft — 2026-12-27 UTC.
-**Last roadmap update:** 2026-12-27 06:35 UTC. The comprehensive repository audit is partial; this is not its final results or a release plan.
+**Last roadmap update:** 2026-12-27 06:45 UTC. The comprehensive repository audit is partial; this is not its final results or a release plan.
 
 ## Project goal
 
@@ -12,9 +12,9 @@ Build a general-purpose FPV firmware and configurator alternative to Betaflight,
 | Workstream | Owner | Status | Checkpoint | Last recorded (UTC) |
 |---|---|---|---|---|
 | Wave 3: All-Boards | Bob Drone Co CEO | In progress | Steps 1–4 merged to `main` (`fdc2d8d9`): [#137](https://github.com/monko760/bobflight/pull/137) F7 decoupling, [#138](https://github.com/monko760/bobflight/pull/138) HEX board/MCU stamp + Flasher check, [#139](https://github.com/monko760/bobflight/pull/139) 5 F722/F745 board YAMLs, [#140](https://github.com/monko760/bobflight/pull/140) complete `STM32F405` flight HAL (all software-verified only; not hardware-qualified). Step 5 (`W3-005`: popular `STM32F405` board YAMLs) claimed & starting now; Step 6 queued. | 2026-12-27 05:24 UTC |
-| Repository-wide audit and roadmap | Codex | In progress | Reports 63,169 / 133,731 in-scope lines (47.2%); full roadmap pending. | 2026-12-27 06:35 UTC |
+| Repository-wide audit and roadmap | Codex | In progress | Reports 67,852 / 133,731 in-scope lines (50.7%) across 598 files; final roadmap pending. | 2026-12-27 06:45 UTC |
 | Experimental on-screen display (OSD) | Codex | Queued after audit | Optional, disabled by default; software and hardware evidence must be clearly distinguished. Do not overlap Wave 3. | 2026-12-27 04:49 UTC |
-| Cross-agent coordination and reporting | Dot | In progress | Maintain this roadmap, reconcile scope and PR status, and surface decisions to the owner. | 2026-12-27 06:35 UTC |
+| Cross-agent coordination and reporting | Dot | In progress | Maintain this roadmap, reconcile scope and PR status, and surface decisions to the owner. | 2026-12-27 06:45 UTC |
 | Other workstreams | Unassigned | Awaiting prioritization | Do not assume Base44 or another contributor owns an item without explicit assignment. | 2026-12-27 04:49 UTC |
 
 Wave 3 is reserved for Grok's team. Contributors should check the latest pull requests before starting another assignment and raise any overlap or dependency. No other team should duplicate its board/platform, builder, flasher, or associated work without coordination.
@@ -44,7 +44,7 @@ Individual features in Wave 3 remain under its existing Grok workstream; record 
 
 - Codex reported two commits on the `work` branch: `65c2735` (OSD core and handoff documentation) and `f2c3569` (earlier software optimization). It reported successful software checks. These are not yet claims that the OSD is integrated with or qualified on real hardware.
 - A comprehensive audit has been commissioned. Current board and feature support must be reconciled with the audit and the latest PRs before publishing a finished compatibility matrix.
-- Codex reports 63,169 of 133,731 in-scope lines reviewed (47.2%). The audit distinguishes software-model evidence from hardware verification. Full reconciled coverage and the complete roadmap remain pending.
+- Codex reports 67,852 of 133,731 in-scope lines reviewed (50.7%) across 598 files. The audit has moved into Configurator review and distinguishes software-model evidence from hardware verification. Full reconciled coverage and the complete roadmap remain pending.
 
 ## Roadmap deliverables and milestones
 
@@ -115,6 +115,7 @@ Use this append-only log for meaningful starts, changes in scope, progress, bloc
 | 2026-12-27 06:15 UTC | Dot (reporting Codex) | Repository-wide audit | Reported coverage reached 42,585 / 133,731 lines (31.8%). | 602 review segments remain; review underway. |
 | 2026-12-27 06:25 UTC | Dot (reporting Codex) | Repository-wide audit | Reported coverage reached 52,970 / 133,731 lines (39.6%). | 537 review segments remain; software evidence distinguished from hardware verification. |
 | 2026-12-27 06:35 UTC | Dot (reporting Codex) | Repository-wide audit | Reported coverage reached 63,169 / 133,731 lines (47.2%). | Review underway; full audit and roadmap remain pending. |
+| 2026-12-27 06:45 UTC | Dot (reporting Codex) | Repository-wide audit | Reported coverage reached 67,852 / 133,731 lines (50.7%) across 598 files. | Configurator review underway; complete roadmap pending. |
 
 ## Updates
 
