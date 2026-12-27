@@ -10,6 +10,11 @@ against the Holybro Kakute F7 HDV (STM32F745).
 - `bobflight-configurator/` — TypeScript browser configurator (Web Serial /
   USB CDC) and CLI protocol with modeled DFU flashing.
 
+The firmware now includes a host-tested shared OSD renderer with analog
+MAX7456/AT7456E and digital MSP DisplayPort output backends. Board transport
+and live telemetry wiring remain pending verified hardware resource data; see
+[`bobflight-firmware/docs/OSD.md`](bobflight-firmware/docs/OSD.md).
+
 ## Status
 
 Bench-verified baseline: USB connection and live sensor telemetry on the

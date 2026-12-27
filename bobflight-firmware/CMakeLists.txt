@@ -145,6 +145,7 @@ set(BF_COMMON_SOURCES
   src/drivers/persist.c
   src/drivers/config_store.c
   src/drivers/power.c
+  src/drivers/osd.c
   src/board/ir_load.c
 )
 
@@ -156,6 +157,9 @@ include_directories(
 )
 
 if(BOBFLIGHT_HOST_SMOKE AND NOT CMAKE_CROSSCOMPILING)
+  add_executable(bobflight_osd_test src/drivers/osd.c tests/host_osd.c)
+  target_link_libraries(bobflight_osd_test m)
+  add_test(NAME osd_render_and_backends COMMAND bobflight_osd_test)
   add_test(NAME target_registry_validation COMMAND ${Python3_EXECUTABLE} ${CMAKE_SOURCE_DIR}/tests/test_target_registry.py)
   add_test(NAME target_artifact_publication COMMAND ${Python3_EXECUTABLE} ${CMAKE_SOURCE_DIR}/tests/test_target_artifact.py)
   add_test(NAME board_definition_schema COMMAND ${Python3_EXECUTABLE} ${CMAKE_SOURCE_DIR}/tests/test_board_schema.py)
