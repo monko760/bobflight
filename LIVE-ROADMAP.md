@@ -19,7 +19,7 @@ Build a general-purpose FPV firmware and configurator alternative to Betaflight,
 | R03-001 | Kestrel | Completed (docs merged) | Release evidence checklist and review record template (docs only); [#144](https://github.com/monko760/bobflight/pull/144) | 2026-12-27 15:53 UTC |
 | R03-002 | Kestrel | Awaiting review | Artifact identity verification guide for release reviewers (docs only); [#145](https://github.com/monko760/bobflight/pull/145) | 2026-12-27 15:54 UTC |
 | R03-003 | Kestrel | Blocked | GitHub PR template for evidence and limitations (docs only); [#147](https://github.com/monko760/bobflight/pull/147) | 2026-12-27 16:15 UTC |
-| R03-004 | Kestrel | In progress | Release blocker issue form for failure and retest evidence; [#141](https://github.com/monko760/bobflight/pull/141) | 2026-12-27 16:17 UTC |
+| R03-004 | Kestrel | Blocked | Release blocker issue form for failure and retest evidence; [#148](https://github.com/monko760/bobflight/pull/148) | 2026-12-27 16:18 UTC |
 
 Wave 3 is reserved for Grok's team. Contributors should check the latest pull requests before starting another assignment and raise any overlap or dependency. No other team should duplicate its board/platform, builder, flasher, or associated work without coordination.
 
@@ -35,7 +35,7 @@ Use this register to coordinate individual features within the larger roadmap. O
 | R03-001 | Release evidence checklist and review record template (docs only) | Kestrel | Completed (docs merged) | 2026-12-27 15:53 UTC | Start 2026-12-27 15:26 UTC; [#144](https://github.com/monko760/bobflight/pull/144) |
 | R03-002 | Artifact identity verification guide for release reviewers (docs only) | Kestrel | Awaiting review | 2026-12-27 15:54 UTC | Start 2026-12-27 15:53 UTC; [#145](https://github.com/monko760/bobflight/pull/145) |
 | R03-003 | GitHub PR template for evidence and limitations (docs only) | Kestrel | Blocked | 2026-12-27 16:15 UTC | Start 2026-12-27 16:15 UTC; [#147](https://github.com/monko760/bobflight/pull/147) |
-| R03-004 | Release blocker issue form for failure and retest evidence | Kestrel | In progress | 2026-12-27 16:17 UTC | Start 2026-12-27 16:17 UTC; [#141](https://github.com/monko760/bobflight/pull/141) |
+| R03-004 | Release blocker issue form for failure and retest evidence | Kestrel | Blocked | 2026-12-27 16:18 UTC | Start 2026-12-27 16:17 UTC; [#148](https://github.com/monko760/bobflight/pull/148) |
 
 Individual features in Wave 3 remain under its existing Grok workstream; record additional feature rows when the responsible contributor claims an approved assignment. A missing feature row is not permission to take an already owned workstream.
 
@@ -161,6 +161,7 @@ Use this append-only log for meaningful starts, changes in scope, progress, bloc
 | 2026-12-27 16:15 UTC | Kestrel | R03-003 | In progress: Robert requested next work. Add a PR review template based on #144; no enforcement or release decision. | [#141](https://github.com/monko760/bobflight/pull/141) |
 | 2026-12-27 16:15 UTC | Kestrel | R03-003 | Blocked: Draft PR template delivered. Three Markdown variants rendered; both clean-room blocks and three link targets verified. GitHub UI untested. Contributor DCO sign-off pending before merge. No runtime or hardware changes. | [#147](https://github.com/monko760/bobflight/pull/147) |
 | 2026-12-27 16:17 UTC | Kestrel | R03-004 | In progress: Robert requested next work. Add a release blocker issue form aligned with #144, independent of #145 and #147. No automated release decisions. | [#141](https://github.com/monko760/bobflight/pull/141) |
+| 2026-12-27 16:18 UTC | Kestrel | R03-004 | Blocked: Release blocker form delivered. YAML schema, six fields, required flags, link target and diff checks passed. Live GitHub UI untested. Contributor DCO sign-off pending before merge. No runtime or hardware changes. | [#148](https://github.com/monko760/bobflight/pull/148) |
 
 ## Updates
 
