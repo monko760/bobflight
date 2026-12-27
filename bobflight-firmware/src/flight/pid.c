@@ -42,6 +42,12 @@ void pid_update(const float gyro_dps[3],const float setpoint_dps[3],pid_axis_out
  /* N12 TPA: tpa_rate 0 -> exact 1.0f (no scaling applied). */
  float tpa_scale=1.f;{const unsigned tpa_rate=config_tpa_rate();if(tpa_rate>0u){const float bp=(float)config_tpa_breakpoint()/100.f;if(g_throttle>bp&&bp<1.f){const float lo=1.f-(float)tpa_rate/100.f;tpa_scale=1.f-((float)tpa_rate/100.f)*((g_throttle-bp)/(1.f-bp));if(tpa_scale<lo)tpa_scale=lo;if(tpa_scale>1.f)tpa_scale=1.f;}}}
  const bool relax_on=config_iterm_relax();const float relax_alpha=relax_on?filter_lpf_alpha((float)config_iterm_relax_cutoff_hz(),DT):1.f;
+ /* These cutoffs are shared by all three axes for this PID sample. Compute
+  * their transcendental coefficients once instead of once per axis. */
+ const float dterm_alpha=filter_lpf_alpha(cfg->dterm_lpf_hz,DT);
+ const float dterm_pt2_alpha=g_dterm_pt2?
+     filter_lpf_alpha(cfg->dterm_lpf_hz*FILTER_PT2_STAGE_SCALE,DT):dterm_alpha;
+ float dmin_sp_alpha=0.f;bool dmin_sp_alpha_ready=false;
  /* P3: a PID profile switch starts Anti-Gravity / D-Min from a clean state. */
  if(config_pid_profile()!=g_ag_profile)p3_reset();
  /* P3 Anti-Gravity: PT1 throttle baseline at antigravity_cutoff_hz; the lag between the
@@ -56,17 +62,17 @@ void pid_update(const float gyro_dps[3],const float setpoint_dps[3],pid_axis_out
    g_ag_scale=1.f+(ag_gain-1.f)*lag;
    if(!isfinite(g_ag_scale)||g_ag_scale<1.f)g_ag_scale=1.f;
   }else{g_thr_lpf_init=0;}}
- float axes[3];for(int a=0;a<3;a++){if(!isfinite(gyro_dps[a])||!isfinite(setpoint_dps[a])){pid_init();return;}const float err=setpoint_dps[a]-gyro_dps[a];float d=0.f;if(g_have_prev)d=-(gyro_dps[a]-g_prev_err[a])/(DT>D_DT_FLOOR?DT:D_DT_FLOOR);g_prev_err[a]=gyro_dps[a];float d_f;if(g_dterm_pt2){/* two PT1 stages, -3 dB still at dterm_lpf_hz */const float s_alpha=filter_lpf_alpha(cfg->dterm_lpf_hz*FILTER_PT2_STAGE_SCALE,DT);g_deriv[a]=filter_lpf_step(&g_deriv[a],d,s_alpha);d_f=g_deriv2[a]=filter_lpf_step(&g_deriv2[a],g_deriv[a],s_alpha);}else{const float d_alpha=filter_lpf_alpha(cfg->dterm_lpf_hz,DT);d_f=g_deriv[a]=filter_lpf_step(&g_deriv[a],d,d_alpha);}float p_term=kp[a]*err;float d_term=kd[a]*d_f;
+ float axes[3];for(int a=0;a<3;a++){if(!isfinite(gyro_dps[a])||!isfinite(setpoint_dps[a])){pid_init();return;}const float err=setpoint_dps[a]-gyro_dps[a];float d=0.f;if(g_have_prev)d=-(gyro_dps[a]-g_prev_err[a])/(DT>D_DT_FLOOR?DT:D_DT_FLOOR);g_prev_err[a]=gyro_dps[a];float d_f;if(g_dterm_pt2){/* two PT1 stages, -3 dB still at dterm_lpf_hz */g_deriv[a]=filter_lpf_step(&g_deriv[a],d,dterm_pt2_alpha);d_f=g_deriv2[a]=filter_lpf_step(&g_deriv2[a],g_deriv[a],dterm_pt2_alpha);}else{d_f=g_deriv[a]=filter_lpf_step(&g_deriv[a],d,dterm_alpha);}float p_term=kp[a]*err;float d_term=kd[a]*d_f;
  /* N12 feedforward: setpoint derivative (0 on the first tick after pid_init), PT1 at dterm_lpf_hz (one stage, also on PT2 D-term builds). */
  float sp_d=0.f;if(g_have_prev)sp_d=(setpoint_dps[a]-g_prev_setpoint[a])/(DT>D_DT_FLOOR?DT:D_DT_FLOOR);g_prev_setpoint[a]=setpoint_dps[a];
- const float ff_alpha=filter_lpf_alpha(cfg->dterm_lpf_hz,DT);const float ff_f=g_ff_filt[a]=filter_lpf_step(&g_ff_filt[a],sp_d,ff_alpha);
+ const float ff_f=g_ff_filt[a]=filter_lpf_step(&g_ff_filt[a],sp_d,dterm_alpha);
  const float kf=config_pid_feedforward((unsigned)a);const float ff_term=kf==0.f?0.f:kf*ff_f;
  /* P3 D-Min: resting D at d_min, boosted toward kd by gyro-derivative and
   * advance-weighted setpoint-derivative demand. Off (D at kd) when d_min == 0 or d_min >= kd. */
  {const float dmin=config_d_min((unsigned)a);
   if(dmin>0.f&&dmin<kd[a]&&isfinite(dmin)){
-   const float sp_alpha=filter_lpf_alpha(25.f,DT);
-   g_dm_sp[a]=g_have_prev?filter_lpf_step(&g_dm_sp[a],sp_d,sp_alpha):0.f;
+   if(!dmin_sp_alpha_ready){dmin_sp_alpha=filter_lpf_alpha(25.f,DT);dmin_sp_alpha_ready=true;}
+   g_dm_sp[a]=g_have_prev?filter_lpf_step(&g_dm_sp[a],sp_d,dmin_sp_alpha):0.f;
    float demand=fabsf(d_f)+((float)config_d_min_advance()/100.f)*fabsf(g_dm_sp[a]);
    float boost=isfinite(demand)?demand*((float)config_d_min_gain()/100.f)/DMIN_FULL_DEMAND:0.f;
    if(!(boost>0.f)){boost=0.f;} if(boost>1.f){boost=1.f;}
