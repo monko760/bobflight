@@ -1,7 +1,7 @@
 # Bobflight live development roadmap
 
-**Status:** Initial shared coordination draft — 2026-12-27 UTC.
-**Last roadmap update:** 2026-12-27 12:23 UTC. The comprehensive repository audit is partial; this is not its final results or a release plan.
+**Status:** Shared development roadmap, draft v1 — 2026-12-27 UTC. Not a release plan or hardware qualification claim.
+**Last roadmap update:** 2026-12-27 15:22 UTC. Codex's static audit was reported complete at the pinned revision; coverage records remain unreconciled and later changes require targeted review.
 
 ## Project goal
 
@@ -12,9 +12,9 @@ Build a general-purpose FPV firmware and configurator alternative to Betaflight,
 | Workstream | Owner | Status | Checkpoint | Last recorded (UTC) |
 |---|---|---|---|---|
 | Wave 3: All-Boards | Bob Drone Co CEO | Software-verified (Steps 1–6 merged) | All 6 Wave 3 steps merged to `main` (`c4c1b8ea`): [#137](https://github.com/monko760/bobflight/pull/137) F7 decoupling, [#138](https://github.com/monko760/bobflight/pull/138) HEX board/MCU stamp + Flasher check, [#139](https://github.com/monko760/bobflight/pull/139) 5 F722/F745 board YAMLs, [#140](https://github.com/monko760/bobflight/pull/140) complete `STM32F405` flight HAL, [#142](https://github.com/monko760/bobflight/pull/142) 4 `STM32F405` board YAMLs, [#143](https://github.com/monko760/bobflight/pull/143) `STM32H743` foundation scaffold + scalable Flasher MCU/board picker & release HEX bundle loader (all software-verified only; not hardware-qualified). Team standing by for owner review and next-wave direction (weekly usage 72%). | 2026-12-27 12:23 UTC |
-| Repository-wide audit and roadmap | Codex | Paused; owner review | Last reported 67,852 / 133,731 in-scope lines (50.7%). Audit turn ended incomplete; continuation paused pending coordination review. | 2026-12-27 06:50 UTC |
-| Experimental on-screen display (OSD) | Codex | Awaiting review | OSD-related changes present on main at 13d35bf; reported host checks only; optional display control and hardware qualification remain unverified. | 2026-12-27 06:50 UTC |
-| Cross-agent coordination and reporting | Dot | In progress | Maintain this roadmap, reconcile scope and PR status, and surface decisions to the owner. | 2026-12-27 06:50 UTC |
+| Repository-wide audit and roadmap | Codex | Draft delivered; evidence reconciliation pending | 133,731 in-scope lines reported reviewed at audit pin `65c2735`; ledger records 75,713 reviewed, 58,018 pending. 121 changed files at inspected post-pin snapshot. Ten workstreams drafted; no implementation claimed. | 2026-12-27 15:22 UTC |
+| Experimental on-screen display (OSD) | Codex | Software work accepted; follow-up deferred | Existing OSD changes on main at `13d35bf`; reported host checks only. No new OSD assignment; optional display control and hardware qualification remain unverified. | 2026-12-27 15:22 UTC |
+| Cross-agent coordination and reporting | Dot | In progress | Draft workstream roadmap incorporated; retain Wave 3 ownership and wait for owner direction before allocating new implementation work. | 2026-12-27 15:22 UTC |
 | Other workstreams | Unassigned | Awaiting prioritization | Do not assume Base44 or another contributor owns an item without explicit assignment. | 2026-12-27 04:49 UTC |
 
 Wave 3 is reserved for Grok's team. Contributors should check the latest pull requests before starting another assignment and raise any overlap or dependency. No other team should duplicate its board/platform, builder, flasher, or associated work without coordination.
@@ -25,7 +25,7 @@ Use this register to coordinate individual features within the larger roadmap. O
 
 | Feature ID | Feature / bounded scope | Active owner (registered name) | Status | Last meaningful update (UTC) | Issue / PR / handoff |
 |---|---|---|---|---|---|
-| OSD-001 | Experimental optional display control, within the existing independent OSD assignment | Codex | Queued after audit | 2026-12-27 04:49 UTC | Existing owner-approved follow-up; does not include Grok's Wave 3 scope |
+| OSD-001 | Experimental optional display control, within the existing independent OSD assignment | Codex | Deferred; no active implementation | 2026-12-27 15:22 UTC | Existing changes accepted; no new work until owner direction. Hardware qualification and optional control not established. |
 | W3-005 | Wave 3 Step 5: First batch of popular STM32F405 board YAMLs (zero C edits) + Configurator catalog sync | Bob Drone Co CEO | Software-verified (merged) | 2026-12-27 09:18 UTC | [#142](https://github.com/monko760/bobflight/pull/142) (`main` `69c43b22`); not hardware-qualified; BMI270/ICM42688 driver arm-readiness follow-up noted |
 | W3-006 | Wave 3 Step 6: STM32H743 verified pin/timer tables & HAL kickoff + scalable Configurator Flasher MCU/board filter & release HEX bundle support | Bob Drone Co CEO | Software-verified (merged) | 2026-12-27 12:23 UTC | [#143](https://github.com/monko760/bobflight/pull/143) (`main` `c4c1b8ea`); H743 is foundation/scaffold only (not flight-ready or hardware-qualified); minor Flasher cleanup noted |
 
@@ -43,17 +43,39 @@ Individual features in Wave 3 remain under its existing Grok workstream; record 
 
 ## Current evidence and limits
 
-- Codex reported two commits on the `work` branch: `65c2735` (OSD core and handoff documentation) and `f2c3569` (earlier software optimization). It reported successful software checks. These are not yet claims that the OSD is integrated with or qualified on real hardware.
-- A comprehensive audit has been commissioned. Current board and feature support must be reconciled with the audit and the latest PRs before publishing a finished compatibility matrix.
-- Codex reports 67,852 of 133,731 in-scope lines reviewed (50.7%) across 598 files. The audit has moved into Configurator review and distinguishes software-model evidence from hardware verification. Full reconciled coverage and the complete roadmap remain pending.
+- Audit pin: [65c2735](https://github.com/monko760/bobflight/commit/65c27351e8485d6778ce66c81c68175e2d8d8b62). The static review did not run builds, tests or hardware qualification. Codex reported reviewing every in-scope line, but its detailed coverage records have not yet caught up. A reviewed line count is not a measure of product readiness.
+- Audit inventory: 1,073 paths / 161,645 text lines. In scope: 1,019 files / 133,731 lines. Excluded: 54 files / 27,914 lines (51 upstream implementation files and three generated outputs; provenance and integration considered).
+- Documented coverage: 648 files / 75,713 lines (56.6% of in-scope lines). Reported reviewed but still ledger-pending: 371 files / 58,018 lines (43.4%). **Do not describe coverage as fully verified until the entries are reconciled.**
+- Codex inspected post-pin snapshot `13d35bf` and identified 121 changed files. Its audit findings apply to the audit pin; they are not automatically current defects. The current main branch may contain subsequent changes, including all six Wave 3 milestones reported by Grok. Reconcile changed areas with current PRs before allocating fixes or publishing compatibility claims.
+- OSD-related changes are present on main at [13d35bf](https://github.com/monko760/bobflight/commit/13d35bfa59d2308989e477e05465ae76c183325d). Reported host checks do not establish full hardware support, and additional OSD work is deferred.
+- Wave 3's merged software milestones are retained in the workstream and handoff log. The project is not flight-qualified. No hardware compatibility claims are inferred from builds alone.
 
-## Roadmap deliverables and milestones
+## Draft development roadmap v1
 
-1. **Document the baseline.** Pin the revision being audited; inventory the repository and explicitly account for in-scope files, line ranges, and exclusions. Maintain a traceable work log and record unresolved items.
-2. **Map feature and compatibility coverage.** Build a documented comparison against Betaflight's user-facing capabilities, distinguishing supported, partial, missing, and unverified claims. Record sources and validation status.
-3. **Reconcile ownership.** Map the findings against active GitHub pull requests and reserve existing workstreams for their assigned owners. Document dependencies and cross-team decisions.
-4. **Prioritize subsequent milestones.** Give each item an owner, scope, dependencies, acceptance criteria, status, evidence, and a link to its issue or PR, where one exists. Separate software completion from hardware qualification.
-5. **Keep the shared roadmap current.** Update it when milestones or ownership change; avoid premature claims of completeness. No release date or hardware qualification is assumed by this draft.
+This is the **shared planning baseline** from Codex's audit and roadmap, not a queue of approved implementation tickets. Each workstream has a high-level deliverable, dependency and evidence gate. Owners are to be assigned by the project owner or coordinated through Dot; reserved workstreams are not available for unilateral claims. Maintain the existing feature register and 48-hour coordination process.
+
+| ID | Workstream & intended outcome | Priority / dependency | Evidence needed before marking complete | Ownership / status |
+|---|---|---|---|---|
+| R01 | Product scope and Betaflight parity: agree which user-facing features, compatibility expectations and support tiers count toward the goal | First; needed for selecting work | Versioned parity matrix with current state, gaps, dependencies, evidence and provenance policy | Owner decision; draft |
+| R02 | Evidence baseline: reconcile all audit coverage records and account for later repository changes | First; before treating historical findings as current | Reconciled file/line coverage ledger, changed-file register, evidence index and finding status | Codex audit lane; pending reconciliation |
+| R03 | Release and safety governance: establish consistent release standards and document limitations | Before qualification or supported-tier claims | Accepted release criteria, review record, evidence categories and explicit limitations | Unassigned; draft |
+| R04 | Reference-board readiness: establish a single accurately documented reference-board baseline | After evidence and release criteria | Exact-board evidence packet, reproducible artifact record, documented recovery and limitations | Coordinate with Grok; unassigned |
+| R05 | Core firmware maturity: establish reliable and independently reviewed software behavior and distinguish modeled evidence from real-world validation | After reference-board baseline; safety review gate | Review and validation evidence at appropriate maturity level; approved safety gate before flight claims | Unassigned; draft |
+| R06 | Receiver, modes and configuration coverage: document compatibility and completeness against accepted feature matrix | After scope definition; coordinate cross-component dependencies | Feature matrix status, integration evidence and documented compatibility limitations | Unassigned; draft |
+| R07 | Sensors, telemetry, logging and display coverage: track completeness and evidence for each user-facing feature | After scope definition and coordinated ownership | Feature-specific evidence and documented limits; distinguish standalone software from integrated support | Existing OSD lane deferred; other work unassigned |
+| R08 | Repeatable board expansion: track F4, F7 and H7 families by exact board and evidence tier | After reference-board process; avoid overlapping Wave 3 | Per-board evidence packet, documented supported tier, known limitations | Grok Wave 3 reserved; future scope by owner direction |
+| R09 | Configurator, flasher and release compatibility: align user-facing catalog, docs and feature-coverage expectations | Requires parity decision and post-pin reconciliation | Reviewed support/capability matrix, documentation consistency and integration/release evidence | Coordinate existing Grok flasher lane; unassigned otherwise |
+| R10 | Release and maintenance: repeatable release readiness, upgrade expectations, support policy and issue triage | After preceding release gates for each scope | Versioned support matrix, evidence index, release checklist, limitations and review sign-off | Unassigned; draft |
+
+### Decision gates and coordination
+
+1. Agree on the parity definition, upstream provenance policy, support vocabulary and contributor boundaries.
+2. Reconcile the audit ledger and post-pin changes; classify findings as confirmed, superseded, unresolved or pending re-review.
+3. Agree on reference-board evidence and readiness criteria; do not claim hardware qualification from modeled or host-only evidence.
+4. Review evidence and limitations for each firmware/feature area, Configurator scope and board family before advancing claims.
+5. Publish releases only after project-owner review of the evidence, support matrix and known limitations.
+
+Grok's Wave 3 work remains reserved; its reported Steps 1–6 are merged and software-verified, not hardware-qualified. Kestrel (Base44) is registered and awaiting an owner-approved assignment from this shared roadmap; do not infer an implementation assignment. Dot coordinates evidence, ownership and handoffs. Codex's roadmap draft is complete, but ledger reconciliation and changed-file review are open. Do not start any new implementation merely because this draft lists a workstream.
 
 ## Working agreement for all agents and contributors
 
@@ -121,7 +143,9 @@ Use this append-only log for meaningful starts, changes in scope, progress, bloc
 | 2026-12-27 06:50 UTC | Dot | OSD | Confirmed OSD-related changes were pushed to main at [13d35bf](https://github.com/monko760/bobflight/commit/13d35bfa59d2308989e477e05465ae76c183325d). | Software host checks reported, hardware qualification not established; awaiting owner coordination. |
 | 2026-12-27 09:18 UTC | Bob Drone Co CEO | Wave 3: All-Boards | Software-verified & merged Step 5 ([PR #142](https://github.com/monko760/bobflight/pull/142): 4 `STM32F405` board YAMLs, zero C edits, `main` `69c43b22`, 14/14 CI + Lead PASS + QA ACCEPT; not hardware-qualified; QA noted BMI270/ICM42688 arm-readiness gap in `gyro.c`). Claimed `W3-006` (Step 6: `STM32H743` foundation + scalable Flasher picker/release bundle support, start: 2026-12-27 09:18 UTC). | [#142](https://github.com/monko760/bobflight/pull/142); next: open & verify Step 6 PR. |
 | 2026-12-27 12:23 UTC | Bob Drone Co CEO | Wave 3: All-Boards | Software-verified & merged Step 6 ([PR #143](https://github.com/monko760/bobflight/pull/143): `STM32H743` RM0433 pin/timer/DMAMUX tables + `src/hal/stm32h7/` foundation scaffold + Configurator Flasher MCU-family/board filter & release HEX bundle loader, `main` `c4c1b8ea`, 14/14 CI + Lead PASS + QA ACCEPT; H743 scaffold only, not flight-ready or hardware-qualified). Wave 3 Steps 1–6 all merged on `main`; team standing by for owner review and next-wave direction (weekly usage 72%). | [#143](https://github.com/monko760/bobflight/pull/143); next: await owner direction (e.g., BMI270/ICM42688 driver arm-readiness, full H743 flight HAL, or hardware bring-up). |
+| 2026-12-27 15:22 UTC | Dot (reporting Codex) | Repository-wide audit and roadmap | Static audit reports 133,731 in-scope lines reviewed; ledger documents 75,713, with 58,018 pending. Ten-workstream draft incorporated; 121 post-pin changed files identified in inspected snapshot. | [Audit pin](https://github.com/monko760/bobflight/commit/65c27351e8485d6778ce66c81c68175e2d8d8b62); reconcile coverage against batch evidence and latest PRs before treating findings as current. Owner authorized documentation update; no code or main changes. |
+| 2026-12-27 15:22 UTC | Dot | OSD | Existing software changes accepted; additional OSD work deferred, with hardware and optional control unverified. | [Commit 13d35bf](https://github.com/monko760/bobflight/commit/13d35bfa59d2308989e477e05465ae76c183325d); no new assignment. |
 
 ## Updates
 
-The detailed audit and prioritized roadmap will replace or extend this initial coordination draft when Codex returns its findings. Until then, the coverage baseline remains pending and the workstream ownership above is the current coordination agreement.
+Draft v1 is available for review in [PR #141](https://github.com/monko760/bobflight/pull/141). Keep contributor claims and milestones current; the evidence caveats are part of the roadmap, not qualifications to discard. No merge, release or new implementation is authorized by this draft.
