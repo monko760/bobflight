@@ -437,3 +437,16 @@ main { flex: 1; padding: 1rem 1.25rem; overflow: auto; }
   padding: 0;
   margin: 0.15rem 0 0;
 }
+
+.six-face .face-window { background: #101c29; border-left: 4px solid #82d0ff; padding: 1rem; border-radius: .5rem; overflow-wrap: anywhere; }
+.six-face .face-window progress { display: block; width: 100%; height: 1.2rem; accent-color: #82d0ff; margin-top: .5rem; }
+.six-face .face-window p { margin: .5rem 0; }
+
+.six-face .pose-art { display:block; width:100%; max-width:280px; margin:auto; background:#0c1725; border-radius:.55rem; }
+.six-face .pose-art text { text-anchor:middle; font:700 12px system-ui; stroke:#0c1725; stroke-width:4px; paint-order:stroke; }
+.six-face .pose-note { font-size:.9rem; margin:1rem 0; }
+.six-face .pose-note strong { color:#ffdc8b; }
+.six-face .pose-note p { margin:.3rem 0; }
+.six-face [data-pose] > div:first-child { flex-wrap:wrap; gap:.25rem; }
+.six-face [data-state="requested"] .pose-art { outline:2px solid #80dcff; }
+.six-face [data-state="captured"] .pose-art { outline:2px solid #4adea4; }

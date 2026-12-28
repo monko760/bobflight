@@ -62,6 +62,47 @@ try {
  render({accel_calibrated:true,calibration_storage:'unsaved',cal_state:'complete'});assert.ok(container.textContent.includes('correction applied in RAM. Use Save'));
  render({accel_calibrated:true,calibration_storage:'flash-verified'});assert.ok(container.textContent.includes('correction saved in flash'));
  render({cal_state:'error',cal_reason:'timeout',accel_calibrated:true,calibration_storage:'flash-verified'});assert.ok(container.textContent.includes('correction saved in flash'));
+ // Exercise the same Advanced section and callbacks as the Sensors page.
+ const wizard=container.findAll(e=>e.tagName==='DETAILS')[0];
+ wizard.setAttribute('open','');
+ render();
+ click('Start 6-Face Calibration');
+ assert.deepEqual(calls,['calibrate_accel start']);
+ const waiting={cal_manual:true,cal_state:'accel_wait',cal_faces:1,cal_reason:'face-captured-select-next'};
+ const collecting={...waiting,cal_state:'accel_collect',cal_face:1,cal_required:500};
+ const progress=()=>find('data-testid','face-window').textContent;
+ render(waiting);
+ assert.equal(find('data-pose','+x').getAttribute('data-state'),'captured');
+ for(const [code,label] of [['+x','Nose down'],['-x','Nose up'],['+y','Right side down'],['-y','Left side down'],['+z','Upright'],['-z','Upside down']]){
+   render({...waiting,cal_faces:0});click('Capture '+label);
+   assert.deepEqual(calls,['calibrate_accel '+code]);
+   assert.ok(find('data-pose',code).textContent.includes(code.toUpperCase()));
+ }
+ render(waiting);
+ assert.ok(button('Replace Nose down'));
+ click('Capture Nose up'); assert.deepEqual(calls,['calibrate_accel -x']);
+ render({...collecting,cal_samples:323,cal_reason:'collecting'});
+ assert.equal(find('data-pose','-x').getAttribute('data-state'),'requested');
+ assert.match(progress(),/323 \/ 500/);assert.match(progress(),/0.5 seconds/);
+ assert.ok(disabled('Collecting Nose up'));
+ for(const [reason,copy] of [['moving','Motion detected'],['noisy-or-moving','varied too much'],['raw-face-outside-capture-envelope','Pose outside']]){
+   render({...collecting,cal_reason:reason,cal_samples:0});
+   assert.ok(progress().includes(copy));assert.match(progress(),/1 of 6/);
+   assert.ok(disabled('Apply Calibration (All 6 Faces)'));assert.deepEqual(calls,[]);
+ }
+ render({...collecting,cal_samples:500,cal_reason:'collecting'});
+ assert.match(progress(),/Waiting for controller acceptance/);assert.ok(disabled('Apply Calibration (All 6 Faces)'));
+ render({...waiting,cal_faces:3});assert.match(progress(),/2 of 6/);
+ render({...waiting,cal_faces:63});assert.match(progress(),/All six captured/);
+ assert.ok(!disabled('Apply Calibration (All 6 Faces)'));
+ setConditions({fresh:false});render({...waiting,cal_faces:63});
+ assert.match(progress(),/unavailable/);assert.ok(disabled('Apply Calibration (All 6 Faces)'));
+ assert.ok(!container.findAll(e=>e.tagName==='PROGRESS').length);
+ setConditions();render({cal_state:'error',cal_reason:'timeout',cal_faces:3});
+ assert.match(progress(),/timed out/);assert.ok(disabled('Apply Calibration (All 6 Faces)'));
+ render(waiting);click('Cancel Calibration');assert.deepEqual(calls,['calibration_cancel']);
+ render();assert.match(progress(),/No six-face session/);assert.deepEqual(calls,[]);
+ console.log('PASS Advanced controls, current window, interruptions, retained faces, pending checks, stale, timeout and cancel');
  const mounting:Partial<SensorSnapshot>={board_alignment_api:1,board_align_configured:[0,0,90],board_align_active:[0,0,90],board_align_reboot_required:false};
  render(mounting);assert(!disabled('Upside-down, keep yaw'));
  flushSync(()=>click('Upside-down, keep yaw'));await settle();assert.deepEqual(calls,[]);
