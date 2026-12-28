@@ -173,6 +173,56 @@ function parsed(regions) { return {baseAddress:regions[0].address,regions,bytes:
   const fullData=region(BASE,128).data;const fullVectors=new DataView(fullData.buffer);
   fullVectors.setUint32(0,0x20010000,true);fullVectors.setUint32(4,BASE+9,true);
   const small={baseAddress:BASE,bytes:fullData,regions:[{address:BASE,data:fullData}]};
+  // Exact displayed text. The original interface-name source is unknown.
+  const clean = '@Internal Flash  /0x08000000/04*016Kg,01*64Kg,03*128Kg';
+  const terminated = clean + '\0';
+  assert.deepEqual(parseDfuFlashLayout(terminated), parseDfuFlashLayout(clean));
+  assertMainFlashLayout(terminated, 'F722');
+  assert.throws(() => assertMainFlashLayout(terminated, 'F745'), /geometry/);
+  const refusal = /DFU flash-layout descriptor not understood.*No erase\/program issued/;
+  const malformed = [
+    ...['\0\0', '\uFFFD', '\u25A1', '\0x', '\0 ', ' \0', '\0/0x1FFF0000/01*032 e'].map(s => clean + s),
+    clean.replace('64Kg', '64\0Kg') + '\0', clean.replace('08000000', '08004000') + '\0',
+    clean + '/0x1FFF0000/01*032Kg\0', clean.replace('016Kg', '016Ka') + '\0',
+  ];
+  const wrongGeometry = clean.replace('04*016Kg', '02*032Kg') + '\0'; // Same total, wrong sectors.
+  for (const name of [terminated, wrongGeometry, ...malformed]) {
+    const expected = name === wrongGeometry ? /geometry does not match.*No erase\/program issued/ : refusal;
+    if (name !== terminated && name !== wrongGeometry) assert.throws(() => parseDfuFlashLayout(name), refusal);
+    for (const fallback of [false, true]) {
+      // A malformed nonblank name must not be replaced by a clean fallback.
+      const layout = fallback ? null : name;
+      const rawDescriptor = { layout: fallback ? name : clean };
+      const probe = new Device('');
+      probe.f722 = true;
+      probe.configuration.interfaces[0].alternates[0].interfaceName = layout;
+      probe.descriptors = require('./fixtures/dfu-descriptors.cjs').device(rawDescriptor);
+      Object.defineProperty(global, 'navigator', { configurable: true,
+        value: { usb: { async requestDevice() { return probe; } } } });
+      const flasher = new WebUsbDfuFlasher();
+      await flasher.requestDevice();
+      const inspect = () => flasher.inspectDevice({ expectedMcu: 'F722' });
+      const mocks = [probe];
+      if (name === terminated) {
+        const result = await inspect();
+        assert.equal(result.layoutName, terminated);
+        assert.equal(result.flashBytes, 512 * 1024);
+      } else {
+        await assert.rejects(inspect, expected);
+        for (const eraseMode of [undefined, 'full-chip']) {
+          const { device, error } = await run(small, '', { expectedMcu: 'F722', layout, rawDescriptor, eraseMode });
+          assert.match(error?.message ?? '', expected);
+          mocks.push(device);
+        }
+      }
+      for (const mock of mocks) {
+        assert.equal(mock.descriptors.requests.length, fallback ? 5 : 0);
+        assert.equal(mock.outRequests ?? 0, 0);
+        assert.equal(mock.erases.length, 0);
+        assert.equal(mock.writes, 0);
+      }
+    }
+  }
   for(const expectedMcu of ['F722','F745']) {
     const result=await run(small,'',{expectedMcu,eraseMode:'full-chip',layout:fullLayouts[expectedMcu]});assert.ifError(result.error);
     assert.deepEqual(result.device.erases,planFullChipErases(expectedMcu));

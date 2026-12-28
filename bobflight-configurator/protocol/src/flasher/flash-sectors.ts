@@ -40,7 +40,11 @@ export interface DfuFlashLayout { base: number; sectors: { start: number; end: n
  */
 export function parseDfuFlashLayout(name: string | null | undefined): DfuFlashLayout {
   if (name == null || name.trim() === "") throw new Error("DFU flash-layout descriptor missing: cannot verify the device flash size. No erase/program issued.");
-  const match = /^\s*@Internal Flash\s*\/\s*0x08000000\s*\/\s*([^/]+?)\s*$/i.exec(name);
+  // Allow one terminal NUL directly after the final permission marker.
+  // Never truncate at an embedded NUL. Validate the entire remaining layout.
+  const descriptor = /g\0$/i.test(name) && name.indexOf("\0") === name.length - 1
+    ? name.slice(0, -1) : name;
+  const match = /^\s*@Internal Flash\s*\/\s*0x08000000\s*\/\s*([^/]+?)\s*$/i.exec(descriptor);
   if (!match) throw new Error(`DFU flash-layout descriptor not understood: "${name}". No erase/program issued.`);
   const sizesKiB: number[] = [];
   for (const group of match[1].split(",")) {
