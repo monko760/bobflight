@@ -269,6 +269,14 @@ main { flex: 1; padding: 1rem 1.25rem; overflow: auto; }
   margin-bottom: 0.35rem;
 }
 .flasher-header h2 { margin: 0; }
+@media (max-width: 540px) {
+  .flasher-page { padding-inline: .5rem; overflow-wrap: anywhere; }
+  .flasher-page .flasher-header { flex-wrap: wrap; }
+  .flasher-page .row > div { min-width: min(100%, 140px); }
+  .flasher-page fieldset, .flasher-page button { min-width: 0; }
+  .flasher-page input[type="file"] { padding-inline: 0; }
+  .flasher-page input::file-selector-button { display: block; padding-inline: .15rem; margin: 0 0 .3rem; }
+}
 .pill-mock { background: #3a2f14; color: #fbbf24; }
 .pill-live { background: #143a24; color: #4ade80; }
 .banner-warn {
