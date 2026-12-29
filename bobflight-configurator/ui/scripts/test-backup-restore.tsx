@@ -4,6 +4,7 @@
  * dirty storage, mid-restore error, cancel, and disabled states.
  */
 import assert from "node:assert/strict";
+import { act } from "react";
 import { flushSync } from "react-dom";
 import { createRoot, type Root } from "react-dom/client";
 import { installFakeDom, type FakeElement } from "./fixtures/fakeDom";
@@ -90,11 +91,15 @@ async function rig(o: StorageSimOptions = {}, ctxOver: Record<string, unknown> =
   };
 }
 
-async function pick(raw: string, name = "backup.txt") {
+function selectFile(file: { name: string; text(): Promise<string> } | undefined) {
   const input = byTestId("backup-restore-file");
   assert.ok(input, "file picker");
-  const file = { name, text: async () => raw };
-  flushSync(() => reactProps(input).onChange({ target: { files: [file] }, currentTarget: { files: [file] } }));
+  const files = file ? [file] : [];
+  flushSync(() => reactProps(input).onChange({ target: { files }, currentTarget: { files } }));
+}
+
+async function pick(raw: string, name = "backup.txt") {
+  selectFile({ name, text: async () => raw });
   await waitFor(() => !!byTestId("backup-restore-preview") || !!byTestId("backup-restore-parse-error"));
   await waitFor(() => !!byTestId("backup-restore-board") || !!byTestId("backup-restore-block") || !!byTestId("backup-restore-parse-error"));
 }
@@ -121,6 +126,82 @@ function profileOneOnly(raw: string): string {
 }
 
 async function main() {
+  for (const scenario of ["bad replacement", "bad earlier file", "failed earlier read", "same name", "clear", "disconnect"]) {
+    await test(`file selection: ${scenario} while an earlier read is pending`, async () => {
+      const r = await rig();
+      try {
+        r.render();
+        assert.ok(await waitFor(() => /Controller flash/.test(pageText())));
+        const valid = (value: number) => emptyDiff.replace("# config_end: 1", `set rate_max_roll ${value}\n# config_end: 1`);
+        const malformed = '{"kind":"diff","commands":[';
+        let release!: () => void;
+        const held = new Promise<void>(resolve => { release = resolve; });
+        let started = false;
+        selectFile({ name: "first.txt", text: async () => {
+          started = true;
+          await held;
+          if (scenario === "failed earlier read") throw new Error("synthetic read failure");
+          return scenario === "bad earlier file" ? malformed : valid(900);
+        } });
+        assert.ok(started);
+        assert.ok(isDisabled(button("Apply backup to RAM")));
+
+        const name = scenario === "same name" ? "first.txt" : "latest.txt";
+        if (scenario === "clear") selectFile(undefined);
+        else if (scenario === "disconnect") {
+          r.ctx.connectionStatus = "disconnected";
+          r.render();
+        } else if (scenario === "bad replacement") {
+          await pick(malformed, name);
+          assert.ok(byTestId("backup-restore-parse-error"));
+        } else {
+          await pick(valid(910), name);
+          assert.ok(!isDisabled(button("Apply backup to RAM")));
+        }
+
+        // Flush the delayed file read and React updates without a timing guess.
+        const env = globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT?: boolean };
+        const previous = env.IS_REACT_ACT_ENVIRONMENT;
+        try {
+          env.IS_REACT_ACT_ENVIRONMENT = true;
+          await act(async () => { release(); await held; });
+        } finally {
+          if (previous === undefined) delete env.IS_REACT_ACT_ENVIRONMENT;
+          else env.IS_REACT_ACT_ENVIRONMENT = previous;
+        }
+
+        const error = byTestId("backup-restore-parse-error");
+        if (scenario === "bad replacement") {
+          assert.ok(error);
+          assert.match(visibleText(error), /missing a # kind: diff or # kind: dump header/);
+        } else assert.ok(!error, "unexpected error from superseded file");
+        if (scenario === "bad replacement" || scenario === "clear") {
+          assert.ok(!byTestId("backup-restore-preview"), "superseded preview returned");
+          assert.ok(!byTestId("backup-restore-board"));
+          assert.ok(isDisabled(button("Apply backup to RAM")));
+        } else if (scenario === "disconnect") {
+          // The file is still selected. Offline preview is allowed, Apply is not.
+          assert.equal(visibleText(byTestId("backup-restore-filename")!), "File: first.txt");
+          assert.match(visibleText(byTestId("backup-restore-commands")!), /set rate_max_roll 900/);
+          assert.ok(isDisabled(button("Apply backup to RAM")));
+          assert.ok(!byTestId("backup-restore-match-limit"));
+          r.ctx.connectionStatus = "connected";
+          r.render();
+          assert.ok(await waitFor(() => !!byTestId("backup-restore-match-limit") && !isDisabled(button("Apply backup to RAM"))));
+        } else {
+          assert.equal(visibleText(byTestId("backup-restore-filename")!), "File: " + name);
+          const commands = visibleText(byTestId("backup-restore-commands")!);
+          assert.match(commands, /set rate_max_roll 910/);
+          assert.doesNotMatch(commands, /set rate_max_roll 900/);
+          assert.ok(!isDisabled(button("Apply backup to RAM")));
+        }
+        assert.deepEqual(r.fw.log.filter(line => !["status", "storage", "version"].includes(line)), []);
+      } finally {
+        await r.done();
+      }
+    });
+  }
+
   for (const phase of ["preview", "apply"]) {
     for (const result of ["failed", "missing", "unknown", "other-board"]) {
       await test(`fresh identity: ${phase} refuses ${result} despite a cached match`, async () => {
