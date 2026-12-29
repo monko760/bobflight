@@ -134,7 +134,7 @@ export class ResponseCollector {
       const message = request
         ? "Incomplete " + request + " response: terminator missing (" + this.endMarker +
           "). Reconnect for a fresh report. Verify any pending changes before repeating an action."
-        : this.endMarker ? "Incomplete response: terminator missing (" + this.endMarker + ")"
+        : this.endMarker ? "Incomplete sensor response: terminator missing"
         : "CLI command timed out with empty response";
       this.reject(new Error(message));
       return;
