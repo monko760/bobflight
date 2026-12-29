@@ -10,7 +10,7 @@
 import assert from "node:assert/strict";
 import { flushSync } from "react-dom";
 import { createRoot, type Root } from "react-dom/client";
-import type { ReactElement } from "react";
+import { act, type ReactElement } from "react";
 import { installFakeDom, type FakeElement } from "./fixtures/fakeDom";
 import { StoragePanel } from "../src/components/StoragePanel";
 import { STORAGE_BUSY_TEXT, STORAGE_BUSY_RETRIES, STORAGE_BUSY_RETRY_MS, STORAGE_SAVE_OUTCOME_UNKNOWN_TEXT, runStorageGated, StorageBusyError, StorageCancelledError, describeStorageError } from "../src/components/storageSequence";
@@ -739,7 +739,16 @@ async function main() {
   await test("Ports page: a first read that times out in the FIFO (isGateNotSent) says nothing was sent, is not retried and is not shown as an FC error", async () => {
     const r = await rig();
     const held = r.holdGate(GATE_QUEUE_TIMEOUT_MS + 400);
-    r.render(<PortsPage />);
+    // Flush the Ports pending state before StoragePanel's deferred auto-read can queue too.
+    const env = globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT?: boolean };
+    const prior = env.IS_REACT_ACT_ENVIRONMENT;
+    env.IS_REACT_ACT_ENVIRONMENT = true;
+    try { act(() => r.render(<PortsPage />)); }
+    finally {
+      if (prior === undefined) delete env.IS_REACT_ACT_ENVIRONMENT;
+      else env.IS_REACT_ACT_ENVIRONMENT = prior;
+    }
+    assert.equal(r.commands.queued, 1, "only the initial Ports read is waiting");
     assert.ok(await waitFor(() => pageText().includes(SNAPSHOT_NOT_SENT_TEXT), GATE_QUEUE_TIMEOUT_MS + 300), pageText().slice(0, 600));
     assert.ok(!/request not sent|timed out after/.test(pageText()), "the gate's raw text is never shown");
     await held; await sleep(100);
@@ -976,6 +985,45 @@ async function main() {
     assert.ok(isDisabled(button("Save to controller")), "Save disabled");
     assert.equal(r.fw.saveReply(), "save failed: newer_settings\r\n", "mock FW refuses like persist.c");
     assert.equal(r.fw.storedSchema, "14");
+    await r.done();
+  });
+
+  await test("Sensors storage recovery keeps the last report labelled until a successful refresh", async () => {
+    const r = await rig();
+    const render = (blocked: boolean) => r.render(<StoragePanel sensorReview requiredScope="accel_calibration" blocked={blocked} />);
+    const warning = () => shown("storage-last-known") ?? "";
+    const reason = () => shown("restart-reason") ?? "";
+    render(false);
+    assert.ok(await waitFor(() => loaded() && !isDisabled(button("Save to controller"))));
+    const original = storageStatus(), reads = r.fw.count("storage");
+    assert.match(reason(), /no unsaved changes/);
+    render(true);
+    r.fw.markDirty();
+    const real = r.host.runStorageSequence!;
+    let refused = 0;
+    r.host.runStorageSequence = async () => { refused++; throw new GateBusyError(); };
+    render(false);
+    assert.ok(await waitFor(() => refused === STORAGE_BUSY_RETRIES + 1 && !isDisabled(button("Save to controller")), 6000));
+    assert.equal(r.fw.count("storage"), reads);
+    assert.equal(storageStatus(), original);
+    assert.equal(storageError(), null);
+    assert.match(warning(), /last known.*busy/i);
+    assert.equal(shown("accel-cal-saved-line"), null, "no stale calibration claim");
+    assert.match(reason(), /unknown/);
+    assert.ok(!reason().includes("no unsaved changes"));
+    assert.ok(isDisabled(button("Restart board")));
+
+    r.host.runStorageSequence = real;
+    render(true);
+    assert.match(warning(), /last known/i);
+    render(false);
+    assert.match(warning(), /last known/i);
+    assert.ok(await waitFor(() => storageStatus().includes("· dirty ·") && !warning()));
+    assert.match(reason(), /Unsaved controller settings/);
+    assert.ok(shown("accel-cal-saved-line"), "fresh storage details visible again");
+    assert.equal(r.fw.count("storage"), reads + 1);
+    assert.equal(r.fw.count("save"), 0);
+    assert.ok(isDisabled(button("Restart board")));
     await r.done();
   });
 
