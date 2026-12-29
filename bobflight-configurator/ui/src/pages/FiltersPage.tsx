@@ -516,7 +516,7 @@ export function FiltersPage() {
           {fcRead && supported && notchPartial && " Gyro notch activity report incomplete or unavailable."}
         </p>
         {notchSnap.notRead && <p className="fail" data-testid="notch-not-read">{notchSnap.notRead}</p>}
-        <table>
+        <FilterTable label="Manual gyro notches">
           <thead>
             <tr>
               <th scope="col">Notch</th><th scope="col">Enabled</th>
@@ -574,7 +574,7 @@ export function FiltersPage() {
               );
             })}
           </tbody>
-        </table>
+        </FilterTable>
         {notchFcLine && <p className="fail" data-testid="notch-fc-line">{notchFcLine}</p>}
       </fieldset>
 
@@ -612,8 +612,10 @@ export function FiltersPage() {
             <code data-rpm="motor_poles">{rpm.motorPoles}</code>
           </div>
         </div>
-        <table>
-          <caption>Last RPM report · The rate-limited count does not show which individual notches are active.</caption>
+        <p className="muted" id="rpm-report-note">
+          Last RPM report · The rate-limited count does not show which individual notches are active.
+        </p>
+        <FilterTable label="Last RPM report" describedBy="rpm-report-note">
           <thead>
             <tr><th>Filter rate (Hz)</th><th>Rate-limited harmonics</th><th>Filter active</th><th>Filter reason</th></tr>
           </thead>
@@ -625,13 +627,13 @@ export function FiltersPage() {
               <td><code>{rpm.reason}</code></td>
             </tr>
           </tbody>
-        </table>
+        </FilterTable>
         {rpm.bidirOff && (
           <p className="banner-warn" data-testid="rpm-bidir-off">
             Bidirectional DShot is off, so no motor is tracked. See the Motors tab to enable it; this page never enables it.
           </p>
         )}
-        <table>
+        <FilterTable label="Tracked frequencies by motor">
           <thead>
             <tr><th>Motor</th><th>Tracked (Hz)</th></tr>
           </thead>
@@ -643,7 +645,7 @@ export function FiltersPage() {
               </tr>
             ))}
           </tbody>
-        </table>
+        </FilterTable>
         {rpmHint && <p className="fail" data-testid="rpm-hint">{rpmHint}</p>}
         {rpmFcLine && <p className="fail" data-testid="rpm-fc-line">{rpmFcLine}</p>}
       </fieldset>
@@ -679,6 +681,18 @@ export function FiltersPage() {
       {saveBlocked && !readErr && !settingsBusy?.final && (
         <button type="button" onClick={() => void load()}>Read again</button>
       )}
+    </div>
+  );
+}
+
+function FilterTable({ label, describedBy, children }: {
+  label: string;
+  describedBy?: string;
+  children: React.ReactNode;
+}) {
+  return (
+    <div className="filter-table-scroll" role="region" aria-label={label} tabIndex={0}>
+      <table aria-label={label} aria-describedby={describedBy}>{children}</table>
     </div>
   );
 }
