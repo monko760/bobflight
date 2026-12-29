@@ -10,7 +10,7 @@
 import assert from "node:assert/strict";
 import { flushSync } from "react-dom";
 import { createRoot, type Root } from "react-dom/client";
-import type { ReactElement } from "react";
+import { act, type ReactElement } from "react";
 import { installFakeDom, type FakeElement } from "./fixtures/fakeDom";
 import { StoragePanel } from "../src/components/StoragePanel";
 import { STORAGE_BUSY_TEXT, STORAGE_BUSY_RETRIES, STORAGE_BUSY_RETRY_MS, STORAGE_SAVE_OUTCOME_UNKNOWN_TEXT, runStorageGated, StorageBusyError, StorageCancelledError, describeStorageError } from "../src/components/storageSequence";
@@ -739,7 +739,16 @@ async function main() {
   await test("Ports page: a first read that times out in the FIFO (isGateNotSent) says nothing was sent, is not retried and is not shown as an FC error", async () => {
     const r = await rig();
     const held = r.holdGate(GATE_QUEUE_TIMEOUT_MS + 400);
-    r.render(<PortsPage />);
+    // Flush the Ports pending state before StoragePanel's deferred auto-read can queue too.
+    const env = globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT?: boolean };
+    const prior = env.IS_REACT_ACT_ENVIRONMENT;
+    env.IS_REACT_ACT_ENVIRONMENT = true;
+    try { act(() => r.render(<PortsPage />)); }
+    finally {
+      if (prior === undefined) delete env.IS_REACT_ACT_ENVIRONMENT;
+      else env.IS_REACT_ACT_ENVIRONMENT = prior;
+    }
+    assert.equal(r.commands.queued, 1, "only the initial Ports read is waiting");
     assert.ok(await waitFor(() => pageText().includes(SNAPSHOT_NOT_SENT_TEXT), GATE_QUEUE_TIMEOUT_MS + 300), pageText().slice(0, 600));
     assert.ok(!/request not sent|timed out after/.test(pageText()), "the gate's raw text is never shown");
     await held; await sleep(100);
