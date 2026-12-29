@@ -124,9 +124,14 @@ function reportToken(key: string, v: string): string | null {
  */
 export function parseRpmFilterReport(raw: string): RpmFilterReportResult {
   const ls = lines(raw);
-  if (ls.length >= 1 && /^unknown\b.*try help$/.test(ls[0]) && !ls.includes("rpm_filter_api: 1")) return { kind: "unsupported" };
-  const s = ls.indexOf("rpm_filter_api: 1"), e = ls.lastIndexOf("rpm_filter_end: 1");
-  if (s < 0 || e < s) return { kind: "malformed", raw: String(raw).trim() };
+  // Keep field parsing tolerant, but never combine data from separate frames.
+  const markers = ls.filter((line) => /^(?:filters|rpm_filter)_(?:api|end)\b/i.test(line));
+  const unsupported = ls.length > 0 && /^unknown\b.*try help$/.test(ls[0]);
+  if (unsupported && markers.length === 0) return { kind: "unsupported" };
+  if (unsupported || markers.length !== 2 || markers[0] !== "rpm_filter_api: 1" || markers[1] !== "rpm_filter_end: 1") {
+    return { kind: "malformed", raw: String(raw).trim() };
+  }
+  const s = ls.indexOf(markers[0]), e = ls.indexOf(markers[1]);
   const seen = new Map<string, string>(), dup = new Set<string>();
   for (const l of ls.slice(s + 1, e)) {
     const m = /^([a-z0-9_]+): (\S+)$/.exec(l);

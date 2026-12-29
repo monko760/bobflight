@@ -64,6 +64,23 @@ async function main(){
   assert.deepEqual(parseFiltersReport('unknown — try help\r\n'),{kind:'unsupported'});
   assert.equal(parseFiltersReport('filters_api: 1\r\n').kind,'malformed');
  });
+ await test('report: reject mixed frames and malformed boundaries without merging partial fields',()=>{
+  const open='filters_api: 1', close='filters_end: 1';
+  const first=[open,'gyro_notch1_active: yes',close], second=[open,'gyro_notch1_reason: off',close];
+  const partial=parseFiltersReport(first.join('\n')).report.notches[1];
+  assert.deepEqual([partial.active,partial.reason],['yes',null]);
+  for(const lines of [
+   [...first,...second], [open,...first,close], [open,...first], [...first,close],
+   [close,...first], [...first,open], [close,open], [close], [open],
+   [open,'filters_api: 2',close], [open,'filters_end: 0',close],
+   [open,'filters_api:1',close], [open,'filters_end: 1 extra',close],
+   [open,'rpm_filter_api: 1','rpm_filter_end: 1',close],
+   ['unknown — try help',...first], ['unknown — try help',close],
+  ]){
+   const raw=lines.join('\r\n')+'\r\n';
+   assert.deepEqual(parseFiltersReport(raw),{kind:'malformed',raw:raw.trim()},raw);
+  }
+ });
  await test('row view: off keeps the cutoff, older FC is unknown (never 0/off), tokens verbatim',()=>{
   const rep=parseFiltersReport(report({r1:'guard-fallback'}));
   const off=notchRowView(1,val('0'),val('150'),rep);
