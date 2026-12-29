@@ -1,3 +1,4 @@
+import { PageStateHeader } from "../components/PageStateHeader";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useHost } from "../hooks/useHost";
 import { canSaveStorage, SETTINGS_KEYS, type SettingsKey } from "../protocol";
@@ -455,16 +456,28 @@ export function FiltersPage() {
 
   return (
     <div className="panel filters-page">
-      <div className="filters-heading">
-        <h2>Filters</h2>
-        <div role="status" className="filters-state">
+      <PageStateHeader title="Filters" status={<>
           <span className="badge">{linkLabel}</span>
           {connected && <span data-testid="filters-read-state">{readState}</span>}
           {connected && ready && (
             <strong>{saving ? "Saving…" : saveBlocked ? "Reload required" : pageDirty ? "Unsaved edits" : "No local edits"}</strong>
           )}
-        </div>
-      </div>
+      </>} actions={<>
+        <button type="button" className="primary" disabled={!canSave} onClick={() => void onSave()}>
+          Save
+        </button>
+        <button type="button" className="ghost" disabled={!connected} onClick={onReload}>
+          Reload{pageDirty ? " (discard edits)" : ""}
+        </button>
+        <ScopedDefaults
+          host={host}
+          group="filters"
+          onReread={load}
+          savedRevision={savedRev}
+          pageDirty={pageDirty}
+          disabled={!!settingsBusy || !ready || postFlashGate || saving}
+        />
+      </>} />
       {!connected && (
         <p className="banner-warn" data-testid="filters-disconnected">
           {linkLabel}. Filter settings are not loaded. See the Connect page.
@@ -659,22 +672,6 @@ export function FiltersPage() {
           Other keys include <code>rpm_filter_harmonics</code>, <code>rpm_filter_min_hz</code> and <code>motor_poles</code>.</p>
       </details>
 
-      <div className="row" style={{ marginTop: "1rem" }}>
-        <button type="button" className="primary" disabled={!canSave} onClick={() => void onSave()}>
-          Save
-        </button>
-        <button type="button" className="ghost" disabled={!connected} onClick={onReload}>
-          Reload{pageDirty ? " (discard edits)" : ""}
-        </button>
-        <ScopedDefaults
-          host={host}
-          group="filters"
-          onReread={load}
-          savedRevision={savedRev}
-          pageDirty={pageDirty}
-          disabled={!!settingsBusy || !ready || postFlashGate || saving}
-        />
-      </div>
       {ready && fcRead && <AccelCalSavedNote raw={notchSnap.storageRaw ?? ""} />}
       {msg && <p className="muted">Last reply: {msg}</p>}
       {err && <p className="fail" data-testid="save-error">{err}</p>}

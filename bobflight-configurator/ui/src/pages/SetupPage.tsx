@@ -1,4 +1,6 @@
 /* Copyright 2026 Robert Leclercq — SPDX-License-Identifier: Apache-2.0 */
+import { Dock } from "../components/ActionDock";
+import { StoragePanel } from "../components/StoragePanel";
 import { Fragment, useEffect, useMemo, useState } from "react";
 import { useHost } from "../hooks/useHost";
 import {
@@ -38,7 +40,21 @@ const SETUP_STATUS_FIELDS = [
 
 type SetupStatusField = (typeof SETUP_STATUS_FIELDS)[number];
 
-export function SetupPage() {
+export function SetupPage({onRestoreBusy}: {onRestoreBusy?: (busy: boolean) => void} = {}) {
+  const [storage, setStorage] = useState(false);
+  const [pending, setPending] = useState(false);
+  // Only one view is mounted. Returning to the overview reads fresh values
+  // after a restore instead of leaving its loop selector on a stale snapshot.
+  if (storage) return <div className="panel setup-storage">
+    <h2>Setup · Storage &amp; backups</h2>
+    <button type="button" className="ghost" disabled={pending} onClick={() => setStorage(false)}>Back to Setup</button>
+    <p>Review the controller report before saving. Restore applies supported settings to RAM. Reopen the relevant page to check them.</p>
+    <StoragePanel home onPending={setPending} onRestoreBusy={onRestoreBusy} />
+  </div>;
+  return <SetupOverview openStorage={() => setStorage(true)} />;
+}
+
+function SetupOverview({openStorage}: {openStorage: () => void}) {
   const {
     host,
     connectionStatus,
@@ -177,6 +193,28 @@ export function SetupPage() {
   return (
     <div className="panel">
       <h2>Setup</h2>
+      <Dock slot="actions">
+        <div className="page-state-actions" role="group" aria-label="Loop-rate actions">
+          <button
+            type="button"
+            className="primary"
+            disabled={!loopSelectorEnabled}
+            onClick={() => void runLoopRateAction(() => saveLoopRate(host, loopSetting))}
+          >
+            Save loop rate
+          </button>
+          <button
+            type="button"
+            className="ghost"
+            disabled={!connected || busy || postFlashGate}
+            onClick={() => void runLoopRateAction(() => readLoopRateSetting(host))}
+          >
+            Re-read loop rate
+          </button>
+        </div>
+      </Dock>
+      <button type="button" className="ghost" disabled={busy} onClick={openStorage}>Storage &amp; backups</button>
+      <span className="muted"> Export, compare and restore settings.</span>
       <p className="muted">
         Phase A setup: CLI version, board status, honest calibrate gate and
         fail-closed arming blockers. Defaults are per tab (PID, Rates, Filters).
@@ -290,22 +328,6 @@ export function SetupPage() {
               ))}
             </select>
           </label>
-          <button
-            type="button"
-            className="primary"
-            disabled={!loopSelectorEnabled}
-            onClick={() => void runLoopRateAction(() => saveLoopRate(host, loopSetting))}
-          >
-            Save loop rate
-          </button>
-          <button
-            type="button"
-            className="ghost"
-            disabled={!connected || busy || postFlashGate}
-            onClick={() => void runLoopRateAction(() => readLoopRateSetting(host))}
-          >
-            Re-read
-          </button>
         </div>
         <div className="status-grid" style={{ marginTop: "0.5rem" }}>
           <div className="status-card">

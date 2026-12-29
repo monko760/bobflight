@@ -170,13 +170,13 @@ export function BeeperPage() {
         actions={live && draft && (
           <>
             <button type="button" className="primary" disabled={!canSave} onClick={() => void save()}>Save</button>
-            <button type="button" disabled={busy || !connected} onClick={() => void load()}>Reload controller</button>
+            <button type="button" className="ghost" disabled={busy || !connected} onClick={() => void load()}>Reload controller</button>
           </>
         )}
       />
       <p className="muted">
         {live
-          ? "Save writes beacon edits to the controller. Reload controller replaces the draft. Controller storage is shown separately."
+          ? "Save writes beacon edits to the controller. Reload controller replaces the draft. Save applied settings stores only changes already on the controller."
           : "The DShot beacon plays a tone on the motors while disarmed. It is available only on firmware that advertises the beacon."}
       </p>
 
