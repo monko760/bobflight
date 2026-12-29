@@ -121,6 +121,80 @@ function profileOneOnly(raw: string): string {
 }
 
 async function main() {
+  for (const phase of ["preview", "apply"]) {
+    for (const result of ["failed", "missing", "unknown", "other-board"]) {
+      await test(`fresh identity: ${phase} refuses ${result} despite a cached match`, async () => {
+        const r = await rig();
+        const original = r.host.getStatus.bind(r.host);
+        let reads = 0, attempts = 0;
+        r.host.sendBackupCommand = async () => { attempts++; throw new Error("unexpected dispatch"); };
+        r.host.getStatus = async () => {
+          reads++;
+          if (phase === "apply" && reads === 1) return original();
+          if (result === "failed") throw new Error("synthetic status failure");
+          return { ...await original(), board: result === "missing" ? undefined : result };
+        };
+        r.render();
+        assert.ok(await waitFor(() => /Controller flash/.test(pageText())));
+        const raw = emptyDiff.replace("# config_end: 1", "set rate_max_roll 900\n# config_end: 1");
+        await pick(raw);
+        if (phase === "apply") {
+          assert.match(pageText(), /Board match:/);
+          assert.equal(visibleText(byTestId("backup-restore-match-limit")!).trim(), "A board ID match does not verify the physical revision, firmware compatibility or migration from another configurator.");
+          click("Apply backup to RAM");
+          assert.ok(await waitFor(() => !!byTestId("backup-identity-error")));
+        }
+        assert.equal(reads, phase === "preview" ? 1 : 2);
+        assert.doesNotMatch(pageText(), /Board match:/);
+        assert.match(pageText(), /could not be verified|does not match|identity conflict/);
+        assert.ok(isDisabled(button("Apply backup to RAM")));
+        assert.equal(byTestId("backup-restore-match-limit"), null);
+        assert.equal(attempts, 0);
+        assert.deepEqual(r.fw.log.filter(line => !["status", "storage", "version"].includes(line)), []);
+        await r.done();
+      });
+    }
+  }
+
+  await test("fresh identity: a late match cannot replace a newer refusal", async () => {
+    const r = await rig();
+    const original = r.host.getStatus.bind(r.host);
+    const reply = await original();
+    let release!: () => void;
+    const hold = new Promise<void>(resolve => { release = resolve; });
+    let reads = 0;
+    r.host.getStatus = async () => {
+      if (++reads === 1) { await hold; return reply; }
+      if (reads === 2) throw new Error("synthetic failure");
+      return original();
+    };
+    r.render();
+    assert.ok(await waitFor(() => /Controller flash/.test(pageText())));
+    const raw = emptyDiff.replace("# config_end: 1", "set rate_max_roll 900\n# config_end: 1");
+    const pending = pick(raw);
+    assert.ok(await waitFor(() => reads === 1 && !!byTestId("backup-restore-checking")));
+    assert.equal(byTestId("backup-restore-match-limit"), null);
+    assert.ok(isDisabled(button("Apply backup to RAM")));
+    r.ctx.connectionStatus = "disconnected";
+    r.render();
+    await pending;
+    r.ctx.connectionStatus = "connected";
+    r.render();
+    assert.ok(await waitFor(() => reads === 2 && /could not be verified/.test(pageText())));
+    release();
+    await sleep(50);
+    assert.doesNotMatch(pageText(), /Board match:/);
+    assert.ok(isDisabled(button("Apply backup to RAM")));
+    assert.equal(byTestId("backup-restore-match-limit"), null);
+    await pick(raw, "fresh.txt");
+    assert.equal(visibleText(byTestId("backup-restore-match-limit")!).trim(), "A board ID match does not verify the physical revision, firmware compatibility or migration from another configurator.");
+    assert.equal(reads, 3);
+    assert.match(pageText(), /Board match:/);
+    assert.ok(!isDisabled(button("Apply backup to RAM")));
+    assert.deepEqual(r.fw.log.filter(line => !["status", "storage", "version"].includes(line)), []);
+    await r.done();
+  });
+
   await test("preview card shows filename, kind, identity, commands, and honest notes; empty diff disables Apply", async () => {
     const r = await rig();
     r.render();
@@ -133,6 +207,7 @@ async function main() {
     assert.match(pageText(), /Board: mock-board/);
     assert.match(pageText(), /Firmware: 0.1.0-skeleton/);
     assert.match(pageText(), /Schema: 14/);
+    assert.equal(visibleText(byTestId("backup-restore-match-limit")!).trim(), "A board ID match does not verify the physical revision, firmware compatibility or migration from another configurator.");
     assert.match(pageText(), new RegExp(`${parsed.commands.length} commands will be sent`));
     for (const line of parsed.commands) assert.ok(visibleText(byTestId("backup-restore-commands")!).includes(line), line);
     assert.match(pageText(), /calibration is not replayed/);
@@ -152,6 +227,7 @@ async function main() {
     assert.ok(await waitFor(() => /Controller flash/.test(pageText())));
     const dump = (await r.host.sendCommand("dump all")).replace("# board: mock-board", "# board: kakute_f7_hdv");
     await pick(dump, "foreign.txt");
+    assert.equal(byTestId("backup-restore-match-limit"), null);
     assert.match(pageText(), /kakute_f7_hdv/);
     assert.match(pageText(), /mock-board/);
     assert.ok(isDisabled(button("Apply backup to RAM")));
@@ -336,6 +412,7 @@ async function main() {
     const dump = emptyDiff.replace("# kind: diff", "# kind: dump").replace("# config_end: 1", "set rate_max_roll 900\n# config_end: 1");
     await pick(dump, "later-connect.txt");
     assert.match(pageText(), /not connected|could not be verified/);
+    assert.equal(byTestId("backup-restore-match-limit"), null);
     assert.ok(isDisabled(button("Apply backup to RAM")));
     r.ctx.connectionStatus = "connected";
     r.ctx.status = parseStatus(await r.host.sendCommand("status"));
@@ -352,9 +429,11 @@ async function main() {
     const dump = await r.host.sendCommand("dump all");
     await pick(dump, "board-change.txt");
     assert.match(pageText(), /Board match: backup mock-board matches connected mock-board/);
+    assert.equal(visibleText(byTestId("backup-restore-match-limit")!).trim(), "A board ID match does not verify the physical revision, firmware compatibility or migration from another configurator.");
     r.ctx.status = { ...(r.ctx.status as object), board: "kakute_f7_hdv" };
     r.render();
     assert.ok(await waitFor(() => /does not match connected board kakute_f7_hdv|backup mock-board does not match/.test(pageText()) || /kakute_f7_hdv/.test(pageText()), 4000), pageText());
+    assert.equal(byTestId("backup-restore-match-limit"), null);
     assert.ok(isDisabled(button("Apply backup to RAM")), pageText());
     await r.done();
   });

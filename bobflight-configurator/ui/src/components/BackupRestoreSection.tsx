@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: Apache-2.0 */
-import { useEffect, useRef, useState } from "react";
+import { useLayoutEffect, useEffect, useRef, useState } from "react";
 import { useHost } from "../hooks/useHost";
 import {
   parseBackupFile,
@@ -41,8 +41,12 @@ export function BackupRestoreSection({
   const [parsed, setParsed] = useState<ParsedBackupFile | null>(null);
   const [parseError, setParseError] = useState("");
   const [storage, setStorage] = useState<StorageSnapshot | null>(null);
-  const [connectedBoard, setConnectedBoard] = useState<string | null>(status?.board ?? null);
+  // Undefined while checking, null on failure. Never authorize from the context cache.
+  const [connectedBoard, setConnectedBoard] = useState<string | null | undefined>(null);
+  const [identityError, setIdentityError] = useState("");
+  const identityEpoch = useRef(0);
   const [running, setRunning] = useState(false);
+  const checking = connected && !!parsed && (connectedBoard === undefined || (running && connectedBoard === null));
   const [progress, setProgress] = useState("");
   const [result, setResult] = useState("");
   const [error, setError] = useState("");
@@ -52,38 +56,10 @@ export function BackupRestoreSection({
   const onRunningChangeRef = useRef(onRunningChange);
   onRunningChangeRef.current = onRunningChange;
 
-  async function refreshLive() {
-    if (host.getConnectionStatus() !== "connected") {
-      setStorage(null);
-      setConnectedBoard(null);
-      return;
-    }
-    try {
-      const raw = await host.sendCommand("storage");
-      setStorage(parseStorage(raw));
-    } catch {
-      setStorage(null);
-    }
-    if (status?.board) {
-      setConnectedBoard(status.board);
-      return;
-    }
-    try {
-      const version = await host.getVersion();
-      const id = parseBoardIdentity(version.endsWith("\r\n") ? version : `${version}\r\n`);
-      if (boardIdentityComplete(id) && id.board_id.kind === "value") {
-        setConnectedBoard(id.board_id.token);
-        return;
-      }
-    } catch {
-      /* fall through to status board */
-    }
-    try {
-      const live = await host.getStatus();
-      setConnectedBoard(live.board ?? null);
-    } catch {
-      setConnectedBoard(status?.board ?? null);
-    }
+  async function refreshStorage(epoch: number) {
+    if (host.getConnectionStatus() !== "connected") return;
+    const next = await host.sendCommand("storage").then(parseStorage).catch(() => null);
+    if (identityEpoch.current === epoch) setStorage(next);
   }
 
   useEffect(() => {
@@ -100,17 +76,39 @@ export function BackupRestoreSection({
     };
   }, [host, connected]);
 
-  useEffect(() => {
-    if (!connected) {
-      setStorage(null);
-      setConnectedBoard(null);
-      return;
+  useLayoutEffect(() => {
+    const epoch = ++identityEpoch.current;
+    setConnectedBoard(null);
+    setIdentityError("");
+    if (!connected) setStorage(null);
+    if (!connected || !parsed) return;
+    setConnectedBoard(undefined);
+    async function checkPreview() {
+      await refreshStorage(epoch);
+      if (epoch !== identityEpoch.current) return;
+      let expected = status?.board;
+      if (!expected) {
+        try {
+          const version = await host.getVersion();
+          const id = parseBoardIdentity(version.endsWith("\r\n") ? version : `${version}\r\n`);
+          if (boardIdentityComplete(id) && id.board_id.kind === "value") expected = id.board_id.token;
+        } catch { /* A fresh status is still required. */ }
+      }
+      if (epoch !== identityEpoch.current) return;
+      const report = await host.getStatus().catch(() => null);
+      if (epoch !== identityEpoch.current) return;
+      const board = report?.board?.trim();
+      if (expected && board && expected.trim() !== board) {
+        setIdentityError(`Board identity conflict: previously reported ${expected}, current status ${board}. Select the backup again after checking the connection.`);
+        setConnectedBoard(null);
+      } else {
+        setConnectedBoard(host.getConnectionStatus() === "connected" && board ? board : null);
+      }
     }
-    if (status?.board) setConnectedBoard(status.board);
-    if (parsed) void refreshLive();
-    // refreshLive reads the current host/status; parsed is included so a file picked
-    // while disconnected re-checks the board as soon as a connection appears.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+    void checkPreview().catch(() => {
+      if (epoch === identityEpoch.current) setConnectedBoard(null);
+    });
+    return () => { ++identityEpoch.current; };
   }, [host, connected, status?.board, parsed]);
 
   async function onFile(file: File | undefined) {
@@ -123,7 +121,6 @@ export function BackupRestoreSection({
     try {
       const raw = await file.text();
       setParsed(parseBackupFile(raw));
-      await refreshLive();
     } catch (e) {
       setParseError(e instanceof Error ? e.message : String(e));
     }
@@ -160,7 +157,7 @@ export function BackupRestoreSection({
           commandCount: 1,
         })
       : null;
-  const applyDisabled = blocked || running || !parsed || !!parseError || !!refusal || !host.sendBackupCommand;
+  const applyDisabled = checking || blocked || running || !parsed || !!parseError || !!refusal || !host.sendBackupCommand;
 
   async function apply() {
     if (!parsed || applyDisabled) return;
@@ -175,27 +172,33 @@ export function BackupRestoreSection({
     setProgress("");
     setResult("");
     setError("");
+    const epoch = identityEpoch.current;
+    let attempted = false;
+    setConnectedBoard(null);
     try {
       let liveStorage = storage;
-      let liveBoard = connectedBoard;
       try {
         liveStorage = parseStorage(await host.sendCommand("storage"));
-        if (mounted.current) setStorage(liveStorage);
+        if (epoch === identityEpoch.current) setStorage(liveStorage);
       } catch {
         liveStorage = null;
-        if (mounted.current) setStorage(null);
+        if (epoch === identityEpoch.current) setStorage(null);
       }
-      try {
-        const live = await host.getStatus();
-        liveBoard = live.board ?? liveBoard;
-        if (mounted.current) setConnectedBoard(liveBoard);
-      } catch {
-        /* keep the last verified board */
+      if (epoch !== identityEpoch.current || cancel.current) return;
+      const report = await host.getStatus().catch(() => null);
+      if (epoch !== identityEpoch.current || cancel.current) return;
+      const liveBoard = host.getConnectionStatus() === "connected" ? report?.board?.trim() || null : null;
+      setConnectedBoard(liveBoard);
+      const identity = matchBackupBoard(parsed.board, liveBoard);
+      if (!identity.ok) {
+        setIdentityError("Board check failed before Apply. Select the backup again to recheck.");
+        return;
       }
       let rebootNeeded = false;
       // Planned again from the scope read just now: another board may be connected.
       const live = planRestoreCommands(parsed.commands, liveStorage?.scope);
       if (live.refusal) { if (mounted.current) setError(live.refusal); return; }
+      attempted = true;
       const outcome = await runRestoreSequence({
         send: async (cmd) => {
           const reply = await host.sendBackupCommand!(cmd, { signal: abort.current?.signal });
@@ -238,7 +241,9 @@ export function BackupRestoreSection({
       }
       onRunningChangeRef.current?.(false);
       if (!mounted.current) return;
-      await refreshLive();
+      if (!attempted || epoch !== identityEpoch.current) return;
+      await refreshStorage(epoch);
+      if (epoch !== identityEpoch.current) return;
       onStorageChanged?.();
       await onRestored?.();
     }
@@ -248,7 +253,7 @@ export function BackupRestoreSection({
     <section aria-label="Backup restore" className="panel" data-testid="backup-restore" style={{ marginTop: "1rem" }}>
       <h3>Restore settings from a backup</h3>
       <p className="muted">
-        Choose a BobFlight <code>diff all</code> or <code>dump all</code> text export. Nothing is sent until you review the preview and click Apply.
+        Choose a BobFlight <code>diff all</code> or <code>dump all</code> text export. Preview reads storage and board status. No settings are sent before Apply.
       </p>
       <label htmlFor="backup-restore-file">Backup file (.txt)</label>
       <input
@@ -294,12 +299,15 @@ export function BackupRestoreSection({
           </pre>
         </div>
       )}
-      {parsed && board && (
+      {identityError && <p role="alert" data-testid="backup-identity-error">{identityError}</p>}
+      {checking && <p role="status" data-testid="backup-restore-checking">Checking current board identity...</p>}
+      {parsed && board && !checking && (
         <p data-testid="backup-restore-board" role={board.ok ? "status" : "alert"}>
           {board.reason}
+          {board.ok && <span data-testid="backup-restore-match-limit"> A board ID match does not verify the physical revision, firmware compatibility or migration from another configurator.</span>}
         </p>
       )}
-      {refusal && parsed && (
+      {refusal && parsed && !checking && (
         <p role="alert" data-testid="backup-restore-block">
           {refusal}
         </p>
