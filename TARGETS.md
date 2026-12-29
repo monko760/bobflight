@@ -6,9 +6,26 @@ This describes the modern BobFlight target architecture: shared MCU backends, bo
 
 The registry replaces the CMake board-name selection list and generates both the configurator catalog and protocol board-to-MCU map. The original registry foundation did not change firmware runtime. Subsequent [board-defined IMU orientation and calibration migration](bobflight-firmware/docs/imu-orientation.md) preserve unrelated aircraft settings; [explicit MCU backend selection and common HAL contracts](bobflight-firmware/docs/mcu-backends.md) preserve the existing F7 executable behavior. Arming/failsafe policy, PID timing, NVM layout and `diff all` / `save` remain unchanged. Existing targets remain for compatibility; this PR does not expand their hardware capabilities. The old `build-main.ps1` helper is unchanged.
 
-The STM32F722 entry describes the existing sensor-only backend. Its board definition explicitly advertises no motor output or SD logging. STM32F405 has a complete backend since Wave 3 Step 4 but no board in this repository uses it for a main image yet, and it has not run on hardware (see bobflight-firmware/docs/f405-flight-hal.md). STM32F411 and STM32H743 are planning entries with no toolchain and cannot produce hardware builds. Implemented MCU metadata means code exists, not that every peripheral or every board using that MCU is supported. Raspberry Pico is outside this architecture slice.
+Runtime receiver-routing refactoring, flipped/arbitrary sensor transforms and additional MCU driver implementations remain deferred. The four board-defined Z-axis quarter turns are implemented. Raspberry Pico remains outside this architecture. Remaining board-specific driver guards and the bounded existing F7 image validator are intentionally retained. Adding a new JSON definition alone does not port its drivers or authorize a hardware build as qualified.
 
-Runtime receiver-routing refactoring, flipped/arbitrary sensor transforms and additional MCU driver implementations remain deferred. The four board-defined Z-axis quarter turns are implemented. Remaining board-specific driver guards and the bounded existing F7 image validator are intentionally retained. Adding a new JSON definition alone does not port its drivers or authorize a hardware build as qualified.
+### Board registration and evidence
+
+At [`3e8adc4`](https://github.com/monko760/bobflight/commit/3e8adc46ce38a126a744b571080312f8287a1359), the [15 board definitions](bobflight-firmware/boards/) select 12 main images, two USB diagnostics and one host build. The YAML `support` field describes the intended scope of each profile. The [build recipes](bobflight-firmware/scripts/build_all_boards.py) determine which outputs to expect. Registration alone establishes neither a successful build nor physical compatibility.
+
+| MCU | YAML `support` | Expected output | Board IDs |
+| --- | --- | --- | --- |
+| STM32F405 | `development` | Main HEX | [`matek_f405_ctr`](bobflight-firmware/boards/matek_f405_ctr.yaml), [`matek_f405_se`](bobflight-firmware/boards/matek_f405_se.yaml), [`speedybee_f405_v3`](bobflight-firmware/boards/speedybee_f405_v3.yaml), [`speedybee_f405_v4`](bobflight-firmware/boards/speedybee_f405_v4.yaml) |
+| STM32F405 | `diagnostic` | USB diagnostic HEX only | [`custom_f405xg_usb`](bobflight-firmware/boards/custom_f405xg_usb.yaml), [`mltempf4`](bobflight-firmware/boards/mltempf4.yaml) |
+| STM32F722 | `sensor-only` | Main HEX | [`kakute_f7_mini_v3`](bobflight-firmware/boards/kakute_f7_mini_v3.yaml), [`matek_f722_mini`](bobflight-firmware/boards/matek_f722_mini.yaml), [`matek_f722_se`](bobflight-firmware/boards/matek_f722_se.yaml), [`tmotor_f7_v2`](bobflight-firmware/boards/tmotor_f7_v2.yaml) |
+| STM32F722 | `development` | Main HEX | [`matek_f722_px`](bobflight-firmware/boards/matek_f722_px.yaml) |
+| STM32F722 | `host-only` | Host simulation, no HEX | [`dummy`](bobflight-firmware/boards/dummy.yaml) |
+| STM32F745 | `development` | Main HEX | [`kakute_f7_hdv`](bobflight-firmware/boards/kakute_f7_hdv.yaml), [`kakute_f7_v15`](bobflight-firmware/boards/kakute_f7_v15.yaml), [`speedybee_f745_aio`](bobflight-firmware/boards/speedybee_f745_aio.yaml) |
+
+**Planned MCUs.** [STM32F411](bobflight-firmware/targets/mcus/stm32f411.json) and [STM32H743](bobflight-firmware/targets/mcus/stm32h743.json) have no registered toolchain or board definition. The [H743 foundation](bobflight-firmware/docs/BOARDS.md#stm32h743-foundation-scaffold-wave-3-step-6) covers a scaffold and synthetic tests only.
+
+**Unverified capability.** The [Matek F722-PX definition](bobflight-firmware/boards/matek_f722_px.yaml#L16-L20) declares `motor_output: true` while its build label says “no motor output.” The [generated catalog](bobflight-configurator/ui/src/targets/catalog.generated.json) repeats both values. The conflict remains unresolved. Do not infer output capability from the `development` label.
+
+**Historical build evidence.** [#142](https://github.com/monko760/bobflight/pull/142) and [#143](https://github.com/monko760/bobflight/pull/143) each reported 14 HEX files, including the two diagnostic images. These results apply to the revisions tested. This inventory establishes no fresh build result, hardware qualification or flight readiness.
 
 ## Source of truth
 
