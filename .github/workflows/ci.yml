@@ -348,8 +348,6 @@ jobs:
           npm --prefix ui run test:sd
       - name: SD download protocol layer (sd read helper on the CommandGate, CRC-32, FAT32 root reader, FW SD mock)
         run: npm --prefix protocol run test:sd-download
-      - name: Blackbox tab SD download render test (list, download, CRC retry, verbatim FW errors, cancel/disconnect/tab leave, counters)
-        run: npm --prefix ui run test:blackbox-download
       - name: Protocol smoke
         run: npm --prefix protocol run smoke
       - name: DFU flash model test
@@ -405,8 +403,6 @@ jobs:
           cmake -S ../bobflight-firmware -B ../bobflight-firmware/build-contract-matek -DBOBFLIGHT_BOARD=matek_f722_px
           cmake --build ../bobflight-firmware/build-contract-matek --target bobflight_host -j 4
           node ../.github/scripts/board-id-contract.cjs
-      - name: Board auto-detect (real gate, six mocks, busy retry, FlasherPage render)
-        run: npm --prefix ui run test:board-identity
       - name: Firmware gyro notch CLI (schema 8) to Filters tab notch contract
         run: node ../.github/scripts/gyro-notch-contract.cjs
       - name: Firmware status gyro_health / gyro_sat_count to Setup gyro sanity cards contract
@@ -525,8 +521,56 @@ jobs:
         run: npm --prefix ui run test:n12-pid-extras
       - name: P2 profiles protocol (profiles scope 34, real client allowlist, armed/bench refusal, fail-closed export parser, six-profile dump/diff restore round trip, restore plan for pre-P2 backups and firmware)
         run: npm --prefix protocol run test:p2-profiles
-      - name: P2 profile selectors on PID and Rates (full re-read after a switch, armed/bench/pending/post-flash gating, pre-P2 disabled and board swap with no profile commands, restored backup)
-        run: npm --prefix ui run test:p2-profiles
+      - name: Mock UI suites (Blackbox download, board identity, P2 profiles)
+        shell: bash
+        run: |
+          exec python3 -u - <<'PY'
+          import os, signal, subprocess, tempfile, time
+          from contextlib import suppress
+          from pathlib import Path
+
+          # Replace the step shell so runner signals reach the supervisor directly.
+          cancel = 0
+          def stop(sig, frame):
+              global cancel
+              cancel = cancel or sig
+
+          for sig in (signal.SIGINT, signal.SIGTERM, signal.SIGHUP):
+              signal.signal(sig, stop)
+
+          logs = Path(tempfile.mkdtemp(dir=os.environ["RUNNER_TEMP"], prefix="mock-ui."))
+          jobs = {}
+          try:
+              for suite in ("blackbox-download", "board-identity", "p2-profiles"):
+                  if cancel:
+                      break
+                  with (logs / suite).open("wb") as out:
+                      jobs[suite] = subprocess.Popen(
+                          ["npm", "--prefix", "ui", "run", "test:" + suite],
+                          start_new_session=True, stdout=out, stderr=subprocess.STDOUT)
+              while not cancel and any(p.poll() is None for p in jobs.values()):
+                  time.sleep(0.1)
+          finally:
+              # Cover partial launch failures too. Signal entire npm process groups.
+              if cancel or any(p.poll() is None for p in jobs.values()):
+                  for sig in (signal.SIGTERM, signal.SIGKILL):
+                      for p in jobs.values():
+                          with suppress(ProcessLookupError):
+                              os.killpg(p.pid, sig)
+                      if sig == signal.SIGTERM:
+                          time.sleep(0.5)
+                  for p in jobs.values():
+                      p.wait()
+              if cancel:
+                  print(f"::warning::Mock UI interrupted by signal {cancel}. Partial logs follow.")
+              for suite, p in jobs.items():
+                  print(f"::group::{suite} (exit {p.returncode})")
+                  print((logs / suite).read_text(errors="replace"), end="")
+                  print("::endgroup::")
+                  if p.returncode:
+                      print(f"::error::{suite} failed with exit {p.returncode}")
+          raise SystemExit(128 + cancel if cancel else int(any(p.returncode for p in jobs.values())))
+          PY
       - name: P3 Anti-Gravity and D-Min protocol (antigravity_dmin scope 35, real client allowlist, per-PID-profile keys, export parser, six-profile dump/diff restore, pre-P3 firmware)
         run: npm --prefix protocol run test:p3-antigravity-dmin
       - name: P3 Anti-Gravity and D-Min section on the PID tab (profile switch and restore reload, scientific notation, pre-P3 disabled and board swap with no P3 commands)
