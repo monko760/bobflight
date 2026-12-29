@@ -2,7 +2,8 @@
 const assert = require("node:assert/strict");
 const p = require("../dist");
 
-const fixture = (kind, extra = "", board = "kakute_f7_hdv", schema = "14") =>
+const fixture = (kind, extra = "", board = "kakute_f7_hdv", schema = "14",
+  scope = schema === "13" ? p.STORAGE_SCOPE_V13 : p.STORAGE_SCOPE_V14) =>
   [
     "# bobflight_config: 1",
     `# schema: ${schema}`,
@@ -10,7 +11,7 @@ const fixture = (kind, extra = "", board = "kakute_f7_hdv", schema = "14") =>
     "# firmware: test-fw",
     `# kind: ${kind}`,
     "# mode_count: 4",
-    `# scope: ${schema === "13" ? p.STORAGE_SCOPE_V13 : p.STORAGE_SCOPE_V14}`,
+    `# scope: ${scope}`,
     "# excludes: gyro_calibration",
     "# accel_calibrated: no",
     "# accel_bias: 0 0 0",
@@ -21,6 +22,47 @@ const fixture = (kind, extra = "", board = "kakute_f7_hdv", schema = "14") =>
     "# config_end: 1",
     "",
   ].filter((l, i, a) => l !== "" || i === a.length - 1).join("\n");
+
+// Synthetic native files only. Stop at the plan, before any transport or restore.
+for (const kind of ["diff", "dump"]) {
+  const parse = (lines, schema, scope) =>
+    p.parseBackupFile(fixture(kind, lines.join("\n"), "mock-board", schema, scope)).commands;
+  const globalLine = "set gyro_lpf_hz 200";
+  const rate = "set rate_max_roll 640";
+  const pid = "set pid_roll_p 0.0033";
+  const pitch = "set rate_max_pitch 620";
+  const selectRate = "set rate_profile 2";
+  const selectPid = "set pid_profile 3";
+
+  for (const [schema, scope] of [["13", p.STORAGE_SCOPE_V13], ["14", p.STORAGE_SCOPE_V14_N12]]) {
+    for (const selector of [selectRate, selectPid]) {
+      assert.throws(() => parse([selector], schema, scope), /profile selector/);
+    }
+    const lines = [globalLine, rate, pid, pitch];
+    const parsed = parse(lines, schema, scope);
+    assert.deepEqual(parsed, lines);
+    assert.deepEqual(p.planRestoreCommands(parsed, scope), { commands: lines, refusal: null });
+    assert.deepEqual(p.planRestoreCommands(parsed, p.STORAGE_SCOPE_V14), {
+      commands: [globalLine, "set rate_profile 1", rate, "set pid_profile 1", pid, pitch],
+      refusal: null,
+    });
+  }
+
+  for (const [lines, expected] of [
+    [[selectRate, rate, selectPid, pid], [selectRate, rate, selectPid, pid]],
+    [[selectRate, rate, pid], [selectRate, rate, "set pid_profile 1", pid]],
+    [[selectPid, pid, rate], [selectPid, pid, "set rate_profile 1", rate]],
+    [[selectRate, rate], [selectRate, rate]],
+  ]) {
+    const parsed = parse(lines, "14", p.STORAGE_SCOPE_V14);
+    assert.deepEqual(parsed, lines);
+    assert.deepEqual(p.planRestoreCommands(parsed, p.STORAGE_SCOPE_V14), { commands: expected, refusal: null });
+    for (const scope of [p.STORAGE_SCOPE_V13, p.STORAGE_SCOPE_V14_N12]) {
+      assert.equal(p.planRestoreCommands(parsed, scope).refusal, p.RESTORE_NEEDS_PROFILES_TEXT);
+    }
+  }
+  console.log(`PASS ${kind} native backup profile parsing and restore planning`);
+}
 
 const guards = (over = {}) => ({
   connected: true,
