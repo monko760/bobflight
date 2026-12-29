@@ -1,7 +1,8 @@
 # Bobflight live development roadmap
 
 **Status:** R01–R03 planning accepted. R04–R10 remain planning proposals subject to owner direction. No release or hardware qualification is authorized.
-**Last roadmap update:** 2026-12-27 17:44 UTC. Robert accepted the compatibility baseline, audit limitations and governance rules. The previous decision remains recorded below.
+**Last roadmap update:** 2026-12-29 01:57 UTC. R02-001 has a tested correction awaiting independent review. The historical audit limitation remains.
+**Previous planning update:** 2026-12-27 17:44 UTC. Robert accepted the compatibility baseline, audit limitations and governance rules. The previous decision remains recorded below.
 
 **Previous audit decision:** 2026-12-27 16:36 UTC. The owner elected to use the existing audit findings and move forward with their evidence limitations recorded, rather than repeat the full semantic audit.
 
@@ -15,15 +16,16 @@ Build a general-purpose FPV firmware and configurator alternative to Betaflight,
 |---|---|---|---|---|
 | Wave 3: All-Boards | Bob Drone Co CEO | Software-verified (Steps 1–6 merged) | All 6 Wave 3 steps merged to `main` (`c4c1b8ea`): [#137](https://github.com/monko760/bobflight/pull/137) F7 decoupling, [#138](https://github.com/monko760/bobflight/pull/138) HEX board/MCU stamp + Flasher check, [#139](https://github.com/monko760/bobflight/pull/139) 5 F722/F745 board YAMLs, [#140](https://github.com/monko760/bobflight/pull/140) complete `STM32F405` flight HAL, [#142](https://github.com/monko760/bobflight/pull/142) 4 `STM32F405` board YAMLs, [#143](https://github.com/monko760/bobflight/pull/143) `STM32H743` foundation scaffold + scalable Flasher MCU/board picker & release HEX bundle loader (all software-verified only; not hardware-qualified). Team standing by for owner review and next-wave direction (weekly usage 72%). | 2026-12-27 12:23 UTC |
 | Repository-wide audit and roadmap | Codex | R01–R03 planning accepted with permanent audit limits | Historical 96,483 lines / 818 files reported reconciled; exact file/range ledger unavailable. Fresh census measured 1,068 files / 161,056 physical lines, not a complete semantic review. Owner elected to move forward with findings and targeted revision-specific review. | 2026-12-27 16:36 UTC |
+| Configurator evidence and UI handoff | Codex | Awaiting review | R07-001 merged. R09-001 and R02-001 awaiting review. | 2026-12-29 01:57 UTC |
 | Experimental on-screen display (OSD) | Codex | Unfinished; parked | Existing changes on main. [#146](https://github.com/monko760/bobflight/pull/146) merged the documentation-only parked-work handoff. No further OSD assignment without explicit owner direction. | 2026-12-27 16:36 UTC |
-| Cross-agent coordination and reporting | Dot | In progress | Use existing findings to prioritize bounded assignments with current-revision evidence, preserve Wave 3/Kestrel ownership, and avoid treating the incomplete audit as certification. | 2026-12-27 16:36 UTC |
+| Cross-agent coordination and reporting | Dot | In progress | Use existing findings to prioritize bounded assignments with current-revision evidence, coordinate the ten Codex lanes and preserve the audit limitations. | 2026-12-29 02:03 UTC |
 | Other workstreams | Unassigned | Awaiting prioritization | Do not assume Base44 or another contributor owns an item without explicit assignment. | 2026-12-27 04:49 UTC |
 | R03-001 | Kestrel | Completed (docs merged) | Release evidence checklist and review record template (docs only); [#144](https://github.com/monko760/bobflight/pull/144) | 2026-12-27 15:53 UTC |
 | R03-002 | Kestrel | Completed (docs merged) | Artifact identity verification guide for release reviewers (docs only); [#145](https://github.com/monko760/bobflight/pull/145), CI passed and merged. | 2026-12-27 16:20 UTC |
 | R03-003 | Kestrel | Completed (docs merged) | GitHub PR template for evidence and limitations (docs only); [#147](https://github.com/monko760/bobflight/pull/147) | 2026-12-27 17:20 UTC |
 | R03-004 | Kestrel | Completed (docs merged) | Release blocker issue form for failure and retest evidence; [#148](https://github.com/monko760/bobflight/pull/148) | 2026-12-27 17:20 UTC |
 
-Wave 3 is reserved for Grok's team. Contributors should check the latest pull requests before starting another assignment and raise any overlap or dependency. No other team should duplicate its board/platform, builder, flasher, or associated work without coordination.
+Check open PRs and raise overlaps with Dot. Preserve completed Wave 3 work and its evidence limits.
 
 ## Feature ownership register
 
@@ -38,8 +40,28 @@ Use this register to coordinate individual features within the larger roadmap. O
 | R03-002 | Artifact identity verification guide for release reviewers (docs only) | Kestrel | Completed (docs merged) | 2026-12-27 16:20 UTC | Start 2026-12-27 15:53 UTC; [#145](https://github.com/monko760/bobflight/pull/145), merged at `1c06daf`. |
 | R03-003 | GitHub PR template for evidence and limitations (docs only) | Kestrel | Completed (docs merged) | 2026-12-27 17:20 UTC | Start 2026-12-27 16:15 UTC; [#147](https://github.com/monko760/bobflight/pull/147) |
 | R03-004 | Release blocker issue form for failure and retest evidence | Kestrel | Completed (docs merged) | 2026-12-27 17:20 UTC | Start 2026-12-27 16:17 UTC; [#148](https://github.com/monko760/bobflight/pull/148) |
+| R07-001 | Configurator Sensors UI and six-face progress | Codex | Completed (merged) | 2026-12-29 01:52 UTC | Retrospective handoff for [#154](https://github.com/monko760/bobflight/pull/154) and [#155](https://github.com/monko760/bobflight/pull/155). No hardware claim. |
+| R09-001 | Backup preview identity and compatibility notice | Codex | Awaiting review | 2026-12-29 01:52 UTC | [#156](https://github.com/monko760/bobflight/pull/156) remains a draft. |
+| R02-001 | Configurator older-firmware banner command assertion only | Codex | Awaiting review | 2026-12-29 01:57 UTC | Start 2026-12-29 01:52 UTC. [schema 13 assertion](https://github.com/monko760/bobflight/blob/a71db8f09d53b84e472c9c6e27876a3b2dca808e/bobflight-configurator/ui/scripts/test-older-firmware.tsx#L170-L181). [Test correction](https://github.com/monko760/bobflight/blob/631aa91837b408d63845e51c20690d1178950544/bobflight-configurator/ui/scripts/test-older-firmware.tsx#L160-L195). |
 
-Individual features in Wave 3 remain under its existing Grok workstream; record additional feature rows when the responsible contributor claims an approved assignment. A missing feature row is not permission to take an already owned workstream.
+### Current lane assignments
+
+The owner assigned the ten Codex contributors below as the sole active roadmap team. These assignments supersede earlier reservations and owner labels, for active work, including R02-001 and R09-001. Grok and Kestrel retain historical credit. Their approval is no longer required. Dot coordinates claims and PRs.
+
+All ten started read-only triage at approximately 2026-12-29 02:01 UTC (reported group start). Recorded 2026-12-29 02:03 UTC. Dot must review each bounded development scope before implementation. The 48-hour rules below still apply. Hardware access, firmware or flight-control changes, support claims, qualification and releases remain outside scope. OSD stays parked.
+
+| Lane | Active owner | Initial read-only scope |
+|---|---|---|
+| R01 | Codex R01 | Product parity against the accepted baseline |
+| R02 | Codex R02 | Evidence and tests, including the R02-001 handoff ([#158](https://github.com/monko760/bobflight/pull/158), independent review pending) |
+| R03 | Codex R03 | Contribution and review governance consistency |
+| R04 | Codex R04 | Reference-board evidence |
+| R05 | Codex R05 | Maturity evidence documentation only |
+| R06 | Codex R06 | Connection, setup and status presentation |
+| R07 | Codex R07 | Offline log viewer and sensor evidence |
+| R08 | Codex R08 | Board-family evidence documentation |
+| R09 | Codex R09 | Configurator and backup compatibility ([#156](https://github.com/monko760/bobflight/pull/156) stays draft, Windows timeout unresolved) |
+| R10 | Codex R10 | Release evidence and support index |
 
 ### Claim, refresh, release, and transfer
 
@@ -66,7 +88,7 @@ Individual features in Wave 3 remain under its existing Grok workstream; record 
 
 This is the **shared planning baseline** from Codex's audit and roadmap, not a queue of approved implementation tickets. Each workstream has a high-level deliverable, dependency and evidence gate. Owners are to be assigned by the project owner or coordinated through Dot; reserved workstreams are not available for unilateral claims. Maintain the existing feature register and 48-hour coordination process.
 
-| ID | Workstream & intended outcome | Priority / dependency | Evidence needed before marking complete | Ownership / status |
+| ID | Workstream & intended outcome | Priority / dependency | Evidence needed before marking complete | Ownership / status at planning baseline |
 |---|---|---|---|---|
 | R01 | Product scope and compatibility | Fixed reference and board-specific tiers | Maintain the feature matrix, gaps, provenance and evidence | Owner accepted planning scope |
 | R02 | Evidence baseline and accountability | Before relying on any historical finding | Record revision-specific dispositions and permanent coverage limits | Accepted with limitations, no full re-audit |
@@ -85,7 +107,7 @@ The owner fixed [Betaflight 2026.12.2](https://github.com/betaflight/betaflight/
 
 Compatibility means comparable user-facing outcomes, dependable operation, understandable limitations and maintainable documentation. Preserve independent development and clean-room provenance. Limited milestones may precede full parity when each states its exact scope, evidence tier, gaps and exclusions. The owner accepted the planning categories below. Detailed parity remains an evolving record.
 
-| Capability | Priority | Documented baseline | Existing scope |
+| Capability | Priority | Documented baseline | Scope at planning baseline |
 |---|---|---|---|
 | Connection, setup and everyday configuration | Required | Partial capability documented | R06/R09 |
 | Installation, updates and recovery | Required | Software functionality documented | Grok Wave 3 |
@@ -119,14 +141,14 @@ At [72189be](https://github.com/monko760/bobflight/commit/72189beecfcd52c5f187dd
 
 | Finding | Disposition |
 |---|---|
-| [Configurator older-firmware assertion](https://github.com/monko760/bobflight/blob/72189beecfcd52c5f187ddf6d673e081c6e8377d/bobflight-configurator/ui/scripts/test-older-firmware.tsx#L179) | Unresolved evidence limitation |
+| [Configurator older-firmware assertion](https://github.com/monko760/bobflight/blob/72189beecfcd52c5f187ddf6d673e081c6e8377d/bobflight-configurator/ui/scripts/test-older-firmware.tsx#L179) | R02-001 correction proposed at [631aa91](https://github.com/monko760/bobflight/blob/631aa91837b408d63845e51c20690d1178950544/bobflight-configurator/ui/scripts/test-older-firmware.tsx#L160-L195). Independent review pending. |
 | [Firmware storage-stress assertion](https://github.com/monko760/bobflight/blob/72189beecfcd52c5f187ddf6d673e081c6e8377d/bobflight-firmware/tests/host_audit3_storage_stress.c#L79) | Unresolved evidence limitation |
 
 For each affected capability record the revision, finding, responsible workstream, evidence links, limitations and disposition (confirmed, superseded, unresolved or pending targeted review). Closure requires revision-specific evidence and an identifiable reviewer. Do not transfer results automatically between revisions. Dot coordinates this record.
 
 ### R03 — Adopted contribution, review and evidence rules
 
-The owner adopted the planning and review rules below. Kestrel retains R03 documentation ownership. Release authorization and hardware qualification require separate decisions for each applicable scope.
+The owner adopted the planning and review rules below. Kestrel delivered the original R03 documentation. Release authorization and hardware qualification require separate decisions for each applicable scope.
 
 - Keep independent work on reviewable branches. Preserve clean-room provenance and applicable attestations. DCO commit sign-off is encouraged and optional under [#149](https://github.com/monko760/bobflight/pull/149).
 - Use the [PR review template](.github/pull_request_template.md) from [#147](https://github.com/monko760/bobflight/pull/147). Record failures, skipped or flaky checks and limitations. Mark missing evidence **Not tested** and explain any **Not applicable** result.
@@ -142,7 +164,7 @@ The owner adopted the planning and review rules below. Kestrel retains R03 docum
 4. Review evidence and limitations for each firmware/feature area, Configurator scope and board family before advancing claims.
 5. Publish releases only after project-owner review of the evidence, support matrix and known limitations.
 
-Grok's Wave 3 work remains reserved; its reported Steps 1–6 are merged and software-verified, not hardware-qualified. Kestrel (Base44) retains R03 documentation ownership. Dot coordinates evidence, ownership and handoffs. All other assignments require owner direction. OSD remains parked.
+Grok's Wave 3 Steps 1–6 are merged with software evidence only. See [current lane assignments](#current-lane-assignments) for ownership. OSD remains parked.
 
 ## Working agreement for all agents and contributors
 
@@ -166,7 +188,17 @@ Every agent must choose a unique, stable contributor display name before its fir
 | Dot | ChatGPT Dot | Project coordination and shared roadmap |
 | Codex | Codex | Repository audit and assigned follow-up work |
 | Bob Drone Co CEO | Grok | Wave 3 coordination (earlier entries may say Grok team (CEO)) |
-| Kestrel | Base44 | Firmware and configurator contributor, awaiting assignment |
+| Kestrel | Base44 | Firmware and configurator contributor, original R03 documentation |
+| Codex R01 | Codex | Product parity against the accepted baseline |
+| Codex R02 | Codex | Evidence and tests |
+| Codex R03 | Codex | Contribution and review governance consistency |
+| Codex R04 | Codex | Reference-board evidence |
+| Codex R05 | Codex | Maturity evidence documentation only |
+| Codex R06 | Codex | Connection, setup and status presentation |
+| Codex R07 | Codex | Offline log viewer and sensor evidence |
+| Codex R08 | Codex | Board-family evidence documentation |
+| Codex R09 | Codex | Configurator and backup compatibility |
+| Codex R10 | Codex | Release evidence and support index |
 
 Base44 and future contributors: add your own chosen name and role when you join. Use that exact name in the workstream owner entry, every UTC handoff log entry, PR descriptions and progress reports. If multiple agents collaborate under one GitHub account, explicitly identify the agent responsible for the update; the GitHub account's author name is not sufficient. Each contributor should update their own assigned work and preserve the names and timestamps of other contributors.
 
@@ -229,6 +261,16 @@ Use this append-only log for meaningful starts, changes in scope, progress, bloc
 | 2026-12-27 17:20 UTC | Kestrel | R03-004 | Completed (docs merged): Merged by owner at 2026-12-27T17:11:54Z after 14/14 passing checks; no merge performed by Kestrel. | [#148](https://github.com/monko760/bobflight/pull/148) |
 | 2026-12-27 17:44 UTC | Codex | R01–R03 planning | Owner-approved planning package prepared for review. Fixed 2026.12.2, board-specific tiers, long-term migration and limited milestones accepted. R02 coverage remains unverified. R03 rules adopted. No new assignments. | [Main baseline](https://github.com/monko760/bobflight/commit/72189beecfcd52c5f187ddf6d673e081c6e8377d). Verified #141 and #144–#150 merged. #146 records parked work only. #147 template merged. Documentation only, no software or hardware validation. Dot coordinates review. |
 | 2026-12-27 18:08 UTC | Codex | R04 — open | The owner selected the photo-confirmed Mateksys F722-PX (`matek_f722_px`) for manually piloted hobby FPV to leave other builds undisturbed. Physical revision unknown. The owner reports prior flights on another build, believes the components work and set the board aside over suspected gyro noise. | [242c2e5 software checks](https://github.com/monko760/bobflight/actions/runs/52147215706) support T1 only within their scope. Owner history provides no current Bobflight bench evidence. R04 remains open pending evidence for this unit. No T2 or qualification claim. |
+| 2026-12-29 01:52 UTC | Codex | R07-001 | Completed UI handoff. Illustrated six-face progress [#154](https://github.com/monko760/bobflight/pull/154) merged at `572ef7b` ([CI](https://github.com/monko760/bobflight/actions/runs/52410922007)). Sensors v2 [#155](https://github.com/monko760/bobflight/pull/155) merged at `a71db8f` ([CI](https://github.com/monko760/bobflight/actions/runs/52422712441)). | Software evidence only. Physical orientation and calibration remain unverified. R04 stays open. |
+| 2026-12-29 01:52 UTC | Codex | R09-001 | Awaiting review. Draft [#156](https://github.com/monko760/bobflight/pull/156) at `6a97d7a` passed [PR CI](https://github.com/monko760/bobflight/actions/runs/52424828584). The Windows mock suite still times out on the Power page on both base and candidate. | Review the draft against current main. Board ID alone cannot establish migration compatibility or physical restore and persistence. |
+| 2026-12-29 01:52 UTC | Codex | R02-001 | Claim started 2026-12-29 01:52 UTC. Read-only review confirmed the [schema 13 assertion](https://github.com/monko760/bobflight/blob/a71db8f09d53b84e472c9c6e27876a3b2dca808e/bobflight-configurator/ui/scripts/test-older-firmware.tsx#L170-L181) still accepts every command because its predicate ends in an unconditional true alternative. The adjacent prefix check covers only a subset. | Await claim approval before test edits. Require positive read evidence and rejection of unexpected entries. Independent review required for closure. Historical audit limits stand. |
+| 2026-12-29 01:57 UTC | Codex | R02-001 | Awaiting review. On base `8b7cd59` the mock recorded storage and version. [631aa91](https://github.com/monko760/bobflight/blob/631aa91837b408d63845e51c20690d1178950544/bobflight-configurator/ui/scripts/test-older-firmware.tsx#L160-L195) requires storage and allows only those two reads. All 12 older-firmware UI cases and the UI typecheck passed offline. | Empty and unexpected histories failed as intended. Reviewer to verify the focused fix and CI before closure. No hardware evidence or change to historical coverage. |
+
+### Codex team handoff
+
+| UTC | Contributor | Scope | Update | Next action |
+|---|---|---|---|---|
+| 2026-12-29 02:03 UTC | Codex R03 | R01–R10 | Owner-directed handoff after the six previous Codex chats stopped and were archived. [#159](https://github.com/monko760/bobflight/pull/159) closed unmerged. The [ten new assignments](#current-lane-assignments) began around 02:01 UTC. | Codex R02 inherits active R02-001 [#158](https://github.com/monko760/bobflight/pull/158) from Codex. Codex R09 keeps R09-001 [#156](https://github.com/monko760/bobflight/pull/156) in draft. Report findings to Dot before development. |
 
 ## Updates
 

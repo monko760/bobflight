@@ -21,6 +21,9 @@ import { BlackboxPage } from "./pages/BlackboxPage";
 import { PresetsPage } from "./pages/PresetsPage";
 import { OlderFirmwareBanner } from "./components/OlderFirmwareBanner";
 
+const revision = typeof __CONFIGURATOR_REVISION__ === "string" ? __CONFIGURATOR_REVISION__ : "unknown";
+const devServer = typeof __CONFIGURATOR_DEV_SERVER__ !== "undefined" && __CONFIGURATOR_DEV_SERVER__;
+
 type Tab =
   | "blackbox"
   | "flasher"
@@ -87,6 +90,9 @@ export function Shell() {
           <div>
             <h1>BobFlight Configurator</h1>
             <p className="muted">Clean-room UI · CLI over USB CDC</p>
+            <small className="muted" title="Local edits and hot updates may differ from this commit.">
+              {devServer ? "Dev server start revision" : "Build revision"} · {revision}
+            </small>
           </div>
         </div>
         <div

@@ -53,6 +53,13 @@ export function SetupPage() {
   const [actionErr, setActionErr] = useState<string | null>(null);
 
   const connected = connectionStatus === "connected";
+  const connectionMessage = {
+    disconnected: "Disconnected — connect on the Connect page first.",
+    connecting: "Connecting…",
+    connected: status ? "Connected." : "Connected — board status unavailable.",
+    reconnecting: "Reconnecting…",
+    error: "Connection error — see the Connect page for details.",
+  }[connectionStatus];
   // Loop-rate readout: read-only `status` every 1 s, local to this section only
   // (never the shared status, never a StoragePanel `blocked`).
   const [loopPoll, setLoopPoll] = useState<LoopRatePollState>({ raw: null, error: "" });
@@ -175,15 +182,15 @@ export function SetupPage() {
         fail-closed arming blockers. Defaults are per tab (PID, Rates, Filters).
       </p>
 
-      {connected ? (
-        <div className="banner-info" role="status">
-          Ready on connect. CLI/CDC is available only after leave-DFU (not while
-          the board is in DFU mode).
-        </div>
-      ) : (
-        <p className="fail">
-          Disconnected — connect on the Connect page first.
-        </p>
+      <div
+        role="status"
+        aria-label="Setup connection"
+        className={connectionStatus === "error" || connectionStatus === "disconnected" ? "fail" : "banner-info"}
+      >
+        {connectionMessage}
+      </div>
+      {connected && (
+        <p className="muted">CLI/CDC is available only after leave-DFU (not while the board is in DFU mode).</p>
       )}
 
       {/* P7: read-only pre-flight / bring-up readiness (no mutating commands). */}
