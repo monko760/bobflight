@@ -6,6 +6,14 @@ export function AircraftAttitudeView({roll,pitch,yaw,ready}:Props){
   const valid=ready&&[roll,pitch,yaw].every(Number.isFinite);
   const project=aircraftProjection(valid?roll:0,valid?pitch:0,valid?yaw:0);
   const front=project(145,0),back=project(-145,0);
+  // Signed area of the projected forward/right axes identifies the visible face.
+  // This describes the angled drawing, not whether the aircraft is physically upright.
+  const [cx,cy]=project(0,0);
+  const [rx,ry]=project(0,145);
+  const area=(front[0]-cx)*(ry-cy)-(front[1]-cy)*(rx-cx);
+  const face=Math.abs(area)<1 ? 'Edge-on view' : area>0 ? 'Top visible' : 'Underside visible';
+  const pose=valid ? `${face} · Reported roll ${roll.toFixed(1)}° · Preview heading ${yaw.toFixed(1)}°` : '';
+  const sides='M3 and M4 are on aircraft left. M1 and M2 are on aircraft right.';
   const motors=QUADX_MOTORS.map(m=>({...m,point:project(m.x,m.y)}));
   const points=(p:[number,number][])=>p.map(v=>v.join(',')).join(' ');
   // Keep all six labels upright and separate even in an edge-on view.
@@ -20,7 +28,13 @@ export function AircraftAttitudeView({roll,pitch,yaw,ready}:Props){
   const labels=[{text:'FRONT',point:front,key:'front',accent:true},{text:'BACK',point:back,key:'back',accent:false},
     ...motors.map(m=>({text:`M${m.number}`,point:m.point,key:`motor-${m.number}`,accent:m.front}))]
     .map(label=>({...label,label:place(label.point)}));
-  return <svg viewBox="0 0 480 320" role="img" aria-label="Aircraft orientation with numbered QUADX motors and front and back markers"
+  return <>
+    {valid && <div data-testid="aircraft-pose" style={{marginTop:'.8rem'}}>
+      <strong>{pose}</strong>
+      <div>{sides} Roll or heading can swap their screen positions.</div>
+    </div>}
+    <svg viewBox="0 0 480 320" role="img"
+    aria-label={valid ? `Aircraft orientation. ${pose}. ${sides}` : 'Orientation unavailable. Waiting for fresh telemetry.'}
     data-aircraft-view="true" data-attitude-ready={valid} style={{width:'100%',background:'#101923',borderRadius:10,border:'1px solid #334155'}}>
     <title>Aircraft orientation. M1 rear-right, M2 front-right, M3 rear-left, M4 front-left.</title>
     {!valid?<text x="240" y="160" textAnchor="middle" fill="#cbd5e1" fontSize="13">Orientation unavailable. Waiting for fresh telemetry.</text>:<g>
@@ -38,5 +52,6 @@ export function AircraftAttitudeView({roll,pitch,yaw,ready}:Props){
         <text x={l.label[0]} y={l.label[1]+5} fill="#f1f5f9" textAnchor="middle" fontSize="14" fontWeight="700">{l.text}</text>
       </g>)}
     </g>}
-  </svg>;
+    </svg>
+  </>;
 }

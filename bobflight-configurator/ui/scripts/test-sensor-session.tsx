@@ -4,6 +4,7 @@ import assert from 'node:assert/strict';
 import {flushSync} from 'react-dom';
 import {createRoot} from 'react-dom/client';
 import {installFakeDom, type FakeElement} from './fixtures/fakeDom';
+import {AircraftAttitudeView} from '../src/components/AircraftAttitudeView';
 import {SensorsPage} from '../src/pages/SensorsPage';
 import {createHostWithTransport} from '../src/protocol/createHost';
 import {MockStorageFirmware, StorageSimTransportFactory} from '../../protocol/src/storage-sim';
@@ -62,7 +63,34 @@ const save=()=>button('Save to controller');
 const restartBlocked=()=>assert.ok(blocked(button('Restart board')));
 const boxes=()=>container.findAll(e=>e.getAttribute('type')==='checkbox');
 const value=(id:string)=>get(id)?.textContent;
+function checkStaticPreview() {
+  const image=()=>container.findAll(e=>e.hasAttribute('data-aircraft-view'))[0];
+  for(const [roll,pitch,yaw,face,rightOnLeft] of [
+    [-0.6,-2.5,0,'Top visible',false],
+    [179.5,-2.5,0,'Underside visible',true],
+    [179.9,-2.5,0,'Underside visible',true],
+    [-179.9,-2.5,0,'Underside visible',true],
+    [0,0,180,'Top visible',true],
+    [180,0,180,'Underside visible',false],
+    [90,0,0,'Edge-on view',null],
+  ] as const) {
+    flushSync(()=>root.render(<AircraftAttitudeView ready roll={roll} pitch={pitch} yaw={yaw}/>));
+    for(const text of [value('aircraft-pose'),image().getAttribute('aria-label')]){
+      assert.ok(text && text.includes(face));
+      assert.ok(text.includes('Reported roll '+roll.toFixed(1)+'°'));
+      assert.ok(text.includes('Preview heading '+yaw.toFixed(1)+'°'));
+      assert.ok(text.includes('M3 and M4 are on aircraft left. M1 and M2 are on aircraft right.'));
+    }
+    if(rightOnLeft!==null) assert.equal(point('motor-2')[0]<point('motor-4')[0],rightOnLeft);
+  }
+  flushSync(()=>root.render(<AircraftAttitudeView ready={false} roll={180} pitch={0} yaw={0}/>));
+  assert.ok(!get('aircraft-pose'));
+  assert.match(image().getAttribute('aria-label')??'',/unavailable/);
+  assert.deepEqual(fw.log,[]);
+  console.log('PASS static preview distinguishes visible face and heading without commands');
+}
 try {
+  checkStaticPreview();
   show();
   restartBlocked();
   assert.match(value('restart-reason'),/unknown/);
