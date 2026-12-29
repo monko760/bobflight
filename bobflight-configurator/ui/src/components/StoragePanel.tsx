@@ -1,5 +1,6 @@
 /* SPDX-License-Identifier: Apache-2.0 */
 import {useEffect,useRef,useState} from 'react';
+import {flushSync} from 'react-dom';
 import {useHost} from '../hooks/useHost';
 import {canSaveStorage,STORAGE_CARRY_OVER_TEXT,STORAGE_DOWNGRADE_NOTE,STORAGE_NEWER_SETTINGS_TEXT,type StorageSnapshot} from '../protocol';
 import {runStorageGated,readStorage,saveSequence,exportSequence,describeStorageError,StorageCancelledError,type StorageAction,type StorageProblem,type StorageResult} from './storageSequence';
@@ -68,7 +69,13 @@ export function StoragePanel({sensorReview=false,revision=0,blocked=false,requir
   const t=setTimeout(()=>{
    if(busy.current)return;
    if(wantLoad.current){wantLoad.current=false;wantQuiet.current=false;void run('refresh','auto');}
-   else if(wantQuiet.current){wantQuiet.current=false;void run('refresh','quiet');}
+   else if(wantQuiet.current){
+    wantQuiet.current=false;
+    // A Sensors recovery read locks the gate immediately. Paint the disabled
+    // controls in this timer turn so a visible Save cannot silently hit busy.
+    if(sensorReview)flushSync(()=>{void run('refresh','quiet');});
+    else void run('refresh','quiet');
+   }
   },0);
   return()=>clearTimeout(t);
  });
@@ -77,7 +84,8 @@ export function StoragePanel({sensorReview=false,revision=0,blocked=false,requir
  return <section aria-label="Controller storage" className="panel">
   <h3>Controller storage & backups</h3>
   <p>Apply edits first, then Save to controller. This Configurator reads storage schema 14; settings saved by schema 13 firmware carry over. Saved scope below is the list this connected firmware reports. Gyro bias is measured again at startup. Calibration numbers in exports are diagnostic metadata, not replayable calibration commands.</p>
-  <p data-testid="storage-status">{sensorReview && state && blocked && "Last storage report: "}{!connected?'Disconnected — no current storage status.':state?`${state.backend==='flash'?'Controller flash':state.backend==='host_sim'?'Host simulation — not physical storage':'Unsupported'} · ${state.state} · ${state.dirty?'unsaved changes':'no unsaved changes'} · generation ${state.generation}`:pending?'Reading storage status…':'Storage capability not yet verified.'}</p>
+  {sensorReview && connected && state && blocked && <p role="status">Last storage report: actions unavailable until Sensors is ready.</p>}
+  <p data-testid="storage-status">{!connected?'Disconnected — no current storage status.':state?`${state.backend==='flash'?'Controller flash':state.backend==='host_sim'?'Host simulation — not physical storage':'Unsupported'} · ${state.state} · ${state.dirty?'unsaved changes':'no unsaved changes'} · generation ${state.generation}`:pending?'Reading storage status…':'Storage capability not yet verified.'}</p>
   <button disabled={!canSave} onClick={()=>void run('save')}>Save to controller</button>{' '}
   {!sensorReview && <button className="ghost" disabled={!connected||panelBusy||blocked} onClick={()=>{requestRefresh({dirty:storageDirty(state),confirm:browserConfirm,refresh:()=>void run('refresh')});}}>Refresh storage</button>}{' '}
   <button disabled={!connected||!state||panelBusy||blocked} onClick={()=>void run('diff')}>Export changes</button>{' '}
