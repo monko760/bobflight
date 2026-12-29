@@ -476,3 +476,23 @@ main { flex: 1; padding: 1rem 1.25rem; overflow: auto; }
 .sensor-page [data-aircraft-view] { margin-top: .8rem; }
 .sensor-page .sensor-restart { padding: .9rem; margin-block: 1rem; background: #101923; border-radius: .6rem; }
 .sensor-page .sensor-restart p { margin: .5rem 0 0; }
+
+/* Filters */
+.filters-page .filters-heading, .filters-page .filters-state {
+  display: flex; flex-wrap: wrap; align-items: center; gap: .6rem;
+}
+.filters-page .filters-heading { justify-content: space-between; }
+.filters-page h2 { margin: 0; }
+.filters-page .filters-state { font-size: .85rem; }
+.filters-page .tuning-axis { min-width: 0; overflow-x: auto; padding: .65rem .85rem; }
+.filters-page .tuning-grid { grid-template-columns: repeat(auto-fit, minmax(min(100%, 10rem), 1fr)); }
+.filters-page .tuning-field label { font: inherit; }
+.filters-page .tuning-field { font-size: .85rem; }
+.filters-page p, .filters-page caption { margin: .25rem 0; font-size: .85rem; }
+.filters-page table { width: 100%; text-align: left; font-size: .85rem; margin-top: .6rem; }
+.filters-page th, .filters-page td { padding: .25rem; }
+.filters-page th, .filters-page caption { color: #a8b3c4; text-align: left; }
+.filters-page td input[type="text"] { min-width: 5rem; max-width: 9rem; }
+.filters-page input[type="checkbox"] { width: auto; }
+.filters-page details { margin-top: .85rem; overflow-wrap: anywhere; }
+.filters-page summary { cursor: pointer; color: #9ecbff; }

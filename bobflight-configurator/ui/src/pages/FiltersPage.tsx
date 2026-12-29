@@ -432,24 +432,46 @@ export function FiltersPage() {
     (SETTINGS_KEYS as readonly string[]).includes(k),
   );
 
-  return (
-    <div className="panel">
-      <h2>Filters</h2>
-      <p className="muted">
-        Gyro and D-term low-pass, two manual gyro notches (FW schema 8) and the RPM filter (FW schema 9). Protocol{" "}
-        <code>get/set/save</code> and <code>defaults filters</code> (this tab only). Keys: {protocolKeys.join(", ") || FILTER_KEYS.join(", ")}.
-        Range: <code>0</code> = off; else <code>10..1000</code> Hz. A controller that has been read uses firmware defaults of{" "}
-        <code>320</code> Hz and <code>53</code> Hz. Nothing is filled in until that read succeeds.
-      </p>
+  const connected = connectionStatus === "connected";
+  // Setting keys and activity reports arrive independently. Never infer activity from a draft.
+  const notchPartial = notchSnap.report?.kind !== "report"
+    || rows.some(r => r.active === "unknown" || r.reason === "unknown");
+  const rpmPartial = [rpm.sampleHz, rpm.harmonicsActive, rpm.active, rpm.reason].includes("unknown")
+    || rpm.motors.some(m => m.hz === "unknown");
+  // The existing snapshot uses zero for an incompatible schema, not a reported version.
+  const incompatible = notchSnap.schema === 0;
+  const readState = readErr || settingsBusy?.final ? "Read failed"
+    : settingsBusy ? "Waiting for settings"
+    : !ready ? "Loading settings…"
+    : !fcRead ? "Reading filter reports…"
+    : FILTER_KEYS.some(k => !Number.isFinite(loadedValues[k])) || !supported || !rpm.supported
+      ? "Partial read · Some settings unavailable"
+    : notchSnap.notRead || rpm.busy || notchPartial || rpmPartial ? "Partial report · Some status values unknown"
+    : "Settings loaded";
+  const linkLabel = {
+    connected: "Connected", connecting: "Connecting", reconnecting: "Reconnecting",
+    disconnected: "Disconnected", error: "Connection error",
+  }[connectionStatus];
 
-      {connectionStatus !== "connected" && (
+  return (
+    <div className="panel filters-page">
+      <div className="filters-heading">
+        <h2>Filters</h2>
+        <div role="status" className="filters-state">
+          <span className="badge">{linkLabel}</span>
+          {connected && <span data-testid="filters-read-state">{readState}</span>}
+          {connected && ready && (
+            <strong>{saving ? "Saving…" : saveBlocked ? "Reload required" : pageDirty ? "Unsaved edits" : "No local edits"}</strong>
+          )}
+        </div>
+      </div>
+      {!connected && (
         <p className="banner-warn" data-testid="filters-disconnected">
-          Disconnected. Filter settings are not loaded. Connect on the Connect page. No demo values are shown.
+          {linkLabel}. Filter settings are not loaded. See the Connect page.
         </p>
       )}
-
-      {connectionStatus === "connected" && !ready && !err && !readErr && !settingsBusy?.final && (
-        <p className="muted">Connecting / loading settings…</p>
+      {connected && ready && notchSnap.fcDirty === true && (
+        <p className="banner-warn">The controller reports unsaved settings.</p>
       )}
       {settingsBusy && <p className="fail" data-testid="settings-busy">{settingsBusy.message}</p>}
       {(readErr || settingsBusy?.final) && (
@@ -459,15 +481,13 @@ export function FiltersPage() {
         </div>
       )}
 
-      <fieldset className="tuning-axis">
-        <legend>Low-pass</legend>
+      <fieldset disabled={!connected} className="tuning-axis">
+        <legend>Low-pass filters</legend>
+        <p className="muted">Cutoff range 10–1000 Hz. Enter 0 to turn a filter off.</p>
         <div className="tuning-grid">
           {FILTER_KEYS.map((key) => (
             <div key={key} className="tuning-field">
-              <label htmlFor={key}>
-                {FILTER_LABELS[key]}{" "}
-                <span className="muted">({key})</span>
-              </label>
+              <label htmlFor={key}>{FILTER_LABELS[key]}</label>
               <input
                 id={key}
                 type={settingsBusy ? "text" : "number"}
@@ -485,18 +505,25 @@ export function FiltersPage() {
         {lpfProblems.map((problem) => <p className="fail" key={problem}>{problem}</p>)}
       </fieldset>
 
-      <fieldset className="tuning-axis" data-testid="gyro-notch">
-        <legend>Gyro notch</legend>
+      <fieldset disabled={!connected} className="tuning-axis" data-testid="gyro-notch">
+        <legend>Manual gyro notches</legend>
         <p className="muted">
-          Centre <code>0</code> = off, else <code>20..1000</code> Hz; cutoff (lower -3 dB edge) must be
-          above 0 and below the centre. The FC checks the centre against the running loop rate and
-          reports the result below; its reply is shown as sent.
-          {fcRead && !supported && !notchSnap.notRead && " This FC does not report gyro notches (older firmware): rows are read-only and unknown."}
+          Centre 20–1000 Hz or 0 for off. Cutoff must be above 0 and below centre.
+          Active and Reason show the last report, independent of draft edits.
+          {fcRead && !supported && !notchSnap.notRead && (incompatible
+            ? " Incompatible storage schema. Gyro notch settings are read-only."
+            : " Gyro notch settings unavailable. Values are read-only.")}
+          {fcRead && supported && notchPartial && " Gyro notch activity report incomplete or unavailable."}
         </p>
         {notchSnap.notRead && <p className="fail" data-testid="notch-not-read">{notchSnap.notRead}</p>}
-        <table style={{ width: "100%", marginTop: "0.75rem" }}>
+        <table>
           <thead>
-            <tr><th>Notch</th><th>Enabled</th><th>Centre (Hz)</th><th>Cutoff (Hz)</th><th>Active</th><th>Reason</th></tr>
+            <tr>
+              <th scope="col">Notch</th><th scope="col">Enabled</th>
+              <th scope="col" id="notch-centre">Centre (Hz)</th>
+              <th scope="col" id="notch-cutoff">Cutoff (Hz)</th>
+              <th scope="col">Active</th><th scope="col">Reason</th>
+            </tr>
           </thead>
           <tbody>
             {rows.map((r) => {
@@ -504,7 +531,7 @@ export function FiltersPage() {
               const hint = r.supported && draftDirty(r, d) ? draftProblem(d) : null;
               return (
                 <tr key={r.index} data-notch={r.index}>
-                  <td>{r.index}</td>
+                  <th scope="row" id={`notch-row-${r.index}`}>Notch {r.index}</th>
                   <td>
                     {r.supported ? (
                       <input
@@ -519,7 +546,8 @@ export function FiltersPage() {
                   </td>
                   <td>
                     <input
-                      aria-label={`gyro_notch${r.index}_hz`}
+                      id={`gyro_notch${r.index}_hz`}
+                      aria-labelledby={`notch-row-${r.index} notch-centre`}
                       type="text"
                       inputMode="decimal"
                       disabled={!r.supported || !d.enabled}
@@ -531,7 +559,8 @@ export function FiltersPage() {
                   <td>
                     {/* Disabled while the centre is off, but the stored cutoff stays shown and is never cleared. */}
                     <input
-                      aria-label={`gyro_notch${r.index}_cutoff_hz`}
+                      id={`gyro_notch${r.index}_cutoff_hz`}
+                      aria-labelledby={`notch-row-${r.index} notch-cutoff`}
                       type="text"
                       inputMode="decimal"
                       disabled={!r.supported || !d.enabled}
@@ -549,43 +578,44 @@ export function FiltersPage() {
         {notchFcLine && <p className="fail" data-testid="notch-fc-line">{notchFcLine}</p>}
       </fieldset>
 
-      <fieldset className="tuning-axis" data-testid="rpm-filter">
+      <fieldset disabled={!connected} className="tuning-axis" data-testid="rpm-filter">
         <legend>RPM filter</legend>
         <p className="muted">
-          Notches that follow each motor from bidirectional DShot eRPM. Harmonics <code>0</code> = off,
-          else <code>1..3</code>; minimum <code>50..200</code> Hz; Q <code>1..10</code> (sent ×100 as{" "}
-          <code>rpm_filter_q_x100</code>). The FC trims harmonics to the loop rate and reports the state
-          and each motor&apos;s tracked frequency below, exactly as sent.
-          {fcRead && !rpm.supported && !rpm.busy && " This FC does not report the RPM filter (older firmware): values are read-only and unknown."}
+          Harmonics 1–3 or 0 for off. Minimum frequency 50–200 Hz. Q range 1–10.
+          {fcRead && !rpm.supported && !rpm.busy && (incompatible
+            ? " Incompatible storage schema. RPM settings are read-only."
+            : " RPM settings or report unavailable. Values are read-only.")}
+          {fcRead && rpm.supported && rpmPartial && " RPM activity report incomplete."}
         </p>
         {rpm.busy && <p className="fail" data-testid="rpm-busy">{rpm.busy}</p>}
         <div className="tuning-grid">
           <div className="tuning-field">
-            <label htmlFor="rpm_filter_harmonics">Harmonics <span className="muted">(rpm_filter_harmonics)</span></label>
-            <input id="rpm_filter_harmonics" aria-label="rpm_filter_harmonics" type="text" inputMode="numeric"
+            <label htmlFor="rpm_filter_harmonics">Requested harmonics</label>
+            <input id="rpm_filter_harmonics" type="text" inputMode="numeric"
               disabled={!rpm.supported} value={rpm.supported ? rpmDraft.harmonics : rpm.harmonics}
               onChange={(e) => updateRpmDraft({ harmonics: e.target.value })} />
           </div>
           <div className="tuning-field">
-            <label htmlFor="rpm_filter_min_hz">Minimum (Hz) <span className="muted">(rpm_filter_min_hz)</span></label>
-            <input id="rpm_filter_min_hz" aria-label="rpm_filter_min_hz" type="text" inputMode="numeric"
+            <label htmlFor="rpm_filter_min_hz">Minimum frequency (Hz)</label>
+            <input id="rpm_filter_min_hz" type="text" inputMode="numeric"
               disabled={!rpm.supported} value={rpm.supported ? rpmDraft.minHz : rpm.minHz}
               onChange={(e) => updateRpmDraft({ minHz: e.target.value })} />
           </div>
           <div className="tuning-field">
-            <label htmlFor="rpm_filter_q">Q <span className="muted">(rpm_filter_q_x100 = Q × 100)</span></label>
-            <input id="rpm_filter_q" aria-label="rpm_filter_q" type="text" inputMode="decimal"
+            <label htmlFor="rpm_filter_q">Quality factor (Q)</label>
+            <input id="rpm_filter_q" type="text" inputMode="decimal"
               disabled={!rpm.supported} value={rpm.supported ? rpmDraft.q : rpm.q}
               onChange={(e) => updateRpmDraft({ q: e.target.value })} />
           </div>
           <div className="tuning-field">
-            <span>Motor poles <span className="muted">(motor_poles, set on the Motors tab)</span></span>
+            <span>Motor poles (read-only)</span>
             <code data-rpm="motor_poles">{rpm.motorPoles}</code>
           </div>
         </div>
-        <table style={{ width: "100%", marginTop: "0.75rem" }}>
+        <table>
+          <caption>Last RPM report · The rate-limited count does not show which individual notches are active.</caption>
           <thead>
-            <tr><th>Filter rate (Hz)</th><th>Harmonics running</th><th>Filter active</th><th>Filter reason</th></tr>
+            <tr><th>Filter rate (Hz)</th><th>Rate-limited harmonics</th><th>Filter active</th><th>Filter reason</th></tr>
           </thead>
           <tbody>
             <tr data-rpm-status="1">
@@ -601,7 +631,7 @@ export function FiltersPage() {
             Bidirectional DShot is off, so no motor is tracked. See the Motors tab to enable it; this page never enables it.
           </p>
         )}
-        <table style={{ width: "100%", marginTop: "0.75rem" }}>
+        <table>
           <thead>
             <tr><th>Motor</th><th>Tracked (Hz)</th></tr>
           </thead>
@@ -618,11 +648,20 @@ export function FiltersPage() {
         {rpmFcLine && <p className="fail" data-testid="rpm-fc-line">{rpmFcLine}</p>}
       </fieldset>
 
+      <details>
+        <summary>Technical diagnostics</summary>
+        <p>Reported storage schema <code>{connected && fcRead ? (incompatible ? "incompatible" : notchSnap.schema ?? "unknown") : "unknown"}</code></p>
+        <p>Low-pass keys <code>{protocolKeys.join(", ") || FILTER_KEYS.join(", ")}</code></p>
+        <p>Manual notches (schema 8) use the lower −3 dB edge for cutoff. The controller checks the centre against its loop rate.</p>
+        <p>RPM filtering (schema 9) uses bidirectional DShot eRPM. <code>rpm_filter_q_x100</code> stores Q × 100.
+          Other keys include <code>rpm_filter_harmonics</code>, <code>rpm_filter_min_hz</code> and <code>motor_poles</code>.</p>
+      </details>
+
       <div className="row" style={{ marginTop: "1rem" }}>
         <button type="button" className="primary" disabled={!canSave} onClick={() => void onSave()}>
           Save
         </button>
-        <button type="button" className="ghost" onClick={onReload}>
+        <button type="button" className="ghost" disabled={!connected} onClick={onReload}>
           Reload{pageDirty ? " (discard edits)" : ""}
         </button>
         <ScopedDefaults

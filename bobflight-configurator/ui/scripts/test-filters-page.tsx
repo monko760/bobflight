@@ -88,7 +88,8 @@ const storageReply = (schema: number, dirty: boolean) => ["storage_api: 1", "bac
 
 interface RigOpts {
   /** Replace the FC's `filters` reply (e.g. an unknown or malformed token). */
-  filters?: string;
+  filters?: string | Error;
+  badCentre?: boolean;
   /** FC `storage` dirty flag. */
   fcDirty?: boolean;
   /** Keys whose `set` answers ok but the FC keeps its old value. */
@@ -106,7 +107,11 @@ async function rig(scenario: GyroNotchMockScenario, o: RigOpts = {}) {
     getConnectionStatus: () => mock.getConnectionStatus(),
     onLine: (fn: (l: string) => void) => mock.onLine(fn),
     getAllSettings: async () => { ops.push("getAll"); return mock.getAllSettings(); },
-    getSetting: async (key: SettingsKey) => { ops.push(`get ${key}`); return mock.getSetting(key); },
+    getSetting: async (key: SettingsKey) => {
+      ops.push(`get ${key}`);
+      if (o.badCentre && key === "gyro_notch1_hz") return { key, value: "malformed" };
+      return mock.getSetting(key);
+    },
     setSetting: async (key: SettingsKey, value: string) => {
       ops.push(`set ${key} ${value}`);
       if (o.ignoreSet?.includes(key)) return { key, value };
@@ -114,6 +119,7 @@ async function rig(scenario: GyroNotchMockScenario, o: RigOpts = {}) {
     },
     sendCommand: async (cmd: CliCommand) => {
       ops.push(cmd);
+      if (cmd === "filters" && o.filters instanceof Error) throw o.filters;
       if (cmd === "filters" && o.filters !== undefined) return o.filters;
       if (cmd === "storage") { loads++; return storageReply(scenario === "old-fc" ? 7 : 14, o.fcDirty ?? false); }
       return mock.sendCommand(cmd);
@@ -165,6 +171,45 @@ async function main() {
       }
       await t.done();
     }
+  });
+
+  await test("notch settings remain visible when the activity report fails or is incomplete", async () => {
+    for (const filters of [new Error("mock read failed"), "malformed", report({ r1: null })]) {
+      const t = await rig("ok", { filters });
+      assert.ok(await waitFor(() => visibleText(container).includes("Partial report")));
+      assert.doesNotMatch(visibleText(container), /Settings loaded|older firmware|Incompatible storage/);
+      assert.match(visibleText(container), /Gyro notch activity report incomplete or unavailable/);
+      assert.equal(input("gyro_notch1_hz").value, "200");
+      assert.ok(!isDisabled(input("gyro_notch1_hz")));
+      assert.equal(cell(1, "Reason"), "unknown");
+      assert.equal(t.ops.filter(op => op === "filters").length, 1);
+      await t.done();
+    }
+  });
+
+  await test("malformed notch setting is unavailable without a firmware diagnosis", async () => {
+    const t = await rig("ok", { badCentre: true });
+    assert.ok(await waitFor(() => visibleText(container).includes("Gyro notch settings unavailable")));
+    assert.match(visibleText(container), /Partial read/);
+    assert.doesNotMatch(visibleText(container), /older firmware|Incompatible storage/);
+    assert.ok(isDisabled(input("gyro_notch1_hz")));
+    assert.equal(input("gyro_notch1_hz").value, "unknown");
+    await t.done();
+  });
+
+  await test("notch fields use the visible row and frequency column as their names", async () => {
+    const t = await rig("ok");
+    for (const i of [1, 2] as const) {
+      for (const [key, name] of [["_hz", "Centre"], ["_cutoff_hz", "Cutoff"]]) {
+        const field = input(`gyro_notch${i}${key}`);
+        assert.ok(!field.hasAttribute("aria-label"));
+        const ids = field.getAttribute("aria-labelledby")!.split(" ");
+        const headers = ids.map(id => byTag("TH").find(h => h.getAttribute("id") === id)!);
+        assert.deepEqual(headers.map(h => h.getAttribute("scope")), ["row", "col"]);
+        assert.equal(headers.map(visibleText).join(" "), `Notch ${i} ${name} (Hz)`);
+      }
+    }
+    await t.done();
   });
 
   await test("unknown future tokens are shown verbatim (not mapped to ok)", async () => {
@@ -276,7 +321,14 @@ async function main() {
     let answer = false;
     win.confirm = (m: string) => { asked.push(m); return answer; };
     const t = await rig("ok", { fcDirty: true });
+    assert.ok(await waitFor(() => visibleText(container).includes("Settings loaded")));
+    assert.match(visibleText(container), /No local edits/);
+    assert.match(visibleText(container), /controller reports unsaved settings/);
+    const details = byTag("DETAILS").find(e => visibleText(e).includes("Technical diagnostics"));
+    assert.ok(details && !details.hasAttribute("open"));
+    assert.match(visibleText(details), /rpm_filter_q_x100/);
     await type(input("gyro_notch1_hz"), "300");
+    assert.match(visibleText(container), /Unsaved edits/);
     assert.ok(visibleText(button("Reload")).includes("discard edits"));
     const n = t.ops.filter((o) => o === "getAll").length;
     await click(button("Reload"));
@@ -289,6 +341,7 @@ async function main() {
     await t.rereadAfter(mark - 1, "reload");
     assert.deepEqual(asked, [DISCARD_EDITS_MESSAGE, REFRESH_CONFIRM_MESSAGE], "then the #54 guard (FC dirty)");
     assert.equal(input("gyro_notch1_hz").value, "200", "edits discarded, FC value back");
+    assert.match(visibleText(container), /No local edits/);
     delete win.confirm;
     await t.done();
   });
@@ -326,7 +379,11 @@ async function main() {
     assert.ok(isDisabled(input("gyro_lpf_hz")));
     assert.ok(isDisabled(input("dterm_lpf_hz")));
     assert.ok(isDisabled(button("Save")));
+    assert.ok(isDisabled(button("Reload")));
+    assert.ok(isDisabled(button("Defaults")));
+    assert.ok(byTag("INPUT").every(isDisabled));
     const text = visibleText(container);
+    assert.doesNotMatch(text, /Settings loaded|No local edits|Unsaved edits/);
     assert.match(text, /Disconnected\. Filter settings are not loaded/);
     assert.doesNotMatch(text, /using local mockSettingsApi fallback/);
     assert.doesNotMatch(text, /demo memory/);
