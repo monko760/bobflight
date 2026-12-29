@@ -40,7 +40,7 @@ function text(t){return Array.isArray(t)?t.map(text).join(''):t&&typeof t==='obj
  for(const blocked of [false,true]){
   // PR 2: the panel sends `save` inside its storage sequence (one gated run on hosts that offer it) and requires the FW's verified reply.
   let saves=0;const host={getConnectionStatus:()=> 'connected',sendCommand:async(c)=>{if(c==='save'){saves++;return 'saved: flash verified\r\n';}return storage();},saveSettings:async()=>{throw Error('StoragePanel must not use saveSettings()');}};
-  const react={...require('react'),useEffect:()=>{},useRef:v=>({current:v}),useState:v=>[v===null?current:v,()=>{}]};
+  const react={...require('react'),useContext:()=>null,useLayoutEffect:()=>{},useEffect:()=>{},useRef:v=>({current:v}),useState:v=>[v===null?current:v,()=>{}]};
   const {StoragePanel}=loadUiTs(path.resolve(__dirname,'../../ui/src/components/StoragePanel.tsx'),{react,'../protocol':p,'../hooks/useHost':{useHost:()=>({host,connectionStatus:'connected',postFlashGate:false})}});
   const b=nodes(StoragePanel({requiredScope:'power',blocked})).find(n=>n.type==='button'&&text(n)==='Save to controller');assert.equal(b.props.disabled,blocked);await b.props.onClick();await new Promise(r=>setImmediate(r));assert.equal(saves,blocked?0:1);
  }

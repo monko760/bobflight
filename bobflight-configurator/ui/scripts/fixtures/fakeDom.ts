@@ -66,7 +66,7 @@ export class FakeDocument extends FakeNode {
 /** Installs `window` (no `document`, so React treats the environment as non-DOM for feature probes). */
 export function installFakeDom(): { document: FakeDocument; container: FakeElement } {
   const document = new FakeDocument();
-  (globalThis as Record<string, unknown>).window = { HTMLIFrameElement: class {}, addEventListener() {}, removeEventListener() {} };
+  (globalThis as Record<string, unknown>).window = { HTMLIFrameElement: class {}, addEventListener() {}, removeEventListener() {}, scrollTo() {} };
   const container = document.createElement("div");
   document.body.appendChild(container);
   return { document, container };
