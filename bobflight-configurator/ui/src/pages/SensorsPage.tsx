@@ -13,6 +13,24 @@ import {
   isFaceCaptured,
 } from "../sensors/telemetry";
 
+// A rejected Apply can leave all six capture bits set in accel_wait.
+function sixFaceReview(reason: string): string {
+  switch (reason) {
+    case "implausible-coefficients-check-sensor":
+      return "Apply rejected. The calculated offset or scale failed validation.";
+    case "offset-too-large-check-hardware":
+      return "Apply rejected. The combined offset exceeded the limit.";
+    case "opposite-face-centers-disagree-recapture":
+      return "Apply rejected. Opposite face pairs disagree on the offset.";
+    case "pose-residual-too-large-recapture":
+      return "Apply rejected. A corrected face reading was too far from its expected value.";
+    case "corrected-gravity-invalid-recapture":
+      return "Apply rejected. A corrected face reading failed the gravity magnitude check.";
+    default:
+      return "All six captured. Apply still needs to validate them together.";
+  }
+}
+
 export function SensorsPage() {
   const {
     connected,
@@ -106,7 +124,7 @@ export function SensorsPage() {
     : calReason === "cancelled-unsafe-stale-or-session-expired" ? "Session cancelled. Safety, freshness or connection checks failed."
     : calState === "error" ? "Collection stopped. Review the controller report."
     : !facesLive ? "No six-face session in progress."
-    : !collectingFace ? faceCount === 6 ? "All six captured. Apply still needs to validate them together."
+    : !collectingFace ? faceCount === 6 ? sixFaceReview(calReason)
       : "Waiting for a face. You can take a break here while the session stays active."
     : !selected || !calRequired ? "Collection details unavailable. Waiting for the controller."
     : calReason === "moving" ? "Motion detected. This face needs a new uninterrupted sample window."
