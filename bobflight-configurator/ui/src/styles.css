@@ -260,6 +260,20 @@ main { flex: 1; padding: 1rem 1.25rem; overflow: auto; }
 .kv dt { width: 6rem; color: #8b9bb0; }
 .kv dd { margin: 0; }
 
+/* Connect: keep the diagnostic and selected port readable beside the sidebar. */
+.connect-page { container-type: inline-size; padding-inline: clamp(.4rem, 5%, 1rem); }
+.connect-page #use-mock { width: auto; align-self: center; }
+.connect-page .selected-port { display: none; }
+.connect-page .kv { overflow-wrap: anywhere; }
+.connect-page .kv dt { flex: 0 0 10rem; width: auto; }
+@container (max-width: 22rem) {
+  .connect-page .row > div { min-width: 100%; }
+  .connect-page button { min-width: 0; max-width: 100%; overflow-wrap: anywhere; }
+  .connect-page .selected-port { display: block; overflow-wrap: anywhere; margin-top: .25rem; }
+  .connect-page .kv div { flex-direction: column; gap: .15rem; }
+  .connect-page .kv dt { flex: none; }
+}
+
 /* —— Firmware Flasher —— */
 .flasher-header {
   display: flex;
