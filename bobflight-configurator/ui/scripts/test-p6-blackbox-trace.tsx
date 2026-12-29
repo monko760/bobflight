@@ -98,6 +98,7 @@ function uv(v: number) {
   out.push(v);
   return out;
 }
+const END_MARKER = [...Buffer.from("E\xffEnd of log\0", "latin1")];
 function encodeBbl(frames = 20, extras: Array<Record<string, number>> = []): Uint8Array {
   const names = FIELDS_71;
   const signed = names.map((_, i) => (unsignedField(i) ? 0 : 1));
@@ -148,7 +149,7 @@ function encodeBbl(frames = 20, extras: Array<Record<string, number>> = []): Uin
     }
     prev = v;
   }
-  parts.push(0x45, 0xff, 0x45, 0x6e, 0x64, 0x20, 0x6f, 0x66, 0x20, 0x6c, 0x6f, 0x67, 0x00);
+  parts.push(...END_MARKER);
   return Uint8Array.from(parts);
 }
 
@@ -175,7 +176,9 @@ async function upload(name: string, data: Uint8Array | string) {
   assert.ok(input, "file input");
   const file = fakeFile(name, data);
   await flushSync(() => reactProps(input).onChange({ target: { files: [file], value: "" }, currentTarget: { files: [file], value: "" } }));
-  await waitFor(() => !!shown("bb-trace-summary") || !!shown("bb-trace-error") || !!shown("bb-trace-truncation"));
+  // Each successful load remounts the viewer. A previous summary must not satisfy this wait.
+  assert.ok(await waitFor(() => byTestId("bb-trace-file") !== input &&
+    (!!shown("bb-trace-summary") || !!shown("bb-trace-error"))), `no new result for ${name}`);
   if (shown("bb-trace-summary")) await waitFor(() => {
     const w = shown("bb-trace-window") ?? "";
     return w.length > 0 && w !== "0.000–1.000 s";
@@ -363,16 +366,56 @@ async function main() {
     await page.done();
   });
 
-  await test("error banners for bad files, USB-bench CSV, and truncation warning", async () => {
+  await test("error banners for bad files and USB-bench CSV", async () => {
     const page = await mountDisconnected();
     await upload("noise.bin", Uint8Array.from([0, 1, 2, 3, 9, 8, 7]));
     assert.match(shown("bb-trace-error") ?? "", /not a BobFlight/);
     await upload("bobflight-bench-now.csv", '"command","requested_ms","received_ms","field","value"\n"sensors","0","1","gyro","x"\n');
     assert.match(shown("bb-trace-error") ?? "", /USB-bench snapshot/);
+    assert.deepEqual(page.commands, []);
+    await page.done();
+  });
+
+  await test("empty files and incomplete first frames clear the previous log and allow retry", async () => {
+    const page = await mountDisconnected();
+    for (const [bytes, reason] of [
+      [new Uint8Array(), /file is empty/i],
+      [encodeBbl(1).slice(0, -END_MARKER.length - 1), /inside the first frame/],
+    ] as const) {
+      await upload("previous.bbl", encodeBbl(8).slice(0, -6));
+      assert.ok(shown("bb-trace-truncation") && shown("bb-trace-summary"));
+      await upload("bad.bbl", bytes);
+      assert.equal(byTestId("bb-trace-error")?.getAttribute("role"), "alert");
+      assert.match(shown("bb-trace-error") ?? "", reason);
+      assert.match(shown("bb-trace-error") ?? "", /Open log file/);
+      for (const id of ["file-name", "summary", "truncation", "pane-gyro", "pane-pid", "pane-motors", "events"]) {
+        assert.equal(byTestId(`bb-trace-${id}`), null, id);
+      }
+      await upload("retry.csv", csvLog());
+      assert.match(shown("bb-trace-file-name") ?? "", /retry\.csv/);
+      assert.ok(shown("bb-trace-summary"));
+      assert.equal(byTestId("bb-trace-error"), null);
+    }
+    assert.deepEqual(page.commands, []);
+    await page.done();
+  });
+
+  await test("a cut frame and a cut end marker retain different complete frame counts", async () => {
+    const page = await mountDisconnected();
     const full = encodeBbl(8);
-    await upload("cut.bbl", full.subarray(0, full.length - 6));
-    assert.match(shown("bb-trace-truncation") ?? "", /truncated trailing frame/);
-    assert.ok(shown("bb-trace-summary"));
+    for (const [cut, count] of [[END_MARKER.length + 1, 7], [6, 8]] as const) {
+      await upload("cut.bbl", full.slice(0, -cut));
+      assert.equal(byTestId("bb-trace-truncation")?.getAttribute("role"), "status");
+      const warning = shown("bb-trace-truncation") ?? "";
+      assert.ok(warning.includes(`Complete frames read: ${count}.`), warning);
+      assert.match(warning, /Trailing bytes skipped: [1-9]\d*/);
+      assert.equal(shown("bb-trace-stat-frames"), `${count} (I 1 / P ${count - 1})`);
+      assert.ok(byTestId("bb-trace-pane-gyro"));
+      assert.equal(byTestId("bb-trace-error"), null);
+    }
+    await upload("good.bbl", full);
+    assert.equal(byTestId("bb-trace-truncation"), null);
+    assert.match(shown("bb-trace-file-name") ?? "", /good\.bbl/);
     assert.deepEqual(page.commands, []);
     await page.done();
   });

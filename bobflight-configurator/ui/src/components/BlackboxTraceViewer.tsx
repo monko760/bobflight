@@ -390,16 +390,19 @@ export function BlackboxTraceViewer({ trace, error, loading, onPickFile, onClear
             Clear viewer
           </button>
         )}
-        {loading ? " Reading file…" : null}
+        <span role="status">{loading ? " Reading file…" : null}</span>
       </p>
       {error && (
         <p role="alert" data-testid="bb-trace-error" className="banner-warn">
-          {error}
+          Could not open this log. {error} Use “Open log file” to try another file.
         </p>
       )}
       {trace?.warning && (
         <p role="status" data-testid="bb-trace-truncation" className="banner-warn">
-          {trace.warning}
+          {/* The parser reports a cut end marker and an incomplete frame with the same warning. */}
+          {trace.warning.startsWith("This .BBL log ends with a truncated trailing frame")
+            ? `The end of this log could not be read. Complete frames read: ${samples.length}. Trailing bytes skipped: ${trace.truncatedTrailingBytes}.`
+            : trace.warning}
         </p>
       )}
       {trace && (
@@ -418,7 +421,7 @@ export function BlackboxTraceViewer({ trace, error, loading, onPickFile, onClear
             <dd data-testid="bb-trace-stat-rate">{fmt(summary.sampleRateHz, 1)} Hz</dd>
           </div>
           <div>
-            <dt>Frames</dt>
+            <dt>{trace?.warning ? "Complete frames read" : "Frames"}</dt>
             <dd data-testid="bb-trace-stat-frames">
               {summary.frameCount} (I {summary.iFrames} / P {summary.pFrames})
             </dd>
