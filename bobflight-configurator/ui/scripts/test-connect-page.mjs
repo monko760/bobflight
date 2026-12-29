@@ -1,0 +1,134 @@
+/* SPDX-License-Identifier: Apache-2.0 */
+// Run with node --test scripts/test-connect-page.mjs. No browser or serial API.
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { createRequire } from "node:module";
+import test from "node:test";
+import { compileFunction } from "node:vm";
+import { transformSync } from "esbuild";
+import { act, createElement } from "react";
+import { createRoot } from "react-dom/client";
+
+const require = createRequire(import.meta.url);
+// Load the real TSX with only the UI dependencies allowed below.
+function load(file, stubs = {}) {
+  const source = readFileSync(new URL(file, import.meta.url), "utf8");
+  const { code } = transformSync(source, { loader: "tsx", jsx: "automatic", format: "cjs" });
+  const module = {};
+  compileFunction(code, ["module", "require"], { filename: file })(module, (name) => {
+    if (name === "react" || name === "react/jsx-runtime") return require(name);
+    assert.ok(Object.hasOwn(stubs, name), `Unexpected import: ${name}`);
+    return stubs[name];
+  });
+  return module.exports;
+}
+const { installFakeDom } = load("./fixtures/fakeDom.ts");
+
+test("Connect keeps port selection separate from connection and preserves diagnostics", async (t) => {
+  const { container } = installFakeDom();
+  const root = createRoot(container);
+  globalThis.IS_REACT_ACT_ENVIRONMENT = true;
+  t.after(() => {
+    act(() => root.unmount());
+    delete globalThis.IS_REACT_ACT_ENVIRONMENT;
+    delete globalThis.window;
+  });
+  const calls = [];
+  const port = { path: "webserial:example", friendlyName: "Example" };
+  const warning = "Incomplete sensors response: terminator missing (sensors_end: 1). " +
+    "Reconnect for a fresh report. Verify any pending changes before repeating an action.";
+  let diagnostic = warning;
+  let list, choose, finish;
+  const context = {
+    connectionStatus: "disconnected",
+    lastError: null,
+    setLastError(value) { context.lastError = value; },
+    clearCli() { calls.push("clear"); },
+    pollAfterConnect() { calls.push("poll"); },
+    host: {
+      getLastError: () => diagnostic,
+      enumeratePorts() { calls.push("list"); return new Promise(resolve => { list = resolve; }); },
+      requestPort() { calls.push("choose"); return new Promise(resolve => { choose = resolve; }); },
+      connect(options) { calls.push(options); return new Promise(resolve => { finish = resolve; }); },
+      disconnect() { calls.push("disconnect"); },
+    },
+  };
+  const { ConnectPage } = load("../src/pages/ConnectPage.tsx", {
+    "../hooks/useHost": { useHost: () => context },
+    "../protocol": { isWebSerialAvailable: () => true, getDefaultBaudRates: () => [115200] },
+  });
+  function render(state) {
+    context.connectionStatus = state;
+    act(() => root.render(createElement(ConnectPage)));
+  }
+  const buttons = () => container.findAll(e => e.tagName === "BUTTON");
+  function click(index) {
+    const button = buttons()[index];
+    assert.ok(!button.hasAttribute("disabled"));
+    const key = Object.keys(button).find(k => k.startsWith("__reactProps$"));
+    act(() => button[key].onClick());
+  }
+  const snapshots = {};
+  function record(step, disabled) {
+    const controls = container.findAll(e => ["INPUT", "BUTTON", "SELECT"].includes(e.tagName));
+    // Demo, chooser, port, baud, connect/disconnect.
+    assert.equal(controls.length, 5);
+    const actual = controls.filter(e => e.hasAttribute("disabled"))
+      .map(e => e.getAttribute("id") || buttons().indexOf(e));
+    assert.deepEqual(actual, disabled, step);
+    snapshots[step] = container.textContent;
+  }
+  const all = ["use-mock", 0, "port", "baud", 1];
+  render("disconnected");
+  record("pending", ["port", 1]);
+  await act(async () => list([]));
+  record("empty", ["port", 1]);
+  click(0);
+  record("chooser", all);
+  await act(async () => choose(port));
+  record("refresh", all);
+  await act(async () => list([port]));
+  record("listed", []);
+  render("reconnecting");
+  record("reconnecting", []);
+  render("error");
+  record("error", []);
+  render("connecting");
+  record("connecting", [1]);
+  render("disconnected");
+  click(1);
+  record("opening", all);
+  await act(async () => finish());
+  diagnostic = null;
+  render("connected");
+  record("connected", all.slice(0, -1));
+  await act(async () => click(1));
+  render("disconnected");
+  record("returned", []);
+  assert.deepEqual(calls, ["list", "choose", "list", "clear",
+    { path: port.path, baudRate: 115200, transport: "webserial" }, "poll", "disconnect"]);
+
+  // Returning to the page starts a new list request. Failure must not imply an empty list.
+  act(() => root.render(null));
+  render("disconnected");
+  await act(async () => list(Promise.reject(new Error("mock enumeration failure"))));
+  record("failed", ["port", 1]);
+  assert.equal(calls.length, 8);
+  assert.equal(calls.at(-1), "list");
+  assert.match(snapshots.failed, /Could not list USB ports/);
+  assert.doesNotMatch(snapshots.failed, /Checking available|No USB port listed/);
+  assert.match(snapshots.pending, /Checking available USB ports…/);
+  assert.doesNotMatch(snapshots.pending, /No USB port/);
+  assert.match(snapshots.empty, /No USB port listed/);
+  assert.match(snapshots.chooser, /Choosing USB port…/);
+  assert.doesNotMatch(snapshots.chooser, /Connecting…/);
+  assert.match(snapshots.refresh, /Checking available USB ports…/);
+  assert.match(snapshots.listed, /Select your port, then click Connect/);
+  assert.match(snapshots.reconnecting, /Reconnecting…/);
+  assert.match(snapshots.connecting, /Connecting…/);
+  assert.match(snapshots.opening, /Connecting…/);
+  assert.ok(snapshots.error.includes("Last reported error" + warning));
+  assert.ok(snapshots.connected.includes("Last reported error—"));
+  assert.doesNotMatch(snapshots.connected, /Select your port|Incomplete sensors/);
+  assert.match(snapshots.returned, /Select your port/);
+});

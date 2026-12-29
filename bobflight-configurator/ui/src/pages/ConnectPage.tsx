@@ -30,7 +30,9 @@ export function ConnectPage() {
     isWebSerialAvailable() ? "" : MOCK_PORT_PATH,
   );
   const [baud, setBaud] = useState(115200);
-  const [busy, setBusy] = useState(false);
+  const [listing, setListing] = useState<"pending" | "done" | "failed">("pending");
+  const [action, setAction] = useState<"choose" | "refresh" | "connect" | "disconnect" | null>(null);
+  const busy = action !== null;
 
   const applyPortList = useCallback((list: PortInfo[], mock: boolean) => {
     const filtered = filterPorts(list, mock);
@@ -48,10 +50,17 @@ export function ConnectPage() {
 
   useEffect(() => {
     let cancelled = false;
-    void host.enumeratePorts().then((list) => {
-      if (cancelled) return;
-      applyPortList(list, useMock);
-    });
+    setListing("pending");
+    void host.enumeratePorts().then(
+      (list) => {
+        if (cancelled) return;
+        applyPortList(list, useMock);
+        setListing("done");
+      },
+      () => {
+        if (!cancelled) setListing("failed");
+      },
+    );
     return () => {
       cancelled = true;
     };
@@ -60,11 +69,27 @@ export function ConnectPage() {
   const connected = connectionStatus === "connected";
   const connecting = connectionStatus === "connecting";
 
+  const reconnecting = connectionStatus === "reconnecting";
+  const checkingPorts = listing === "pending" || action === "refresh";
+
+  function portHint() {
+    if (useMock || !webSerialOk || connected) return null;
+    if (action === "choose") return "Choosing USB port…";
+    if (action === "disconnect") return "Disconnecting…";
+    if (connecting || reconnecting || action === "connect") return null;
+    if (checkingPorts) return "Checking available USB ports…";
+    if (listing === "failed") return "Could not list USB ports. Use Request USB port… to choose one.";
+    if (!ports.length) return "No USB port listed. Click Request USB port… to choose one.";
+    return "Select your port, then click Connect. If it’s missing, click Request USB port…";
+  }
+  const hint = portHint();
+
   async function onRequestUsbPort() {
-    setBusy(true);
+    setAction("choose");
     setLastError(null);
     try {
       const info = await host.requestPort();
+      setAction("refresh");
       setUseMock(false);
       // Refresh via getPorts() so already-permitted devices stay listed.
       const list = await host.enumeratePorts();
@@ -73,17 +98,18 @@ export function ConnectPage() {
         ? web
         : [info, ...web];
       setPorts(merged);
+      setListing("done");
       setPath(info.path);
     } catch (err) {
       const msg = err instanceof Error ? err.message : String(err);
       setLastError(msg);
     } finally {
-      setBusy(false);
+      setAction(null);
     }
   }
 
   async function onConnect() {
-    setBusy(true);
+    setAction("connect");
     setLastError(null);
     try {
       clearCli();
@@ -108,12 +134,12 @@ export function ConnectPage() {
       const msg = err instanceof Error ? err.message : String(err);
       setLastError(msg);
     } finally {
-      setBusy(false);
+      setAction(null);
     }
   }
 
   async function onDisconnect() {
-    setBusy(true);
+    setAction("disconnect");
     setLastError(null);
     try {
       await host.disconnect();
@@ -121,7 +147,7 @@ export function ConnectPage() {
       const msg = err instanceof Error ? err.message : String(err);
       setLastError(msg);
     } finally {
-      setBusy(false);
+      setAction(null);
     }
   }
 
@@ -185,7 +211,7 @@ export function ConnectPage() {
               <option value="">
                 {useMock
                   ? "No mock ports"
-                  : "Click Request USB port…"}
+                  : checkingPorts ? "Checking ports…" : "Select a USB port"}
               </option>
             )}
             {ports.map((p) => (
@@ -194,12 +220,7 @@ export function ConnectPage() {
               </option>
             ))}
           </select>
-          {!useMock && ports.length === 0 && (
-            <p className="muted" style={{ marginTop: "0.35rem" }}>
-              No USB port granted yet. Click Request USB port… above, then
-              Connect.
-            </p>
-          )}
+          {hint && <p role="status" className="muted" style={{ marginTop: "0.35rem" }}>{hint}</p>}
         </div>
         <div>
           <label htmlFor="baud">Baud</label>
@@ -226,7 +247,7 @@ export function ConnectPage() {
             disabled={busy || connecting || !path}
             onClick={() => void onConnect()}
           >
-            {connecting || busy ? "Connecting…" : "Connect"}
+            {connecting || action === "connect" ? "Connecting…" : "Connect"}
           </button>
         ) : (
           <button
@@ -235,7 +256,7 @@ export function ConnectPage() {
             disabled={busy}
             onClick={() => void onDisconnect()}
           >
-            Disconnect
+            {action === "disconnect" ? "Disconnecting…" : "Disconnect"}
           </button>
         )}
       </div>
@@ -245,7 +266,7 @@ export function ConnectPage() {
           <dt>State</dt>
           <dd>
             <span className={`pill pill-${connectionStatus}`}>
-              {connectionStatus}
+              {reconnecting ? "Reconnecting…" : connectionStatus}
             </span>
           </dd>
         </div>
@@ -254,7 +275,7 @@ export function ConnectPage() {
           <dd>{useMock ? "mock" : "webserial"}</dd>
         </div>
         <div>
-          <dt>Last error</dt>
+          <dt>Last reported error</dt>
           <dd>{lastError ?? host.getLastError() ?? "—"}</dd>
         </div>
       </dl>
