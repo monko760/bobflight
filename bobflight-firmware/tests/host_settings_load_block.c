@@ -50,6 +50,7 @@ config_store_result_t config_store_load(uint32_t id,void *p,size_t n){if(!suppor
 config_store_result_t config_store_save(uint32_t id,const void *p,size_t n){saves++;if(!supported)return CONFIG_STORE_UNSUPPORTED;if(write_failure)return CONFIG_STORE_IO_ERROR;if(exists&&image_schema!=CONFIG_STORE_SCHEMA&&image_schema!=CONFIG_STORE_SCHEMA_V13)return CONFIG_STORE_INCOMPATIBLE;if(!exists||image_schema!=CONFIG_STORE_SCHEMA||n!=image_len||memcmp(p,image,n))generation++;memcpy(image,p,n);image_len=n;image_board=id;image_schema=CONFIG_STORE_SCHEMA;exists=true;return CONFIG_STORE_OK;}
 #include "drivers/power.h"
 #include "hal/hal.h"
+#include "host_single_store.h"
 #include "../src/drivers/persist.c"
 void hal_power_adc_init(hal_pin_t a,hal_pin_t b){(void)a;(void)b;}
 bool hal_power_adc_poll(uint16_t*a,uint16_t*b){(void)a;(void)b;return false;}

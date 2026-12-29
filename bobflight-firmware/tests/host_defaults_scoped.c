@@ -75,6 +75,7 @@ uint32_t hal_millis(void){return 0;}
 static unsigned speed=300;static bool speed_failure;
 unsigned dshot_speed_kbps(void){return speed;}
 bool dshot_set_speed_kbps(unsigned v){if(speed_failure)return false;speed=v;return true;}
+#include "host_single_store.h"
 #include "../src/drivers/persist.c"
 static char out[4096];
 static void cli_write_str(const char *s){assert(strlen(out)+strlen(s)<sizeof out);strcat(out,s);}

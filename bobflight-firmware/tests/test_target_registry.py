@@ -27,6 +27,21 @@ class RegistryTests(unittest.TestCase):
         r=TargetRegistry(self.root);self.assertEqual(len(r.mcus),5);self.assertEqual(sorted(r.boards),['dummy','kakute_f7_hdv','kakute_f7_mini_v3','kakute_f7_v15','matek_f405_ctr','matek_f405_se','matek_f722_mini','matek_f722_px','matek_f722_se','speedybee_f405_v3','speedybee_f405_v4','speedybee_f745_aio','tmotor_f7_v2'])
         self.assertEqual(r.resolve('tmotor_f7_v2',True)['mcu']['part'],'STM32F722')
         self.assertFalse(r.boards['tmotor_f7_v2']['capabilities']['motor_output'])
+    def test_px_storage_reservations(self):
+        from unittest.mock import patch
+        from target_registry import storage_tag
+        self.assertEqual(storage_tag('matek_f722_px'), 0xb4d7b9a2)
+        self.assertEqual(storage_tag('matek_f722_px:frame3'), 0xc9fdeb12)
+        self.assertEqual(storage_tag('matek_f722_mini'), 0x7309f695)
+        for tag in (0xb4d7b9a2, 0xc9fdeb12):
+            for other in ('matek_f722_mini', 'mltempf4'):
+                with self.subTest(tag=tag, other=other):
+                    def injected(name):
+                        return tag if name == other else storage_tag(name)
+                    with patch('target_registry.storage_tag', side_effect=injected):
+                        with self.assertRaisesRegex(TargetRegistryError, 'reserved PX storage tag'):
+                            TargetRegistry(self.root)
+
     def test_unknown_board(self):
         with self.assertRaises(TargetRegistryError):TargetRegistry(self.root).resolve('unknown',True)
     def test_dummy_hardware_refused(self):
