@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
+import { PageStateHeader } from "../components/PageStateHeader";
 import { useHost } from "../hooks/useHost";
 import {
   getDefaultBaudRates,
@@ -164,7 +165,24 @@ export function ConnectPage() {
 
   return (
     <div className="panel connect-page">
-      <h2>Connect</h2>
+      <PageStateHeader
+        title="Connect"
+        status={
+          <>
+            <span className="badge">Connection · {connectionStatus}</span>
+            {connectionStatus === "disconnected" && <span>{useMock ? "Demo mode" : "USB mode"}</span>}
+            <span>
+              {action === "choose" ? "Choosing port…" :
+                action === "disconnect" ? "Disconnecting…" :
+                action === "connect" && !connecting ? "Connecting…" :
+                checkingPorts ? "Checking ports…" :
+                listing === "failed" ? "Port list unavailable" :
+                ports.length === 0 ? "No ports listed" :
+                ports.length === 1 ? "1 port listed" : ports.length + " ports listed"}
+            </span>
+          </>
+        }
+      />
       <p className="muted">
         Connect over USB CDC (Web Serial) or use demo mode without hardware.
         Connection never arms the craft.
@@ -285,7 +303,7 @@ export function ConnectPage() {
           </dd>
         </div>
         <div>
-          <dt>Transport</dt>
+          <dt>Form selection</dt>
           <dd>{useMock ? "mock" : "webserial"}</dd>
         </div>
         <div>

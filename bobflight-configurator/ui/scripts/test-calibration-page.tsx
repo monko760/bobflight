@@ -104,8 +104,15 @@ try {
  render();assert.match(progress(),/No six-face session/);assert.deepEqual(calls,[]);
  console.log('PASS Advanced controls, current window, interruptions, retained faces, pending checks, stale, timeout and cancel');
  const mounting:Partial<SensorSnapshot>={board_alignment_api:1,board_align_configured:[0,0,90],board_align_active:[0,0,90],board_align_reboot_required:false};
+ const header=()=>find('class','page-state');
  render(mounting);assert(!disabled('Upside-down, keep yaw'));
+ assert.ok(header(), 'Sensors uses the shared page header');
+ assert.equal(header().findAll(e=>e.tagName==='H2')[0].textContent,'Live Sensors & Calibration');
+ assert.equal(header().findAll(e=>['BUTTON','INPUT','A','SELECT'].includes(e.tagName)).length,0);
+ assert.match(header().textContent,/Configured and active offsets match/);
+ assert.doesNotMatch(header().textContent,/saved|verified/i);
  flushSync(()=>click('Upside-down, keep yaw'));await settle();assert.deepEqual(calls,[]);
+ assert.match(header().textContent,/Local mounting edits/);
  assert.equal(container.findAll(e=>e.hasAttribute('data-storage-blocked'))[0].getAttribute('data-storage-blocked'),'true');
  flushSync(()=>{click('Apply mounting settings');click('Apply mounting settings');});await settle();await settle();
  assert.deepEqual(calls,['set align_board_roll 180','set align_board_pitch 0','set align_board_yaw 90']);
@@ -113,6 +120,10 @@ try {
  assert.ok(find('data-storage-blocked','true'));
  render({...mounting,sample_seq:2,board_align_configured:[180,0,90],board_align_reboot_required:true});await settle();await settle();
  assert.ok(container.textContent.includes('Configured values confirmed'));
+ assert.match(header().textContent,/Configured and active offsets differ.*Restart required/);
+ assert.doesNotMatch(header().textContent,/Local mounting edits|saved|verified/i);
+ assert.equal(find('data-testid','configured-0').textContent,'180°');
+ assert.equal(find('data-testid','active-0').textContent,'0°');
  assert(disabled('Calibrate accelerometer level'));assert(!disabled('Upside-down, keep yaw'));
  assert.equal(container.findAll(e=>e.hasAttribute('data-storage-blocked'))[0].getAttribute('data-storage-blocked'),'false');
  setFailure('set align_board_pitch 0');flushSync(()=>click('Upside-down, keep yaw'));flushSync(()=>click('Apply mounting settings'));await settle();await settle();
@@ -121,8 +132,15 @@ try {
  setFailure();flushSync(()=>click('Discard local draft'));
  for(const overrides of [{arm:'armed' as const},{motor_active:true},{cal_manual:true,cal_state:'accel_wait'}]){render({...mounting,...overrides});assert(disabled('Upside-down, keep yaw'));}
  setConditions({fresh:false});render(mounting);assert(disabled('Upside-down, keep yaw'));
+ assert.match(header().textContent,/Waiting for a fresh report/);
+ assert.doesNotMatch(header().textContent,/offsets match|offsets differ|Restart required/);
  setConditions({connected:false});render(mounting);assert(disabled('Upside-down, keep yaw'));
+ assert.match(header().textContent,/Disconnected/);
+ assert.doesNotMatch(header().textContent,/offsets match|offsets differ|Restart required/);
  setConditions();render();assert.equal(container.findAll(e=>e.tagName==='BUTTON'&&e.textContent==='Upside-down, keep yaw').length,0);
+ assert.match(header().textContent,/Mounting status unavailable/);
+ assert.deepEqual(calls,[]);
+ console.log('PASS Sensors header shows fresh, draft, pending, stale, disconnected and unsupported states without actions');
  console.log('PASS rendered mounting: preset keeps yaw without writes, serialized Apply, double-click guard, fresh readback, partial-failure lock, old/stale/armed/session guards');
  console.log('PASS rendered calibration page: exact level action, capability/orientation refusal, advanced collapse, cancel, Save lock, applied/saved retention');
 } finally {flushSync(()=>root.unmount());}

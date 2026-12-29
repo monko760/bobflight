@@ -54,8 +54,9 @@ test("Connect keeps port selection separate from connection and preserves diagno
     },
   };
   const { ConnectPage } = load("../src/pages/ConnectPage.tsx", {
+    "../components/PageStateHeader": load("../src/components/PageStateHeader.tsx"),
     "../hooks/useHost": { useHost: () => context },
-    "../protocol": { isWebSerialAvailable: () => true, getDefaultBaudRates: () => [115200] },
+    "../protocol": { MOCK_PORT_PATH: "mock:example", isWebSerialAvailable: () => true, getDefaultBaudRates: () => [115200] },
   });
   function render(state) {
     context.connectionStatus = state;
@@ -173,4 +174,32 @@ test("Connect keeps port selection separate from connection and preserves diagno
   assert.ok(snapshots.connected.includes("Last reported error—"));
   assert.doesNotMatch(snapshots.connected, /Select your port|already selected|Incomplete sensors/);
   assert.match(snapshots.returned, /already selected.*Connect/i);
+
+  // A session outlives the Connect form. Web Serial availability resets the
+  // checkbox on remount, but cannot identify the existing session transport.
+  const header = () => container.findAll(e => e.tagName === "HEADER")[0].textContent;
+  const checkbox = () => container.findAll(e => e.getAttribute("id") === "use-mock")[0];
+  const props = e => e[Object.keys(e).find(k => k.startsWith("__reactProps$"))];
+  act(() => props(checkbox()).onChange({ target: { checked: true } }));
+  await act(async () => list([{ path: "mock:example" }]));
+  assert.match(header(), /Demo mode/);
+  click(0);
+  assert.equal(calls.at(-1).transport, "mock");
+  await act(async () => finish());
+  render("connected");
+  const initial = header();
+  assert.equal(props(checkbox()).checked, true);
+  const beforeRemount = calls.length;
+  act(() => root.render(null));
+  render("connected");
+  const checking = header();
+  await act(async () => list([port]));
+  record("demoRemounted", all.slice(0, -1));
+  assert.equal(props(checkbox()).checked, false);
+  assert.deepEqual(calls.slice(beforeRemount), ["list"]);
+  for (const text of [header(), checking, initial]) {
+    assert.match(text, /Connection · connected/);
+    assert.doesNotMatch(text, /USB mode|Demo mode/);
+  }
+  assert.match(container.textContent, /Form selectionwebserial/);
 });

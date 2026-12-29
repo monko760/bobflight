@@ -531,3 +531,22 @@ main { flex: 1; padding: 1rem 1.25rem; overflow: auto; }
   .filters-page > .row > div { min-width: 0; }
   .filters-page p code { overflow-wrap: anywhere; }
 }
+
+.page-state { display: block; overflow-wrap: anywhere; }
+.page-state-heading, .page-state-status, .page-state-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: .5rem;
+}
+.page-state-heading { justify-content: space-between; }
+.page-state-heading h2 { margin: 0; }
+.page-state-status { font-size: .85rem; }
+.page-state-actions { margin-top: .75rem; }
+.page-state-actions > * { min-width: 0; max-width: 100%; }
+.page-state-actions > button { overflow-wrap: anywhere; min-height: 2.5rem; }
+.page-state-actions > button:focus-visible { outline: 2px solid #9ecbff; outline-offset: 2px; }
+@media (max-width: 460px) {
+  .page-state-actions > button { width: 100%; padding-inline: .25rem; }
+  .page-state-status .badge { border-radius: .5rem; padding-inline: .35rem; }
+}

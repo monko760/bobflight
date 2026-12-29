@@ -1,5 +1,6 @@
 // Copyright 2026 Robert Leclercq — SPDX-License-Identifier: Apache-2.0
 import { useCallback, useEffect, useRef, useState } from "react";
+import { PageStateHeader } from "../components/PageStateHeader";
 import { useHost } from "../hooks/useHost";
 import {
   parseStorage,
@@ -145,26 +146,47 @@ export function FailsafePage() {
   const thr = draft ? Number(draft.failsafe_throttle) : NaN;
   const pct = Number.isFinite(thr) ? `${Number((thr * 100).toFixed(2))}%` : "—";
 
+  const link = connected ? "Connected" : connectionStatus === "connecting" ? "Connecting…"
+    : connectionStatus === "reconnecting" ? "Reconnecting…"
+    : connectionStatus === "error" ? "Connection error" : "Disconnected";
+  const missingScope = connected && storage && !scopeHasFailsafe(storage.scope);
+  const disabledReason = missingScope ? FAILSAFE_DISABLED_REASON
+    : connected && busy ? "Checking settings support…" : "Settings support unverified.";
+  const settingsState = !connected ? "Settings unavailable"
+    : busy ? (supported ? "Updating…" : "Loading settings…")
+    : error ? (supported ? "Reload required" : "Settings read failed")
+    : missingScope ? "Status only" : supported ? "Settings loaded" : "Settings unavailable";
+
   return (
     <div className="panel">
-      <h2>Failsafe</h2>
+      <PageStateHeader
+        title="Failsafe"
+        status={<>
+          <span className="badge">{link}</span>
+          <span>{settingsState}</span>
+          {connected && supported && !busy && locked && <span>Editing locked</span>}
+          {connected && supported && !busy && !error && (
+            <strong>{dirty ? "Local failsafe edits" : "No local failsafe edits"}</strong>
+          )}
+        </>}
+        actions={
+          <button type="button" className="ghost" disabled={!connected || busy} onClick={() => void onRefresh()}>
+            Refresh status
+          </button>
+        }
+      />
       <p className="muted">
         {supported
-          ? "Failsafe settings are stored on the controller (schema 14). Apply writes them to RAM; Save to controller keeps them."
-          : "Failsafe behavior is defined in firmware. This page displays status only; procedure and timeout settings are not editable or saved here."}
+          ? "Apply updates controller RAM. Save to controller keeps the settings after reboot."
+          : "Refresh status checks the failsafe state only."}
       </p>
 
       {!connected && (
-        <p className="fail">Disconnected — connect on the Connect page first.</p>
+        <p className="fail">Settings unavailable. Check the Connect page.</p>
       )}
 
       <section style={{ marginTop: "1rem" }}>
         <h3>Status</h3>
-        <div className="row" style={{ alignItems: "center" }}>
-          <button type="button" className="ghost" disabled={!connected || busy} onClick={() => void onRefresh()}>
-            Refresh status
-          </button>
-        </div>
         <div className="status-grid" style={{ marginTop: "0.75rem" }}>
           <div className={`status-card${failsafeWarn ? " status-card-warn" : ""}`}>
             <div className="k">failsafe</div>
@@ -221,18 +243,18 @@ export function FailsafePage() {
         <>
           {!connected ? null : (
             <div className="banner-warn" role="status" style={{ marginTop: "1rem" }} data-failsafe-settings="disabled">
-              Disabled: {FAILSAFE_DISABLED_REASON}
+              Disabled: {disabledReason}
             </div>
           )}
           {DISABLED_SECTIONS.map((section) => (
             <section key={section.id} style={{ marginTop: "1rem" }}>
               <h3>{section.title}</h3>
               <div className="row" style={{ alignItems: "center" }}>
-                <button type="button" className="primary" disabled title={`Disabled: ${FAILSAFE_DISABLED_REASON}`}>
+                <button type="button" className="primary" disabled title={`Disabled: ${disabledReason}`}>
                   {section.action}
                 </button>
               </div>
-              <p className="muted">Disabled: {FAILSAFE_DISABLED_REASON}</p>
+              <p className="muted">Disabled: {disabledReason}</p>
             </section>
           ))}
         </>

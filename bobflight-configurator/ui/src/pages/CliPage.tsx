@@ -1,5 +1,6 @@
 import { FormEvent, useEffect, useRef, useState } from "react";
 import { ConfirmDialog } from "../components/ConfirmDialog";
+import { PageStateHeader } from "../components/PageStateHeader";
 import { useHost } from "../hooks/useHost";
 import { ARM_CLI_OLDER_FIRMWARE_TEXT, armCliIsCheckOnly, parseStatus } from "@bobflight/protocol";
 import {
@@ -84,7 +85,19 @@ export function CliPage() {
 
   return (
     <div className="panel">
-      <h2>CLI</h2>
+      <PageStateHeader
+        title="CLI"
+        status={
+          <>
+            <span className="badge">Connection · {connectionStatus}</span>
+            <span>
+              {pending !== null ? "Confirmation pending" :
+                cliLines.length === 0 ? "No log entries" :
+                cliLines.length === 1 ? "1 log entry" : cliLines.length + " log entries"}
+            </span>
+          </>
+        }
+      />
       <p><strong>PID diagnostics — no motor output:</strong> props removed, USB only. Send <code>pid_diag start</code> for zero rate demand, or <code>pid_diag start rx</code> for live receiver rate demand. Read <code>pid_diag</code> snapshots while gently rotating the board; <code>pid_diag stop</code> ends the session. This is an isolated Acro/rate calculation, not live stabilization or flight arming. No accelerometer calibration is required. Sessions expire after 60 seconds; invalid gyro, receiver loss in RX mode, calibration, motor activity or USB loss invalidates/stops the diagnostic. Do not run the motor commands below during this test.</p>
       <p>Props-off switch test: remove all propellers, connect USB and ESC power, put throttle and AUX1 low, then send <code>bench_switch</code>. AUX1 high runs all four motors at 8% for up to three seconds. AUX1 low stops them. Send <code>bench_stop</code> to cancel. Receiver/USB loss or raised throttle cancels the session; it also expires after 60 seconds. Flight remains disarmed and gyro readiness is not required.</p>
       <p className="muted">
