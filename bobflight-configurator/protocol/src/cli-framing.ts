@@ -127,7 +127,16 @@ export class ResponseCollector {
     if (this.hardTimer) clearTimeout(this.hardTimer);
     const text = this.chunks.join("");
     if (fromTimeout && (text.length === 0 || this.endMarker)) {
-      this.reject(new Error(this.endMarker ? "Incomplete sensor response: terminator missing" : "CLI command timed out with empty response"));
+      // Report the expected frame without exposing command arguments or assuming a cause.
+      const request = this.endMarker === "sensors_end: 1" ? "sensors"
+        : this.endMarker === "storage_end: 1" ? "storage"
+        : this.endMarker === "calibration_end: 1" ? "calibration" : null;
+      const message = request
+        ? "Incomplete " + request + " response: terminator missing (" + this.endMarker +
+          "). Reconnect for a fresh report. Verify any pending changes before repeating an action."
+        : this.endMarker ? "Incomplete response: terminator missing (" + this.endMarker + ")"
+        : "CLI command timed out with empty response";
+      this.reject(new Error(message));
       return;
     }
     this.resolve(text);

@@ -17,7 +17,9 @@ export function SensorsPage() {
   const {
     connected,
     snapshot,
-    fresh,
+    fresh: sampleFresh,
+    session,
+    commandError,
     fps,
     error,
     reply,
@@ -31,6 +33,9 @@ export function SensorsPage() {
     pollDetailedCalibration,
   } = useSensorTelemetry();
 
+  const fresh = connected && sampleFresh && !!snapshot && !error;
+  const [fixedHeading, setFixedHeading] = useState(false);
+  useEffect(() => setFixedHeading(false), [session]);
   const [showDiagnostics, setShowDiagnostics] = useState(false);
   const [copyResult,setCopyResult]=useState("");
   const [storagePending,setStoragePending]=useState(false);
@@ -47,9 +52,9 @@ export function SensorsPage() {
     pollDetailedCalibration(showDiagnostics);
   }, [showDiagnostics, pollDetailedCalibration]);
 
-  const gyro = snapshot?.gyro_dps ?? [0, 0, 0];
-  const acc = snapshot?.accel_g ?? [0, 0, 0];
-  const rawAcc = snapshot?.accel_raw_g ?? [0, 0, 0];
+  const gyro = snapshot?.gyro_dps;
+  const acc = snapshot?.accel_g;
+  const rawAcc = snapshot?.accel_raw_g;
   const angles = snapshot?.attitude_deg ?? [0, 0, 0];
 
   const gyroOk = snapshot?.gyro_ok ?? false;
@@ -60,7 +65,7 @@ export function SensorsPage() {
   const pitch = hasFreshCorrectVectors ? angles[1] : 0;
 
   const magnitude =
-    fresh && acc.length === 3 ? Math.hypot(acc[0], acc[1], acc[2]) : null;
+    fresh && acc?.length === 3 ? Math.hypot(acc[0], acc[1], acc[2]) : null;
 
   const yawAvailable=snapshot?.yaw_reference==="gyro-relative";
   const yaw=hasFreshCorrectVectors&&yawAvailable?angles[2]:0;
@@ -91,7 +96,7 @@ export function SensorsPage() {
 
   const isAccelCalActive = calState === "accel_wait" || calState === "accel_collect";
 
-  const faceFresh = connected && fresh && !!snapshot && !error;
+  const faceFresh = fresh;
   const collectingFace = faceFresh && calState === "accel_collect" && snapshot?.cal_manual === true;
   const facesLive = faceFresh && isAccelCalActive && snapshot?.cal_manual === true;
   const selected = collectingFace ? AXIS_FACES[calFace] : undefined;
@@ -111,12 +116,15 @@ export function SensorsPage() {
     : "Collecting a continuous sample window.";
 
   return (
-    <div className="panel">
+    <div className="panel sensor-page">
       <h2>Live Sensors & Calibration</h2>
-      <StoragePanel requiredScope="accel_calibration" onPending={setStoragePending} blocked={pending||!fresh||snapshot?.cal_manual===true||mountDraftDirty} revision={storageRevision.current} onRestored={()=>{setMountDraftDirty(false);pollDetailedCalibration(showDiagnostics);}}/>
-      <p>
-        Move the quad gently. Gyro measures rotation speed; acceleration includes gravity.
-      </p>
+      <nav aria-label="Sensor sections" className="sensor-actions">
+        <a href="#sensor-live">Reported attitude</a>
+        <a href="#sensor-mount">Mounting offsets</a>
+        <a href="#sensor-storage">Save, backup & restore</a>
+        <a href="#sensor-calibration">Calibration</a>
+      </nav>
+      {commandError && <p role="alert">Command failed: {commandError}</p>}
 
       {snapshot?.cal_bench_relaxed && <p role="alert" style={{border:"2px solid currentColor",padding:"12px"}}>
         <strong>EXPERIMENTAL BENCH-ONLY CALIBRATION — NOT FOR FLIGHT.</strong> Relaxed pose limits are enabled.
@@ -137,15 +145,15 @@ export function SensorsPage() {
         }
       >
         {!connected
-          ? "Connect the board to see live readings."
+          ? "Disconnected. Live values cleared. See Connect for the last reported error."
           : oldFirmware
           ? "Update firmware required — sensor telemetry protocol not supported by this firmware version."
           : error
-          ? `Telemetry error: ${error}`
+          ? `Telemetry unavailable. ${error}. No current readings to display.`
           : !fresh
           ? "Waiting for fresh telemetry… (stale or unavailable)"
           : !gyroOk
-          ? `Sensor not healthy (${snapshot?.cal_reason || "gyro error"}).`
+          ? `Gyro health check failed (${snapshot?.cal_reason || "gyro error"}).`
           : `Receiving live sensor data (~${fps} FPS)`}
       </p>
 
@@ -180,10 +188,24 @@ export function SensorsPage() {
         </label>
       </div>
 
-      {/* Orientation SVG & Live Status Grid */}
+      <section id="sensor-live" aria-label="Reported attitude">
+      <h3>Live attitude</h3>
+      <p className="muted" data-testid="sample-state" aria-live="off">
+        {fresh && snapshot ? `Sample ${snapshot.sample_seq} · age at receipt ${snapshot.sensor_age_ms} ms` : 'No fresh sample'}
+      </p>
+      <p>The picture follows reported attitude. Editing a mounting offset does not rotate the preview.
+        In the angled view, FRONT and BACK can overlap or swap vertical order. Use the side view to read pitch.
+        Use a fixed preview heading to isolate roll and pitch on screen. The reported angles stay unchanged. Without relative yaw the view uses a fixed heading.</p>
       <div style={{ display: "flex", gap: 24, flexWrap: "wrap", alignItems: "center" }}>
         <div style={{ flex: "1 1 320px", maxWidth: 520 }}>
-          <AircraftAttitudeView roll={roll} pitch={pitch} yaw={yaw} ready={hasFreshCorrectVectors}/>
+          <div className="sensor-actions">
+            <button type="button" aria-pressed={fixedHeading} disabled={!hasFreshCorrectVectors || !yawAvailable}
+              onClick={() => setFixedHeading(value => !value)}>Fix preview heading</button>
+            <span data-testid="heading-mode">{!hasFreshCorrectVectors ? 'View unavailable' :
+              fixedHeading || !yawAvailable ? 'Roll and pitch only' : 'Following relative yaw'}</span>
+          </div>
+          <PitchProfile pitch={hasFreshCorrectVectors ? pitch : null}/>
+          <AircraftAttitudeView roll={roll} pitch={pitch} yaw={fixedHeading ? 0 : yaw} ready={hasFreshCorrectVectors}/>
           <p className="muted" style={{ marginTop: "6px", fontSize: "0.85rem" }}>
             Solid blue arrow = FRONT; dashed tail = BACK. Logical QUADX motors:
             M1 rear-right, M2 front-right, M3 rear-left, M4 front-left. These labels do not verify ESC wiring.
@@ -223,7 +245,7 @@ export function SensorsPage() {
           </div>
 
           <p className="muted" data-yaw-note="true">
-            {yawAvailable?"Gyro-relative yaw, not a compass heading. It drifts over time and resets on controller reboot.":"Relative yaw unavailable: update the controller firmware as well as the configurator."}
+            {!fresh?"Relative yaw unavailable without fresh telemetry.":yawAvailable?"Gyro-relative yaw, not a compass heading. It drifts over time and resets on controller reboot.":"Relative yaw unavailable: update the controller firmware as well as the configurator."}
             {" "}The existing limited-tilt estimator can pause near vertical pitch.
           </p>
 
@@ -246,9 +268,9 @@ export function SensorsPage() {
               {["X / roll", "Y / pitch", "Z / yaw"].map((axis, i) => (
                 <tr key={axis}>
                   <td>{axis}</td>
-                  <td>{fresh ? formatFloat(gyro[i], 2) : "—"}</td>
-                  <td>{fresh ? formatFloat(acc[i], 3) : "—"}</td>
-                  <td>{fresh ? formatFloat(rawAcc[i], 3) : "—"}</td>
+                  <td>{fresh ? formatFloat(gyro?.[i], 2) : "—"}</td>
+                  <td>{fresh ? formatFloat(acc?.[i], 3) : "—"}</td>
+                  <td>{fresh ? formatFloat(rawAcc?.[i], 3) : "—"}</td>
                 </tr>
               ))}
             </tbody>
@@ -256,7 +278,17 @@ export function SensorsPage() {
         </div>
       </div>
 
-      <BoardOrientationPanel snapshot={snapshot} fresh={fresh} gate={checkActionGates("mounting_set",gateCtx)} command={command} onDirty={setMountDraftDirty}/>
+      </section>
+      <BoardOrientationPanel key={connected ? session : "offline"} snapshot={snapshot} fresh={fresh} gate={checkActionGates("mounting_set",gateCtx)} command={command} onDirty={setMountDraftDirty}/>
+      <div id="sensor-storage">
+        <StoragePanel key={connected ? session : "offline"} sensorReview requiredScope="accel_calibration" onPending={setStoragePending}
+          blocked={pending || !fresh || snapshot?.cal_manual === true || mountDraftDirty}
+          revision={storageRevision.current} onRestored={() => pollDetailedCalibration(showDiagnostics)}/>
+      </div>
+      <section id="sensor-calibration" aria-label="Calibration">
+      <h3>Calibration</h3>
+      {!fresh && <p role="status">Current calibration unavailable. Any retained progress is from the last report.</p>}
+      <p>Gyro and accelerometer results are independent. A calibration flag does not verify mounting offsets.</p>
 
       {/* Gyro Calibration Section */}
       <h3 style={{ marginTop: "24px" }}>Gyro Calibration</h3>
@@ -302,7 +334,7 @@ export function SensorsPage() {
       {!levelGate.allowed && calState!=="accel_level" && <p className="muted">{levelGate.reasons.join("; ")}</p>}
       <p role="status">{!fresh?"Calibration status unavailable":snapshot?.cal_manual?"Calibration session active. Previously applied correction is retained until success.":snapshot?.calibration_storage==="flash-verified"?"Accelerometer correction saved in flash. This is not flight qualification.":snapshot?.calibration_storage==="unsaved"?"Accelerometer correction applied in RAM. Use Save to controller to keep it after power loss.":snapshot?.accel_calibrated?"Accelerometer correction applied; storage status: "+snapshot.calibration_storage:"No accelerometer correction applied."}</p>
       <p>Gyro offset applied: {fresh?(snapshot?.gyro_bias_applied===undefined?"not separately reported":snapshot.gyro_bias_applied?"yes":"no"):"unavailable"}. Gyro readiness can be temporarily withheld during any manual calibration session.</p>
-      {snapshot?.cal_apply_detail && <p role="status">Calibration result: {snapshot.cal_apply_detail}</p>}
+      {fresh && snapshot?.cal_apply_detail && <p role="status">Calibration result: {snapshot.cal_apply_detail}</p>}
       <details className="six-face">
       <summary>Advanced: six-face offset and scale calibration</summary>
       {/* Accelerometer 6-Face Calibration Section */}
@@ -473,7 +505,8 @@ export function SensorsPage() {
 
       </details>
 
-      {reply && (
+      </section>
+      {reply && fresh && (
         <p role="status" style={{ marginTop: "8px" }}>
           Command response: <code>{reply}</code>
         </p>
@@ -488,7 +521,8 @@ export function SensorsPage() {
           {showDiagnostics ? "Hide Sensor Diagnostics" : "Show Sensor Diagnostics & Coefficients"}
         </button>
 
-        {showDiagnostics && snapshot && (
+        {showDiagnostics && !fresh && <p>Waiting for a complete, fresh report.</p>}
+        {showDiagnostics && fresh && snapshot && (
           <div
             style={{
               background: "#0f172a",
@@ -542,6 +576,31 @@ export function SensorsPage() {
         )}
       </div>
     </div>
+  );
+}
+
+/** Side elevation of reported pitch only. SVG Y increases downwards. */
+function PitchProfile({pitch}: {pitch: number | null}) {
+  if (pitch === null || !Number.isFinite(pitch) || Math.abs(pitch) > 90) {
+    return <p data-testid="pitch-profile">Side view unavailable</p>;
+  }
+  const degrees = Number(pitch.toFixed(1));
+  const direction = degrees > 0 ? "Nose up" : degrees < 0 ? "Nose down" : "Level";
+  const label = direction + " (" + (degrees > 0 ? "+" : "") + degrees.toFixed(1) + "°)";
+  return (
+    <figure style={{margin:"1rem 0", textAlign:"center"}} data-testid="pitch-profile">
+      <figcaption>Side view &middot; Reported pitch <strong>{label}</strong></figcaption>
+      <svg viewBox="0 0 260 154" width="260" style={{maxWidth:"100%"}} role="img"
+           aria-label={"Pitch only. " + label + ". Arrow points to the nose."}>
+        <path d="M22 77H238" stroke="currentColor" strokeDasharray="5 4" opacity=".5"/>
+        <g transform={"rotate(" + (-degrees) + " 130 77)"} data-testid="pitch-axis">
+          <path d="M75 77H179 M75 69V85" stroke="currentColor" strokeWidth="4" strokeLinecap="round"/>
+          <path d="M195 77L173 66V88Z" fill="currentColor"/>
+        </g>
+        <circle cx="130" cy="77" r="5" fill="currentColor"/>
+      </svg>
+      <div className="muted">Arrow points to the nose. Dashed line marks level. Roll and yaw are excluded.</div>
+    </figure>
   );
 }
 

@@ -450,3 +450,29 @@ main { flex: 1; padding: 1rem 1.25rem; overflow: auto; }
 .six-face [data-pose] > div:first-child { flex-wrap:wrap; gap:.25rem; }
 .six-face [data-state="requested"] .pose-art { outline:2px solid #80dcff; }
 .six-face [data-state="captured"] .pose-art { outline:2px solid #4adea4; }
+
+.sensor-page > section, .sensor-page > #sensor-storage { margin-top: 1.4rem; scroll-margin-top: 1rem; }
+.sensor-page > section > h3:first-child { margin-top: 0; }
+.sensor-actions { display: flex; flex-wrap: wrap; align-items: center; gap: .65rem 1rem; }
+.sensor-actions a { color: #a7d9ff; text-underline-offset: .22em; }
+.sensor-page nav { padding-block: .65rem; border-block: 1px solid #334155; }
+.sensor-page p { line-height: 1.5; }
+.sensor-page .mount-values { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
+.sensor-page .mount-values :is(th,td) { text-align: right; border-bottom: 1px solid #334155; padding: .55rem .3rem; }
+.sensor-page .mount-values th:first-child { text-align: left; }
+.sensor-page .mount-values thead { font-size: .85rem; color: #bbcee4; }
+.sensor-page .mount-values td:nth-child(3) { color: #90ddff; font-weight: 600; }
+.sensor-page .mount-values input { max-width: 6rem; width: 100%; text-align: right; }
+.sensor-page :is(a,button,input):focus-visible { outline: 2px solid #9ecbff; outline-offset: 3px; }
+@media (max-width: 540px) {
+  .sensor-page, .sensor-page .panel { padding: .65rem; }
+  .sensor-page table { font-size: .82rem; overflow-wrap: anywhere; }
+  .sensor-page .mount-values thead { font-size: .75rem; }
+  .sensor-page .mount-values input { min-width: 4rem; }
+}
+
+.sensor-page .sensor-actions button[aria-pressed="true"] { color: #0f172a; background: #90ddff; }
+.sensor-page [data-testid="heading-mode"] { color: #bbcee4; font-size: .85rem; }
+.sensor-page [data-aircraft-view] { margin-top: .8rem; }
+.sensor-page .sensor-restart { padding: .9rem; margin-block: 1rem; background: #101923; border-radius: .6rem; }
+.sensor-page .sensor-restart p { margin: .5rem 0 0; }

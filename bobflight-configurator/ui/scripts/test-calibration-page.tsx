@@ -109,8 +109,10 @@ try {
  assert.equal(container.findAll(e=>e.hasAttribute('data-storage-blocked'))[0].getAttribute('data-storage-blocked'),'true');
  flushSync(()=>{click('Apply mounting settings');click('Apply mounting settings');});await settle();await settle();
  assert.deepEqual(calls,['set align_board_roll 180','set align_board_pitch 0','set align_board_yaw 90']);
- assert.ok(container.textContent.includes('Save to controller, then reboot'));
- render({...mounting,board_align_configured:[180,0,90],board_align_reboot_required:true});
+ assert.ok(container.textContent.includes('Waiting for configured values'));
+ assert.ok(find('data-storage-blocked','true'));
+ render({...mounting,sample_seq:2,board_align_configured:[180,0,90],board_align_reboot_required:true});await settle();await settle();
+ assert.ok(container.textContent.includes('Configured values confirmed'));
  assert(disabled('Calibrate accelerometer level'));assert(!disabled('Upside-down, keep yaw'));
  assert.equal(container.findAll(e=>e.hasAttribute('data-storage-blocked'))[0].getAttribute('data-storage-blocked'),'false');
  setFailure('set align_board_pitch 0');flushSync(()=>click('Upside-down, keep yaw'));flushSync(()=>click('Apply mounting settings'));await settle();await settle();
@@ -121,6 +123,6 @@ try {
  setConditions({fresh:false});render(mounting);assert(disabled('Upside-down, keep yaw'));
  setConditions({connected:false});render(mounting);assert(disabled('Upside-down, keep yaw'));
  setConditions();render();assert.equal(container.findAll(e=>e.tagName==='BUTTON'&&e.textContent==='Upside-down, keep yaw').length,0);
- console.log('PASS rendered mounting: preset keeps yaw without writes, serialized Apply, double-click guard, explicit Save/reboot, partial-failure lock, old/stale/armed/session guards');
+ console.log('PASS rendered mounting: preset keeps yaw without writes, serialized Apply, double-click guard, fresh readback, partial-failure lock, old/stale/armed/session guards');
  console.log('PASS rendered calibration page: exact level action, capability/orientation refusal, advanced collapse, cancel, Save lock, applied/saved retention');
 } finally {flushSync(()=>root.unmount());}

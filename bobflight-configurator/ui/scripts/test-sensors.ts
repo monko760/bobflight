@@ -30,6 +30,14 @@ sensors_end: 1
 let passed=0;
 async function test(name:string,fn:()=>unknown|Promise<unknown>){await fn();console.log('PASS',name);passed++;}
 async function main(){
+ await test('a complete response must end with the requested frame type',()=>{
+   const detail=fixture.replace('sensors_end: 1','calibration_end: 1');
+   assert.ok(parseKeyValueSnapshot(fixture,'sensors'));
+   assert.ok(parseKeyValueSnapshot(detail,'calibration'));
+   assert.equal(parseKeyValueSnapshot(detail,'sensors'),null);
+   assert.equal(parseKeyValueSnapshot(fixture,'calibration'),null);
+   assert.equal(parseKeyValueSnapshot(fixture+'calibration_end: 0\n','sensors'),null);
+ });
  await test('relative yaw is advertised explicitly and missing/unknown capability stays unavailable',()=>{
 const yawSnapshot=parseKeyValueSnapshot(fixture.replace('attitude_deg: 1.5 -2 0','attitude_deg: 1.5 -2 47.25').replace('sensors_end: 1','yaw_reference: gyro-relative\nsensors_end: 1'))!;
 assert.equal(yawSnapshot.yaw_reference,'gyro-relative');

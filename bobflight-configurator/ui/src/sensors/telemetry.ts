@@ -88,7 +88,7 @@ export function parseThreeFloats(str: string | undefined): [number,number,number
   if(tokens.length!==3 || tokens.some(v=>!/^[-+]?(?:\d+\.?\d*|\.\d+)(?:e[-+]?\d+)?$/i.test(v)))return [NaN,NaN,NaN];
   const v=tokens.map(Number);return v.every(Number.isFinite)?v as [number,number,number]:[NaN,NaN,NaN];
 }
-export function parseKeyValueSnapshot(rawText:string):SensorSnapshot|null {
+export function parseKeyValueSnapshot(rawText:string, request?: "sensors" | "calibration"):SensorSnapshot|null {
   const kv:Record<string,string>={};
   for(const line of rawText.split(/\r?\n/)) {
     const i=line.indexOf(":");if(i<1)continue;
@@ -97,6 +97,7 @@ export function parseKeyValueSnapshot(rawText:string):SensorSnapshot|null {
     kv[k]=v;
   }
   if(kv.sensors_version!=="1" || !((kv.sensors_end==="1") !== (kv.calibration_end==="1")))return null;
+  if(request && (kv[`${request}_end`] !== "1" || kv[request === "sensors" ? "calibration_end" : "sensors_end"] !== undefined))return null;
   const uint=(k:string,max=0xffffffff)=> /^\d+$/.test(kv[k]??"") && Number(kv[k])<=max?Number(kv[k]):NaN;
   const boolKeys=["gyro_ok","gyro_calibrated","accel_calibrated","motor_active","sensor_config_ok","attitude_ready","cal_manual"];
   if(boolKeys.some(k=>kv[k]!=="yes" && kv[k]!=="no"))return null;

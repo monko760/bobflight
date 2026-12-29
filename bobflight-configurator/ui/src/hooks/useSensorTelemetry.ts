@@ -41,13 +41,14 @@ export function useSensorTelemetry(){
       if(disposed || document.visibilityState!=="visible")return;
       const generation=lane.generation,start=performance.now();
       try{
-        const result=await lane.read(()=>host.sendCommand(detailed.current?"calibration":"sensors"));
+        const request = detailed.current ? "calibration" : "sensors";
+        const result=await lane.read(()=>host.sendCommand(request));
         if(disposed || generation!==lane.generation || document.visibilityState!=="visible")return;
         if(result!==null){
-          const parsed=parseKeyValueSnapshot(result);
+          const parsed=parseKeyValueSnapshot(result, request);
           if(!parsed){
             resetTelemetry();
-            if(/unknown|unsupported/i.test(result)){
+            if(/^(?:error[: ]+)?(?:unknown|unsupported)(?: - try help| (?:command|sensors|calibration))?$/i.test(result.trim())){
               setOldFirmware(true);setError("Update firmware required: sensor telemetry is not supported.");return;
             }
             throw new Error("Malformed or incomplete sensor snapshot; readings discarded");
@@ -110,5 +111,5 @@ export function useSensorTelemetry(){
     }catch(e){if(generation===lane.generation)setCommandError(e instanceof Error?e.message:String(e));}
     finally{if(generation===lane.generation)setPending(false);}
   },[host,lane]);
-  return {connected,snapshot,fresh,fps,error:[commandError,error].filter(Boolean).join(" — ")||null,reply,pending,oldFirmware,propsOff,setPropsOff,stationary,setStationary,command,pollDetailedCalibration,resetTelemetry};
+  return {connected,snapshot,fresh,fps,session,error,commandError,reply,pending,oldFirmware,propsOff,setPropsOff,stationary,setStationary,command,pollDetailedCalibration,resetTelemetry};
 }
