@@ -14,6 +14,7 @@
 #include "drivers/imu_orientation.h"
 #include "drivers/sensor_calibration.h"
 #include "board/board.h"
+#include "board/measurement_frame.h"
 #include "hal/hal.h"
 #include "flight/arming.h"
 #include "flight/config.h"
@@ -537,7 +538,7 @@ void gyro_init(void)
     }
 
     if (probe_and_configure(b->gyro_chip)) {
-        if (!strcmp(b->board_id, "matek_f722_px")) {
+        if (board_frame3_tag(b)) {
             if (b->is_dummy || strcmp(b->gyro_chip, "MPU6000") ||
                 b->gyro_spi_bus != 1 || b->gyro_cs_pin != HAL_PIN_PACK(1, 2) ||
                 g_kind != GYRO_CHIP_MPU6K || g_sensor_id != 0x68 ||

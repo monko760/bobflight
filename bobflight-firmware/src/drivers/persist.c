@@ -27,6 +27,7 @@
 #include "drivers/rx.h"
 #include "sched/tasks.h"
 #include "board/board.h"
+#include "board/measurement_frame.h"
 #include "sched/loop_rate_setting.h"
 #include <string.h>
 #include <math.h>
@@ -128,8 +129,7 @@ static const char *keys[18]={"rate_max_roll","rate_max_pitch","rate_max_yaw","ra
 static uint8_t saved[PAYLOAD_BYTES];
 static bool have_saved,load_error,newer_layout;
 static bool px_target(void){
- const board_t *b=board_get();
- return b && !strcmp(b->board_id,"matek_f722_px");
+ return board_frame3_tag(board_get()) != 0u;
 }
 static bool px_save_allowed;
 static uint32_t stored_schema;
@@ -143,7 +143,9 @@ static uint16_t get16(const uint8_t *p){return (uint16_t)(p[0]|((uint16_t)p[1]<<
  * Do not change board identity in the CLI or the generated board metadata. */
 static uint32_t board_tag(void){
  const board_t *b=board_get();if(!b)return 0;
- const char *name=px_target()?"matek_f722_px:frame3":b->board_id;
+ const uint32_t tag=board_frame3_tag(b);
+ if(tag)return tag;
+ const char *name=b->board_id;
  uint32_t h=2166136261u;
  for(const unsigned char *p=(const unsigned char *)name;*p;p++)h=(h^*p)*16777619u;
  return h;

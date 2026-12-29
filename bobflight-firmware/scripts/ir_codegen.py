@@ -19,6 +19,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import board_def  # noqa: E402
+from target_registry import frame3_storage_tag  # noqa: E402
 
 PACKABLE = board_def.PACKABLE
 
@@ -86,6 +87,7 @@ def render(src: Path, ir: dict) -> str:
 
     uarts = ir.get("uarts", []) if pack else []
     ident = identity(ir)
+    frame_tag = frame3_storage_tag(ident[0])
     bf = 1 if ir["status"] == "bf-derived" else 0
     verified = 1 if ir["status"] in {"verified", "golden", "ready"} else 0
     dummy = 0 if pack else 1
@@ -178,6 +180,8 @@ def render(src: Path, ir: dict) -> str:
         f'#define BOARD_GENERATED_IDENT_ID     "{ident[0]}"',
         f'#define BOARD_GENERATED_IDENT_TARGET "{ident[1]}"',
         f'#define BOARD_GENERATED_IDENT_MCU    "{ident[2]}"',
+        *([f"#define BOARD_GENERATED_FRAME3_STORAGE_TAG 0x{frame_tag:08x}u"]
+          if frame_tag is not None else []),
         IDENT_END,
         "",
         "#endif /* BOBFLIGHT_PINS_GENERATED_H */",

@@ -26,7 +26,7 @@ def unique_object(pairs):
 
 # Permanent PX storage reservations, independent of catalog membership.
 # Historical records must never be reinterpreted as corrected records.
-# The frame3 name is private to persist.c, never a public board ID.
+# The frame3 name is private to storage, never a public board ID.
 PX_STORAGE_TAGS = {
     0xb4d7b9a2: 'matek_f722_px',
     0xc9fdeb12: 'matek_f722_px:frame3',
@@ -37,6 +37,10 @@ def storage_tag(name):
     for byte in name.encode('ascii'):
         value = ((value ^ byte) * 16777619) & 0xffffffff
     return value
+
+def frame3_storage_tag(board_id):
+    """Only the registered owner of the historical identity gets frame 3."""
+    return 0xc9fdeb12 if board_id == PX_STORAGE_TAGS[0xb4d7b9a2] else None
 
 class TargetRegistry:
     def __init__(self, root=None):

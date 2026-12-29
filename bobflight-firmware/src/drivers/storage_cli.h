@@ -8,6 +8,7 @@
 #include "drivers/power.h"
 #include "drivers/dshot.h"
 #include "board/pins_generated.h"
+#include "board/measurement_frame.h"
 #include "sched/loop_rate_setting.h"
 #include <stdarg.h>
 
@@ -17,7 +18,7 @@ static void cmd_storage(void)
     char buf[1200];
     const board_t *target = board_get();
     const char *state = persist_state();
-    const bool held = target && !strcmp(target->board_id, "matek_f722_px") &&
+    const bool held = board_frame3_tag(target) &&
                       strcmp(state, "saved") && strcmp(state, "dirty") &&
                       strcmp(state, "defaults");
     unsigned flight_enabled=0;
