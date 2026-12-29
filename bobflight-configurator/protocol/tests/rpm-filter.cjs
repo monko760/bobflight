@@ -50,6 +50,13 @@ async function main(){
   assert.deepEqual(parseRpmFilterReport('unknown — try help\r\n'),{kind:'unsupported'});
   assert.equal(parseRpmFilterReport('rpm_filter_api: 1\r\n').kind,'malformed');
  });
+ await test('report: legacy error inside or after a frame is malformed',()=>{
+  const legacy='unknown — try help', frame=report({reason:'unknown'});
+  assert.equal(parseRpmFilterReport(frame).report.reason,'unknown');
+  for(const raw of [frame.replace('\r\n','\r\n'+legacy+'\r\n'),frame+legacy+'\r\n']){
+   assert.deepEqual(parseRpmFilterReport(raw),{kind:'malformed',raw:raw.trim()},raw);
+  }
+ });
  await test('report: reject mixed frames and malformed boundaries without merging partial fields',()=>{
   const open='rpm_filter_api: 1', close='rpm_filter_end: 1';
   const first=[open,'rpm_filter_active: yes',close], second=[open,'rpm_filter_reason: off',close];

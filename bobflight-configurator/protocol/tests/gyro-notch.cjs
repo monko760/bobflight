@@ -64,6 +64,13 @@ async function main(){
   assert.deepEqual(parseFiltersReport('unknown — try help\r\n'),{kind:'unsupported'});
   assert.equal(parseFiltersReport('filters_api: 1\r\n').kind,'malformed');
  });
+ await test('report: legacy error inside or after a frame is malformed',()=>{
+  const legacy='unknown — try help', frame=report({r1:'unknown'});
+  assert.equal(parseFiltersReport(frame).report.notches[1].reason,'unknown');
+  for(const raw of [frame.replace('\r\n','\r\n'+legacy+'\r\n'),frame+legacy+'\r\n']){
+   assert.deepEqual(parseFiltersReport(raw),{kind:'malformed',raw:raw.trim()},raw);
+  }
+ });
  await test('report: reject mixed frames and malformed boundaries without merging partial fields',()=>{
   const open='filters_api: 1', close='filters_end: 1';
   const first=[open,'gyro_notch1_active: yes',close], second=[open,'gyro_notch1_reason: off',close];

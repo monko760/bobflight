@@ -126,9 +126,9 @@ export function parseRpmFilterReport(raw: string): RpmFilterReportResult {
   const ls = lines(raw);
   // Keep field parsing tolerant, but never combine data from separate frames.
   const markers = ls.filter((line) => /^(?:filters|rpm_filter)_(?:api|end)\b/i.test(line));
-  const unsupported = ls.length > 0 && /^unknown\b.*try help$/.test(ls[0]);
-  if (unsupported && markers.length === 0) return { kind: "unsupported" };
-  if (unsupported || markers.length !== 2 || markers[0] !== "rpm_filter_api: 1" || markers[1] !== "rpm_filter_end: 1") {
+  const legacyError = (line: string) => /^unknown\b.*try help$/.test(line);
+  if (markers.length === 0 && legacyError(ls[0] ?? "")) return { kind: "unsupported" };
+  if (ls.some(legacyError) || markers.length !== 2 || markers[0] !== "rpm_filter_api: 1" || markers[1] !== "rpm_filter_end: 1") {
     return { kind: "malformed", raw: String(raw).trim() };
   }
   const s = ls.indexOf(markers[0]), e = ls.indexOf(markers[1]);
