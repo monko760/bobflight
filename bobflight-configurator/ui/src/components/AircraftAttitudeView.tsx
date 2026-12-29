@@ -18,7 +18,9 @@ export function AircraftAttitudeView({roll,pitch,yaw,ready}:Props){
   const marking=underside ? 'UNDERSIDE' : face==='Top visible' ? 'TOP' : 'EDGE-ON';
   const color=underside ? '#fbbf24' : face==='Top visible' ? '#67e8f9' : '#cbd5e1';
   const surface=underside ? `url(#${stripeId})` : color;
-  const pose=valid ? `${face} · Reported roll ${roll.toFixed(1)}° · Preview heading ${yaw.toFixed(1)}°` : '';
+  const pose=valid ? `Reported roll ${roll.toFixed(1)}° · Preview heading ${yaw.toFixed(1)}°` : '';
+  const camera=`Preview camera · ${face}`;
+  const explanation=underside ? 'Pitch alone can bring the underside into view, even at 0° roll.' : '';
   const sides='Aircraft right • M1 back right, M2 front right. Aircraft left • M3 back left, M4 front left.';
   const motors=QUADX_MOTORS.map(m=>({...m,point:project(m.x,m.y)}));
   const points=(p:[number,number][])=>p.map(v=>v.join(',')).join(' ');
@@ -37,11 +39,13 @@ export function AircraftAttitudeView({roll,pitch,yaw,ready}:Props){
   return <>
     {valid && <div data-testid="aircraft-pose" style={{marginTop:'.8rem'}}>
       <strong>{pose}</strong>
+      <div>{camera}</div>
+      {explanation && <div>{explanation}</div>}
       <div>{sides}</div>
       <div>Track FRONT for heading. Roll or heading can swap the sides on screen.</div>
     </div>}
     <svg viewBox="0 -48 480 368" role="img"
-    aria-label={valid ? `Aircraft orientation. ${pose}. ${sides}` : 'Orientation unavailable. Waiting for fresh telemetry.'}
+    aria-label={valid ? `Aircraft orientation. ${pose}. ${camera}. ${explanation ? explanation+' ' : ''}${sides}` : 'Orientation unavailable. Waiting for fresh telemetry.'}
     data-aircraft-view="true" data-attitude-ready={valid} style={{width:'100%',background:'#101923',borderRadius:10,border:'1px solid #334155'}}>
     <title>Aircraft orientation. M1 rear-right, M2 front-right, M3 rear-left, M4 front-left.</title>
     {!valid?<text x="240" y="160" textAnchor="middle" fill="#cbd5e1" fontSize="13">Orientation unavailable. Waiting for fresh telemetry.</text>:<g>
@@ -54,7 +58,9 @@ export function AircraftAttitudeView({roll,pitch,yaw,ready}:Props){
       {/* Reserve a strip outside the projected scene so labels never cover the face marking. */}
       <rect x="0" y="-48" width="480" height="44" fill={surface}/>
       <rect x="134" y="-48" width="212" height="44" fill={color} data-testid="face-background"/>
-      <text x="240" y="-17" textAnchor="middle" fontWeight="800" fontSize="26"
+      <text x="240" y="-34" textAnchor="middle" fontWeight="700" fontSize="14"
+        fill="#101923">PREVIEW CAMERA</text>
+      <text x="240" y="-10" textAnchor="middle" fontWeight="800" fontSize="24"
         fill="#101923" data-testid="face-marking">{marking}</text>
       {motors.map(m=><g key={m.number} data-motor={m.number} data-position={m.position}>
         <line x1="240" y1="160" x2={m.point[0]} y2={m.point[1]} stroke={surface} strokeWidth="10" strokeLinecap="round"/>
