@@ -1,10 +1,30 @@
 import { defineConfig } from "vite";
 import { localHexBuilderPlugin } from "../scripts/local-hex-builder.mjs";
 import react from "@vitejs/plugin-react";
+import { execFileSync } from "node:child_process";
 import path from "node:path";
 import { nodePolyfills } from "vite-plugin-node-polyfills";
 
-export default defineConfig({
+// Capture HEAD once. A source archive may be unpacked inside an unrelated repo.
+function configuratorRevision(): string {
+  try {
+    const output = execFileSync("git", ["rev-parse", "--show-prefix", "--verify", "HEAD"], {
+      cwd: __dirname,
+      encoding: "utf8",
+      stdio: ["ignore", "pipe", "ignore"],
+      timeout: 2000,
+    });
+    const [prefix, sha] = output.trim().split(/\r?\n/);
+    if (prefix === "bobflight-configurator/ui/" && /^(?:[a-f0-9]{40}|[a-f0-9]{64})$/.test(sha)) {
+      return sha.slice(0, 12);
+    }
+  } catch {
+    // Git or repository metadata may be unavailable.
+  }
+  return "unknown";
+}
+
+export default defineConfig(({ command }) => ({
   plugins: [
     localHexBuilderPlugin(),
     react(),
@@ -35,6 +55,8 @@ export default defineConfig({
   },
   define: {
     global: "globalThis",
+    __CONFIGURATOR_REVISION__: JSON.stringify(configuratorRevision()),
+    __CONFIGURATOR_DEV_SERVER__: command === "serve",
   },
   server: {
     host: "127.0.0.1",
@@ -49,4 +71,4 @@ export default defineConfig({
       transformMixedEsModules: true,
     },
   },
-});
+}));
