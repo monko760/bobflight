@@ -1,5 +1,6 @@
 import {AircraftAttitudeView} from "../components/AircraftAttitudeView";
 import {BoardOrientationPanel} from "../components/BoardOrientationPanel";
+import {PageStateHeader} from "../components/PageStateHeader";
 import {StoragePanel} from "../components/StoragePanel";
 /* Copyright 2026 Robert Leclercq — SPDX-License-Identifier: Apache-2.0 */
 import { useEffect, useRef, useState } from "react";
@@ -133,9 +134,24 @@ export function SensorsPage() {
     : calSamples >= calRequired ? "Sample target reached. Waiting for controller acceptance."
     : "Collecting a continuous sample window.";
 
+  // A fresh mounting report describes runtime offsets only. StoragePanel
+  // owns the separate last-known and verified storage messages.
+  const mountingReported = fresh && !oldFirmware && snapshot?.board_alignment_api === 1 &&
+    snapshot.board_align_configured && snapshot.board_align_active;
+  const mountStatus = !connected || error || oldFirmware ? "Mounting status unavailable"
+    : !fresh ? "Waiting for a fresh report"
+    : !mountingReported ? "Mounting status unavailable"
+    : snapshot.board_align_reboot_required === true ? "Configured and active offsets differ. Restart required for activation."
+    : snapshot.board_align_reboot_required === false ? "Configured and active offsets match"
+    : "Restart status unknown";
+
   return (
     <div className="panel sensor-page">
-      <h2>Live Sensors & Calibration</h2>
+      <PageStateHeader title="Live Sensors & Calibration" status={<>
+        <span className="badge">{connected ? "Connected" : "Disconnected"}</span>
+        <span>{mountStatus}</span>
+        {connected && mountDraftDirty && <strong>Local mounting edits</strong>}
+      </>} />
       <nav aria-label="Sensor sections" className="sensor-actions">
         <a href="#sensor-live">Reported attitude</a>
         <a href="#sensor-mount">Mounting offsets</a>
