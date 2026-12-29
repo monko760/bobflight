@@ -979,6 +979,45 @@ async function main() {
     await r.done();
   });
 
+  await test("Sensors storage recovery keeps the last report labelled until a successful refresh", async () => {
+    const r = await rig();
+    const render = (blocked: boolean) => r.render(<StoragePanel sensorReview requiredScope="accel_calibration" blocked={blocked} />);
+    const warning = () => shown("storage-last-known") ?? "";
+    const reason = () => shown("restart-reason") ?? "";
+    render(false);
+    assert.ok(await waitFor(() => loaded() && !isDisabled(button("Save to controller"))));
+    const original = storageStatus(), reads = r.fw.count("storage");
+    assert.match(reason(), /no unsaved changes/);
+    render(true);
+    r.fw.markDirty();
+    const real = r.host.runStorageSequence!;
+    let refused = 0;
+    r.host.runStorageSequence = async () => { refused++; throw new GateBusyError(); };
+    render(false);
+    assert.ok(await waitFor(() => refused === STORAGE_BUSY_RETRIES + 1 && !isDisabled(button("Save to controller")), 6000));
+    assert.equal(r.fw.count("storage"), reads);
+    assert.equal(storageStatus(), original);
+    assert.equal(storageError(), null);
+    assert.match(warning(), /last known.*busy/i);
+    assert.equal(shown("accel-cal-saved-line"), null, "no stale calibration claim");
+    assert.match(reason(), /unknown/);
+    assert.ok(!reason().includes("no unsaved changes"));
+    assert.ok(isDisabled(button("Restart board")));
+
+    r.host.runStorageSequence = real;
+    render(true);
+    assert.match(warning(), /last known/i);
+    render(false);
+    assert.match(warning(), /last known/i);
+    assert.ok(await waitFor(() => storageStatus().includes("· dirty ·") && !warning()));
+    assert.match(reason(), /Unsaved controller settings/);
+    assert.ok(shown("accel-cal-saved-line"), "fresh storage details visible again");
+    assert.equal(r.fw.count("storage"), reads + 1);
+    assert.equal(r.fw.count("save"), 0);
+    assert.ok(isDisabled(button("Restart board")));
+    await r.done();
+  });
+
   await test("S24: a quiet re-read (page unblocked) that stays busy shows NO error and keeps the shown status", async () => {
     const r = await rig();
     r.render(<StoragePanel requiredScope="receiver_map" blocked={false} />);

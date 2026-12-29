@@ -8,6 +8,7 @@ import {requestRefresh,storageDirty,browserConfirm} from './storageRefresh';
 import {AccelCalSavedNote} from './AccelCalSavedNote';
 import {BackupRestoreSection} from './BackupRestoreSection';
 import {SettingsDiffSection} from './SettingsDiffSection';
+const SAVE_CONFIRMATION='Saved to controller flash and verified. Confirm once with a complete power-cycle test.';
 /**
  * Load, Save and Export each run as ONE gated storage sequence with a bounded
  * busy-only retry (storageSequence.ts). The panel reloads only on connect,
@@ -23,6 +24,14 @@ export function StoragePanel({sensorReview=false,revision=0,blocked=false,requir
  const [state,setState]=useState<StorageSnapshot|null>(null),[pending,setPending]=useState(false),[restoreRunning,setRestoreRunning]=useState(false),[diffRunning,setDiffRunning]=useState(false),[error,setError]=useState<StorageProblem|null>(null),[message,setMessage]=useState('');
  const panelBusy=pending||restoreRunning||diffRunning;
  const [storageRaw,setStorageRaw]=useState('');/* D1 accel_cal_saved line: the raw reply behind `state` */
+ // Sensors can recover before storage does. A read begun before the latest
+ // block cannot confirm the status of the recovered page.
+ const recovery=useRef(0);
+ const [report,setReport]=useState<'current'|'waiting'|'busy'>('current');
+ useEffect(()=>{
+  if(sensorReview&&blocked){recovery.current++;setReport('waiting');}
+ },[sensorReview,blocked]);
+ const lastKnown=sensorReview&&connected&&!!state&&(blocked||report!=='current');
  const epoch=useRef(0),busy=useRef(false),restoreRunningRef=useRef(false),diffRunningRef=useRef(false);
  /** Aborted on unmount / revision change: drops this panel's commands still waiting in the shared CommandGate queue. */
  const abort=useRef<AbortController|null>(null);
@@ -30,6 +39,7 @@ export function StoragePanel({sensorReview=false,revision=0,blocked=false,requir
  /** mode: 'user' (a button), 'auto' (first load), 'quiet' (re-read after the page unblocks: keeps the shown status and message until it answers). */
  async function run(action:StorageAction,mode:'user'|'auto'|'quiet'='user'){
   if(!connected||busy.current||restoreRunningRef.current||diffRunningRef.current||(blocked&&mode==='user'))return;
+  const started=recovery.current;
   const id=epoch.current;busy.current=true;setPending(true);if(mode!=='quiet'){setError(null);setMessage('');}
   try{
    const result:StorageResult=await runStorageGated(host,action,send=>
@@ -43,11 +53,17 @@ export function StoragePanel({sensorReview=false,revision=0,blocked=false,requir
     try{const a=document.createElement('a');a.href=url;a.download=`bobflight-${data.board}-${data.firmware}-${action}-config.txt`;a.click();}finally{setTimeout(()=>URL.revokeObjectURL(url),1000);}
     setMessage('Exported runtime configuration. Calibration metadata cannot be replayed; retain controller flash or recalibrate if it is lost. Export does not save to the controller.');
    }
-   setState(result.snapshot);setStorageRaw(result.raw);setError(null);if(action==='save'){/* P1: tell the page a verified Save completed (Presets clears its RAM-only banner). */void onSaved?.();setMessage('Saved to controller flash and verified. Confirm once with a complete power-cycle test.');/* F2: a verified Save clears the FC's load error (settings_ok: yes); re-read status so the settings-not-loaded banner and Status card follow. */void refreshStatus?.().catch(()=>{});}
+   if(sensorReview&&!blocked&&started===recovery.current){
+    setReport('current');
+   }
+   setState(result.snapshot);setStorageRaw(result.raw);setError(null);if(action==='save'){/* P1: tell the page a verified Save completed (Presets clears its RAM-only banner). */void onSaved?.();setMessage(SAVE_CONFIRMATION);/* F2: a verified Save clears the FC's load error (settings_ok: yes); re-read status so the settings-not-loaded banner and Status card follow. */void refreshStatus?.().catch(()=>{});}
   }catch(e){
    if(e instanceof StorageCancelledError||!live(id))return;
    const problem=describeStorageError(e);
-   if(mode==='quiet'&&problem.kind==='busy')return; // nothing was read; the shown status stands
+   if(mode==='quiet'&&problem.kind==='busy'){
+    if(sensorReview&&started===recovery.current)setReport('busy');
+    return;
+   }
    setError(problem);
    // Busy: nothing was read or sent, so the last verified status still stands. Anything else: status is no longer known.
    if(problem.kind!=='busy'){setState(null);setStorageRaw('');}
@@ -84,7 +100,12 @@ export function StoragePanel({sensorReview=false,revision=0,blocked=false,requir
  return <section aria-label="Controller storage" className="panel">
   <h3>Controller storage & backups</h3>
   <p>Apply edits first, then Save to controller. This Configurator reads storage schema 14; settings saved by schema 13 firmware carry over. Saved scope below is the list this connected firmware reports. Gyro bias is measured again at startup. Calibration numbers in exports are diagnostic metadata, not replayable calibration commands.</p>
-  {sensorReview && connected && state && blocked && <p role="status">Last storage report: actions unavailable until Sensors is ready.</p>}
+  {lastKnown && <p role="status" className="banner-warn" data-testid="storage-last-known">
+    Last known storage report. Current save status is unknown.{' '}
+    {blocked ? 'Waiting for Sensors to be ready.' :
+      report==='busy' ? 'Storage refresh was refused while the connection was busy or unavailable.' :
+      'Waiting for a new storage report.'}
+  </p>}
   <p data-testid="storage-status">{!connected?'Disconnected — no current storage status.':state?`${state.backend==='flash'?'Controller flash':state.backend==='host_sim'?'Host simulation — not physical storage':'Unsupported'} · ${state.state} · ${state.dirty?'unsaved changes':'no unsaved changes'} · generation ${state.generation}`:pending?'Reading storage status…':'Storage capability not yet verified.'}</p>
   <button disabled={!canSave} onClick={()=>void run('save')}>Save to controller</button>{' '}
   {!sensorReview && <button className="ghost" disabled={!connected||panelBusy||blocked} onClick={()=>{requestRefresh({dirty:storageDirty(state),confirm:browserConfirm,refresh:()=>void run('refresh')});}}>Refresh storage</button>}{' '}
@@ -94,7 +115,7 @@ export function StoragePanel({sensorReview=false,revision=0,blocked=false,requir
   {sensorReview && <div className="sensor-restart">
     <button type="button" disabled aria-describedby="restart-reason">Restart board</button>
     <p id="restart-reason" data-testid="restart-reason">
-      {!connected || !state || state.backend !== 'flash' || error ? 'Storage status unknown. ' :
+      {!connected || !state || state.backend !== 'flash' || error || lastKnown ? 'Storage status unknown. ' :
         state.dirty ? 'Unsaved controller settings. Save explicitly to keep them. Discarding a local draft cannot undo applied changes. ' :
         blocked || panelBusy ? 'Finish pending changes and wait for fresh data. ' :
         'Storage reports no unsaved changes. '}
@@ -102,7 +123,7 @@ export function StoragePanel({sensorReview=false,revision=0,blocked=false,requir
       Reconnecting alone does not confirm a restart.
     </p>
   </div>}
-  {state&&<AccelCalSavedNote raw={storageRaw}/>}
+  {state&&!lastKnown&&<AccelCalSavedNote raw={storageRaw}/>}
   {state&&state.storedSchema==='13'&&<div data-testid="storage-schema13">
    <p data-testid="storage-carry-over">{STORAGE_CARRY_OVER_TEXT}</p>
    <p className="banner-warn" role="alert" data-testid="storage-downgrade-note">{STORAGE_DOWNGRADE_NOTE}</p>
@@ -114,7 +135,8 @@ export function StoragePanel({sensorReview=false,revision=0,blocked=false,requir
   {!supported&&state&&<p role="alert">Update firmware to save this page’s settings. This firmware does not advertise that capability.</p>}
   {error&&<p role="alert" data-testid="storage-error">{error.text}</p>}
   {error?.detail&&<p className="muted" data-testid="storage-error-detail">{error.detail}</p>}
-  {message&&<p role="status" data-testid="storage-message">{message}</p>}
+  {message && (message!==SAVE_CONFIRMATION || !sensorReview || (state&&!state.dirty&&!lastKnown)) &&
+    <p role="status" data-testid="storage-message">{message}</p>}
   <BackupRestoreSection blocked={blocked||pending||diffRunning} storage={state} onRunningChange={running=>{restoreRunningRef.current=running;setRestoreRunning(running);}} onStorageChanged={()=>void run('refresh','quiet')} onRestored={onRestored}/>
   <SettingsDiffSection blocked={blocked||pending||restoreRunning} onRunningChange={running=>{diffRunningRef.current=running;setDiffRunning(running);}}/>
  </section>;
