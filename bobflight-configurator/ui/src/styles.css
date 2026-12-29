@@ -476,3 +476,36 @@ main { flex: 1; padding: 1rem 1.25rem; overflow: auto; }
 .sensor-page [data-aircraft-view] { margin-top: .8rem; }
 .sensor-page .sensor-restart { padding: .9rem; margin-block: 1rem; background: #101923; border-radius: .6rem; }
 .sensor-page .sensor-restart p { margin: .5rem 0 0; }
+
+/* Filters */
+.filters-page .filters-heading, .filters-page .filters-state {
+  display: flex; flex-wrap: wrap; align-items: center; gap: .6rem;
+}
+.filters-page .filters-heading { justify-content: space-between; }
+.filters-page h2 { margin: 0; }
+.filters-page .filters-state { font-size: .85rem; }
+.filters-page .tuning-axis { min-width: 0; padding: .65rem .85rem; container-type: inline-size; }
+.filters-page .filter-table-scroll { overflow-x: auto; }
+.filters-page .filter-table-scroll:focus-visible { outline: 2px solid #9ecbff; }
+.filters-page [data-rpm="motor_poles"] { display: block; margin-top: .5rem; }
+.filters-page .tuning-grid { grid-template-columns: repeat(auto-fit, minmax(min(100%, 10rem), 1fr)); }
+.filters-page .tuning-field label { font: inherit; }
+.filters-page .tuning-field { font-size: .85rem; }
+.filters-page p { margin: .25rem 0; font-size: .85rem; }
+.filters-page table { width: 100%; text-align: left; font-size: .85rem; margin-top: .6rem; }
+.filters-page th, .filters-page td { padding: .25rem; }
+.filters-page th { color: #a8b3c4; text-align: left; }
+.filters-page td input[type="text"] { min-width: 5rem; max-width: 9rem; }
+.filters-page input[type="checkbox"] { width: auto; }
+.filters-page details { margin-top: .85rem; overflow-wrap: anywhere; }
+.filters-page summary { cursor: pointer; color: #9ecbff; }
+
+@container (max-width: 28rem) {
+  .filters-page th, .filters-page td { padding-inline: .1rem; }
+  .filters-page td input[type="text"] { min-width: 4rem; padding-inline: .25rem; }
+}
+@media (max-width: 480px) {
+  .filters-page, .filters-page .tuning-axis { padding-inline: .5rem; }
+  .filters-page > .row > div { min-width: 0; }
+  .filters-page p code { overflow-wrap: anywhere; }
+}

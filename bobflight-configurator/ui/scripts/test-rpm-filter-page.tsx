@@ -59,7 +59,7 @@ function visibleText(n: FakeElement): string {
 }
 const byTag = (tag: string) => container.findAll((e) => e.tagName === tag);
 const byAttr = (a: string, v?: string) => container.findAll((e) => (v === undefined ? e.hasAttribute(a) : e.getAttribute(a) === v));
-function status(label: "Filter rate (Hz)" | "Harmonics running" | "Filter active" | "Filter reason"): string {
+function status(label: "Filter rate (Hz)" | "Rate-limited harmonics" | "Filter active" | "Filter reason"): string {
   const tr = byAttr("data-rpm-status", "1")[0];
   assert.ok(tr, "tr[data-rpm-status] rendered");
   const ths = tr.parentNode!.parentNode!.findAll((e) => e.tagName === "TH").map((th) => visibleText(th));
@@ -75,7 +75,7 @@ function motors(): string[] {
   });
 }
 function input(label: string): FakeElement {
-  const el = container.findAll((e) => e.tagName === "INPUT" && e.getAttribute("aria-label") === label)[0];
+  const el = container.findAll((e) => e.tagName === "INPUT" && (e.getAttribute("id") === label || e.getAttribute("aria-label") === label))[0];
   assert.ok(el, `input ${label}`);
   return el;
 }
@@ -182,7 +182,8 @@ async function main() {
       const t = await rig(s);
       const e = expected[s];
       assert.equal(input("rpm_filter_harmonics").value, e.h, `${s}: harmonics input`);
-      assert.deepEqual([status("Filter rate (Hz)"), status("Harmonics running"), status("Filter active"), status("Filter reason")], [e.rate, e.run, e.act, e.reason], `${s}: status cells`);
+      assert.deepEqual([status("Filter rate (Hz)"), status("Rate-limited harmonics"), status("Filter active"), status("Filter reason")], [e.rate, e.run, e.act, e.reason], `${s}: status cells`);
+      assert.match(visibleText(container), /does not show which individual notches are active/);
       assert.deepEqual(motors(), e.m, `${s}: motor cells`);
       assert.equal(testId("rpm-bidir-off") !== null, e.banner, `${s}: bidir-off banner`);
       if (e.banner) {
@@ -200,9 +201,23 @@ async function main() {
     }
   });
 
+  await test("unavailable RPM report does not imply incompatible firmware", async () => {
+    const t = await rig("ok", { rpmReport: "malformed" });
+    assert.match(testId("filters-read-state") ?? "", /Partial read/);
+    assert.match(visibleText(container), /RPM settings or report unavailable/);
+    assert.doesNotMatch(visibleText(container), /older firmware|Incompatible storage schema/);
+    for (const [id, name] of [["rpm_filter_harmonics", "Requested harmonics"],
+      ["rpm_filter_min_hz", "Minimum frequency (Hz)"], ["rpm_filter_q", "Quality factor (Q)"]]) {
+      assert.ok(isDisabled(input(id)));
+      assert.ok(!input(id).hasAttribute("aria-label"));
+      assert.equal(visibleText(byAttr("for", id)[0]), name);
+    }
+    await t.done();
+  });
+
   await test("unknown future tokens are shown verbatim (not mapped to ok/off)", async () => {
     const t = await rig("ok", { rpmReport: report({ reason: "esc-fallback", active: "partial", running: "2" }) });
-    assert.deepEqual([status("Filter reason"), status("Filter active"), status("Harmonics running")], ["esc-fallback", "partial", "2"]);
+    assert.deepEqual([status("Filter reason"), status("Filter active"), status("Rate-limited harmonics")], ["esc-fallback", "partial", "2"]);
     assert.equal(testId("rpm-bidir-off"), null, "banner only for the FC's bidir-off token");
     await t.done();
   });
@@ -266,7 +281,7 @@ async function main() {
       assert.ok(i + 2 < save, `${op} before save`);
     }
     assert.deepEqual([input("rpm_filter_harmonics").value, input("rpm_filter_min_hz").value, input("rpm_filter_q").value], ["2", "120", "3.5"]);
-    assert.deepEqual([status("Filter reason"), status("Harmonics running")], ["ok", "2"]);
+    assert.deepEqual([status("Filter reason"), status("Rate-limited harmonics")], ["ok", "2"]);
     assert.deepEqual(motors(), ["180", "182", "179", "185"], "FC-computed Hz");
     await t.done();
   });
@@ -317,7 +332,7 @@ async function main() {
     const raw = ["rpm_filter_api: 1", "rpm_filter_active: yes", "rpm_filter_reason: ok", "rpm_filter_sample_hz: 4OOO", "rpm_filter_harmonics_active: -5",
       "rpm_filter_m1_hz: 18.5", "rpm_filter_m2_hz: 4OOO", "rpm_filter_m3_hz: -5", "rpm_filter_m4_hz: stale", "rpm_filter_end: 1"].join("\r\n") + "\r\n";
     const t = await rig("ok", { rpmReport: raw });
-    assert.deepEqual([status("Filter rate (Hz)"), status("Harmonics running")], ["unknown", "unknown"]);
+    assert.deepEqual([status("Filter rate (Hz)"), status("Rate-limited harmonics")], ["unknown", "unknown"]);
     assert.deepEqual(motors(), ["unknown", "unknown", "unknown", "stale"]);
     await t.done();
   });
@@ -775,25 +790,25 @@ async function main() {
     root.unmount(); await t.mock.disconnect();
   });
 
-  await test("real gate: a real older FC behind a briefly busy gate still says 'older firmware', no busy line (QA #60)", async () => {
+  await test("real gate: a real older FC behind a briefly busy gate reports incompatible storage, no busy line (QA #60)", async () => {
     const t = await gatedHost("old-fc", { grabAfter: { op: "storage", ms: 300 } });
     const root = mountFilters(t.host);
     assert.ok(await waitFor(() => t.ops.includes("rpm_filter"), 2500), `RPM reads finished: ${JSON.stringify(t.ops)}`);
     await sleep(50);
     assert.ok(t.refused.includes("get rpm_filter_harmonics"), `the RPM read met the busy gate: ${JSON.stringify(t.refused)}`);
-    assert.ok(/This FC does not report the RPM filter \(older firmware\)/.test(rpmSection()), rpmSection());
+    assert.ok(/Incompatible storage schema. RPM settings are read-only/.test(rpmSection()), rpmSection());
     assert.equal(testId("rpm-busy"), null);
     for (const k of rpmInputs) { assert.equal(input(k).value, "unknown", k); assert.ok(isDisabled(input(k)), `${k} read-only`); }
     root.unmount(); await t.mock.disconnect();
   });
 
-  await test("real gate: a real older FC whose RPM reads stay busy still says 'older firmware', no busy line (QA #60)", async () => {
+  await test("real gate: a real older FC whose RPM reads stay busy reports incompatible storage, no busy line (QA #60)", async () => {
     const t = await gatedHost("old-fc", { grabAfter: { op: "storage" } });
     const root = mountFilters(t.host);
     const budget = RPM_GATE_ATTEMPTS * RPM_GATE_DELAY_MS + 1500;
     assert.ok(await waitFor(() => count(t.refused, "get rpm_filter_harmonics") >= RPM_GATE_ATTEMPTS, budget), `RPM reads exhausted: ${t.refused.length}`);
     await sleep(100);
-    assert.ok(/This FC does not report the RPM filter \(older firmware\)/.test(rpmSection()), `schema 8 from storage wins over the busy gate: ${rpmSection()}`);
+    assert.ok(/Incompatible storage schema. RPM settings are read-only/.test(rpmSection()), `schema 8 from storage wins over the busy gate: ${rpmSection()}`);
     assert.equal(testId("rpm-busy"), null);
     for (const k of rpmInputs) { assert.equal(input(k).value, "unknown", k); assert.ok(isDisabled(input(k)), `${k} read-only`); }
     t.grab.release(); await t.grab.done;
@@ -816,10 +831,10 @@ async function main() {
 
   // ---- QA #60 trip 7: getAllSettings refused by the busy gate is not "older firmware" ----
   const notchSection = () => visibleText(byAttr("data-testid", "gyro-notch")[0]);
-  const OLDER = /older firmware/;
+  const OLDER = /older firmware|Incompatible storage schema/;
   const lpfInputs = ["gyro_lpf_hz", "dterm_lpf_hz"];
   const lpf = (id: string) => { const el = container.findAll((e) => e.tagName === "INPUT" && e.getAttribute("id") === id)[0]; assert.ok(el, `input #${id}`); return el; };
-  const loading = () => container.findAll((e) => e.tagName === "P" && visibleText(e).startsWith("Connecting / loading settings")).length > 0;
+  const loading = () => testId("filters-read-state") === "Waiting for settings";
   const fallbackErr = () => failText().find((t) => /using local mockSettingsApi fallback/.test(t)) ?? null;
   /** Filters reached nothing past getAllSettings (no notch / storage / RPM read). */
   const pageReads = (ops: string[]) => ops.filter((op) => op === "getAll" || op === "storage" || op === "filters" || /^get (gyro_notch|rpm_filter|motor_poles)/.test(op) || op === "rpm_filter");
@@ -835,6 +850,7 @@ async function main() {
     assert.equal(fallbackErr(), null, "not the local fallback while retrying");
     const budget = RPM_GATE_ATTEMPTS * RPM_GATE_DELAY_MS + 1500;
     assert.ok(await waitFor(() => !loading(), budget), `exhausted: refused=${count(t.refused, "getAll")}`);
+    assert.equal(testId("filters-read-state"), "Read failed");
     assert.equal(count(t.refused, "getAll"), RPM_GATE_ATTEMPTS, "bounded: exactly RPM_GATE_ATTEMPTS tries");
     assert.equal(testId("settings-busy"), GATE_BUSY_MESSAGE, "busy line stays after the last try");
     assert.ok(!OLDER.test(rpmSection()), `RPM section: ${rpmSection()}`);
@@ -930,7 +946,7 @@ async function main() {
     root.unmount(); await sleep(20); await t.mock.disconnect(); delete (globalThis as Record<string, unknown>).document;
   });
 
-  await test("trip 7: real schema-8 FC with a busy start still says 'older firmware' in the RPM section (QA #60)", async () => {
+  await test("trip 7: real schema-8 FC with a busy start reports incompatible storage in the RPM section (QA #60)", async () => {
     const t = await gatedHost("old-fc");
     const poll = t.holdGate("get erpm_m1");
     const root = mountFilters(t.host);
@@ -939,15 +955,15 @@ async function main() {
     poll.release(); await poll.done;
     assert.ok(await waitFor(() => t.ops.includes("rpm_filter"), 2500), JSON.stringify(t.ops));
     await sleep(30);
-    assert.ok(/This FC does not report the RPM filter \(older firmware\)/.test(rpmSection()), rpmSection());
+    assert.ok(/Incompatible storage schema. RPM settings are read-only/.test(rpmSection()), rpmSection());
     assert.equal(testId("settings-busy"), null);
     assert.equal(testId("rpm-busy"), null);
-    assert.ok(OLDER.test(notchSection()), `incompatible schema 8 must also disable notch editing: ${notchSection()}`);
+    assert.ok(/Incompatible storage schema/.test(notchSection()), `incompatible schema 8 must also disable notch editing: ${notchSection()}`);
     for (const k of rpmInputs) { assert.equal(input(k).value, "unknown", k); assert.ok(isDisabled(input(k)), `${k} read-only`); }
     root.unmount(); await t.mock.disconnect();
   });
 
-  await test("trip 7: a real notch-less FC with a busy start still says 'older firmware' in the notch section (QA #60)", async () => {
+  await test("trip 7: a real notch-less FC with a busy start reports incompatible storage in the notch section (QA #60)", async () => {
     const t = await gatedHost("old-fc");
     t.mock.setMockGates({ gyroNotchScenario: "old-fc" }); // the FC answers "unknown key" for the notch keys
     const poll = t.holdGate("get erpm_m1");
@@ -956,8 +972,8 @@ async function main() {
     poll.release(); await poll.done;
     assert.ok(await waitFor(() => t.ops.includes("rpm_filter"), 2500), JSON.stringify(t.ops));
     await sleep(30);
-    assert.ok(/This FC does not report gyro notches \(older firmware\)/.test(notchSection()), notchSection());
-    assert.ok(OLDER.test(rpmSection()), rpmSection());
+    assert.ok(/Incompatible storage schema. Gyro notch settings are read-only/.test(notchSection()), notchSection());
+    assert.ok(/Incompatible storage schema/.test(rpmSection()), rpmSection());
     assert.equal(testId("settings-busy"), null);
     root.unmount(); await t.mock.disconnect();
   });
@@ -1023,6 +1039,7 @@ async function main() {
     const root = mountFilters(t.host);
     const readErr = () => failText().find((x) => /Could not read the controller's filter settings/.test(x)) ?? null;
     assert.ok(await waitFor(() => readErr() !== null, 1500), `read error shown: ${failText().join(" | ")}`);
+    assert.equal(testId("filters-read-state"), "Read failed");
     assert.equal(fallbackErr(), null, "never the demo fallback while a controller is linked");
     assert.ok(Date.now() - t0 < RPM_GATE_DELAY_MS + 500, `no retry delay: ${Date.now() - t0} ms`);
     await sleep(3 * RPM_GATE_DELAY_MS);
