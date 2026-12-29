@@ -72,14 +72,25 @@ export function ConnectPage() {
   const reconnecting = connectionStatus === "reconnecting";
   const checkingPorts = listing === "pending" || action === "refresh";
 
+  const portSelected = ports.find(port => port.path === path);
+  const promptForPort = !connected && !connecting && !reconnecting && !busy
+    && !checkingPorts && (listing === "failed" || !portSelected);
+
   function portHint() {
     if (useMock || !webSerialOk || connected) return null;
     if (action === "choose") return "Choosing USB port…";
     if (action === "disconnect") return "Disconnecting…";
-    if (connecting || reconnecting || action === "connect") return null;
+    if (reconnecting) return "Reconnecting… Wait for the connection state to update.";
+    if (connecting || action === "connect") return null;
     if (checkingPorts) return "Checking available USB ports…";
     if (listing === "failed") return "Could not list USB ports. Use Request USB port… to choose one.";
     if (!ports.length) return "No USB port listed. Click Request USB port… to choose one.";
+    if (connectionStatus === "error") {
+      return "The listed port may be unavailable. Check the selection or use Request USB port… to choose again.";
+    }
+    if (ports.length === 1 && portSelected) {
+      return "Port already selected. If it’s the right one, click Connect. Otherwise use Request USB port…";
+    }
     return "Select your port, then click Connect. If it’s missing, click Request USB port…";
   }
   const hint = portHint();
@@ -152,7 +163,7 @@ export function ConnectPage() {
   }
 
   return (
-    <div className="panel">
+    <div className="panel connect-page">
       <h2>Connect</h2>
       <p className="muted">
         Connect over USB CDC (Web Serial) or use demo mode without hardware.
@@ -179,12 +190,12 @@ export function ConnectPage() {
         <div className="row" style={{ marginTop: "0.75rem" }}>
           <button
             type="button"
-            className="primary primary-lg"
+            className={promptForPort ? "primary primary-lg" : "ghost"}
             disabled={connected || busy || !webSerialOk}
             onClick={() => void onRequestUsbPort()}
             title={
               webSerialOk
-                ? "navigator.serial.requestPort (user gesture)"
+                ? "Choose a USB port if yours is missing from the list"
                 : "Web Serial needs Chrome/Edge on localhost or https"
             }
           >
@@ -220,6 +231,9 @@ export function ConnectPage() {
               </option>
             ))}
           </select>
+          {!useMock && portSelected && (
+            <small className="selected-port muted">Selected port: {portSelected.friendlyName ? `${portSelected.friendlyName} (${path})` : path}</small>
+          )}
           {hint && <p role="status" className="muted" style={{ marginTop: "0.35rem" }}>{hint}</p>}
         </div>
         <div>
@@ -243,7 +257,7 @@ export function ConnectPage() {
         {!connected ? (
           <button
             type="button"
-            className="primary"
+            className={reconnecting || !path ? "ghost" : "primary"}
             disabled={busy || connecting || !path}
             onClick={() => void onConnect()}
           >

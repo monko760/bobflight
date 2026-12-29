@@ -108,13 +108,55 @@ test("Connect keeps port selection separate from connection and preserves diagno
   assert.deepEqual(calls, ["list", "choose", "list", "clear",
     { path: port.path, baudRate: 115200, transport: "webserial" }, "poll", "disconnect"]);
 
+  // A fresh visit with an already-listed port needs no chooser. A status
+  // transition alone does not refresh that list, so it may become stale.
+  act(() => root.render(null));
+  render("disconnected");
+  await act(async () => list([port]));
+  record("alreadyListed", []);
+  assert.equal(buttons()[0].getAttribute("class"), "ghost");
+  assert.equal(buttons()[1].getAttribute("class"), "primary");
+  assert.match(snapshots.alreadyListed, /already selected.*Connect/i);
+  assert.ok(snapshots.alreadyListed.includes("Selected port: Example (webserial:example)"));
+  render("connected");
+  diagnostic = "Synthetic port lost";
+  render("error");
+  record("lost", []);
+  assert.match(snapshots.lost, /listed port may be unavailable/i);
+  assert.match(snapshots.lost, /Last reported errorSynthetic port lost/);
+  render("reconnecting");
+  record("resuming", []);
+  assert.match(snapshots.resuming, /Reconnecting… Wait/);
+  assert.doesNotMatch(snapshots.resuming, /already selected|listed port may be unavailable/i);
+  assert.ok(buttons().every(b => b.getAttribute("class") === "ghost"));
+  render("connected");
+  record("resumed", all.slice(0, -1));
+  assert.doesNotMatch(snapshots.resumed, /Reconnecting…|already selected/i);
+  assert.match(snapshots.resumed, /Last reported errorSynthetic port lost/);
+
+  // On the next visit the lost port is absent from the synthetic list.
+  act(() => root.render(null));
+  render("disconnected");
+  await act(async () => list([]));
+  record("missing", ["port", 1]);
+  assert.match(snapshots.missing, /No USB port listed.*Request USB port/);
+  assert.doesNotMatch(snapshots.missing, /webserial:example|Reconnecting…|already selected/);
+  assert.ok(buttons()[0].getAttribute("class").includes("primary"));
+  assert.deepEqual(calls.slice(7), ["list", "list"], "only the two remounts enumerate");
+
+  act(() => root.render(null));
+  render("disconnected");
+  await act(async () => list([port, { path: "webserial:other" }]));
+  record("multiple", []);
+  assert.match(snapshots.multiple, /Select your port, then click Connect/);
+  assert.doesNotMatch(snapshots.multiple, /already selected/i);
+
   // Returning to the page starts a new list request. Failure must not imply an empty list.
   act(() => root.render(null));
   render("disconnected");
   await act(async () => list(Promise.reject(new Error("mock enumeration failure"))));
   record("failed", ["port", 1]);
-  assert.equal(calls.length, 8);
-  assert.equal(calls.at(-1), "list");
+  assert.deepEqual(calls.slice(7), ["list", "list", "list", "list"]);
   assert.match(snapshots.failed, /Could not list USB ports/);
   assert.doesNotMatch(snapshots.failed, /Checking available|No USB port listed/);
   assert.match(snapshots.pending, /Checking available USB ports…/);
@@ -123,12 +165,12 @@ test("Connect keeps port selection separate from connection and preserves diagno
   assert.match(snapshots.chooser, /Choosing USB port…/);
   assert.doesNotMatch(snapshots.chooser, /Connecting…/);
   assert.match(snapshots.refresh, /Checking available USB ports…/);
-  assert.match(snapshots.listed, /Select your port, then click Connect/);
+  assert.match(snapshots.listed, /already selected.*Connect/i);
   assert.match(snapshots.reconnecting, /Reconnecting…/);
   assert.match(snapshots.connecting, /Connecting…/);
   assert.match(snapshots.opening, /Connecting…/);
   assert.ok(snapshots.error.includes("Last reported error" + warning));
   assert.ok(snapshots.connected.includes("Last reported error—"));
-  assert.doesNotMatch(snapshots.connected, /Select your port|Incomplete sensors/);
-  assert.match(snapshots.returned, /Select your port/);
+  assert.doesNotMatch(snapshots.connected, /Select your port|already selected|Incomplete sensors/);
+  assert.match(snapshots.returned, /already selected.*Connect/i);
 });
