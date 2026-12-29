@@ -65,7 +65,21 @@ const boxes=()=>container.findAll(e=>e.getAttribute('type')==='checkbox');
 const value=(id:string)=>get(id)?.textContent;
 function checkStaticPreview() {
   const image=()=>container.findAll(e=>e.hasAttribute('data-aircraft-view'))[0];
+  function checkLabels(){
+    const labels=image().findAll(e=>e.hasAttribute('data-label'));
+    assert.deepEqual(labels.map(e=>e.textContent),['FRONT','BACK','M1','M2','M3','M4']);
+    const boxes=labels.map(e=>e.findAll(el=>el.tagName.toLowerCase()==='rect')[0]);
+    for(const [i,box] of boxes.entries()){
+      const x=Number(box.getAttribute('x')), y=Number(box.getAttribute('y'));
+      assert.ok(y>=0,'labels stay below the face marking');
+      for(const other of boxes.slice(0,i)){
+        assert.ok(Math.abs(x-Number(other.getAttribute('x')))>=60 ||
+          Math.abs(y-Number(other.getAttribute('y')))>=24,'labels do not overlap');
+      }
+    }
+  }
   for(const [roll,pitch,yaw,face,rightOnLeft] of [
+    [0,0,0,'Top visible',false],
     [-0.6,-2.5,0,'Top visible',false],
     [179.5,-2.5,0,'Underside visible',true],
     [179.9,-2.5,0,'Underside visible',true],
@@ -79,12 +93,40 @@ function checkStaticPreview() {
       assert.ok(text && text.includes(face));
       assert.ok(text.includes('Reported roll '+roll.toFixed(1)+'°'));
       assert.ok(text.includes('Preview heading '+yaw.toFixed(1)+'°'));
-      assert.ok(text.includes('M3 and M4 are on aircraft left. M1 and M2 are on aircraft right.'));
+      assert.ok(text.includes('Aircraft right • M1 back right, M2 front right. Aircraft left • M3 back left, M4 front left.'));
     }
+    checkLabels();
+    if(roll===0 && pitch===0 && yaw===0){
+      for(const [id,right,back] of [[1,true,true],[2,true,false],[3,false,true],[4,false,false]] as const){
+        const [x,y]=point('motor-'+id);
+        assert.ok(right ? x>240 : x<240);
+        assert.ok(back ? y>160 : y<160);
+      }
+    }
+    const [mark,color]=face==='Top visible' ? ['TOP','#67e8f9'] :
+      face==='Underside visible' ? ['UNDERSIDE','#fbbf24'] : ['EDGE-ON','#cbd5e1'];
+    assert.equal(value('face-marking'),mark);
+    assert.equal(get('face-marking').getAttribute('fill'),'#101923');
+    assert.equal(get('face-background').getAttribute('fill'),color);
+    const patterns=image().findAll(e=>e.tagName.toLowerCase()==='pattern');
+    assert.equal(patterns.length,mark==='UNDERSIDE' ? 1 : 0);
+    const paint=patterns.length ? 'url(#'+patterns[0].getAttribute('id')+')' : color;
+    assert.equal(get('aircraft-surface').getAttribute('fill'),paint);
     if(rightOnLeft!==null) assert.equal(point('motor-2')[0]<point('motor-4')[0],rightOnLeft);
+  }
+  // The heading follows the nose. A half roll swaps aircraft sides but leaves the nose in place.
+  for(const roll of [0,180]) for(const yaw of [-90,90]){
+    flushSync(()=>root.render(<AircraftAttitudeView ready roll={roll} pitch={0} yaw={yaw}/>));
+    assert.equal(value('face-marking'),roll===0 ? 'TOP' : 'UNDERSIDE');
+    assert.ok(value('aircraft-pose')?.includes('Preview heading '+yaw.toFixed(1)+'°'));
+    checkLabels();
+    assert.ok(yaw<0 ? point('front')[0]<240 && point('back')[0]>240 :
+      point('front')[0]>240 && point('back')[0]<240);
   }
   flushSync(()=>root.render(<AircraftAttitudeView ready={false} roll={180} pitch={0} yaw={0}/>));
   assert.ok(!get('aircraft-pose'));
+  assert.ok(!get('face-marking') && !get('aircraft-surface') && !get('face-background'));
+  assert.match(image().textContent,/Orientation unavailable/);
   assert.match(image().getAttribute('aria-label')??'',/unavailable/);
   assert.deepEqual(fw.log,[]);
   console.log('PASS static preview distinguishes visible face and heading without commands');
