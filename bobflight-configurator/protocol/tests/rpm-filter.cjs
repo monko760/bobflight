@@ -50,6 +50,30 @@ async function main(){
   assert.deepEqual(parseRpmFilterReport('unknown — try help\r\n'),{kind:'unsupported'});
   assert.equal(parseRpmFilterReport('rpm_filter_api: 1\r\n').kind,'malformed');
  });
+ await test('report: legacy error inside or after a frame is malformed',()=>{
+  const legacy='unknown — try help', frame=report({reason:'unknown'});
+  assert.equal(parseRpmFilterReport(frame).report.reason,'unknown');
+  for(const raw of [frame.replace('\r\n','\r\n'+legacy+'\r\n'),frame+legacy+'\r\n']){
+   assert.deepEqual(parseRpmFilterReport(raw),{kind:'malformed',raw:raw.trim()},raw);
+  }
+ });
+ await test('report: reject mixed frames and malformed boundaries without merging partial fields',()=>{
+  const open='rpm_filter_api: 1', close='rpm_filter_end: 1';
+  const first=[open,'rpm_filter_active: yes',close], second=[open,'rpm_filter_reason: off',close];
+  const partial=parseRpmFilterReport(first.join('\n')).report;
+  assert.deepEqual([partial.active,partial.reason],['yes',null]);
+  for(const lines of [
+   [...first,...second], [open,...first,close], [open,...first], [...first,close],
+   [close,...first], [...first,open], [close,open], [close], [open],
+   [open,'rpm_filter_api: 2',close], [open,'rpm_filter_end: 0',close],
+   [open,'rpm_filter_api:1',close], [open,'rpm_filter_end: 1 extra',close],
+   [open,'filters_api: 1','filters_end: 1',close],
+   ['unknown — try help',...first], ['unknown — try help',close],
+  ]){
+   const raw=lines.join('\r\n')+'\r\n';
+   assert.deepEqual(parseRpmFilterReport(raw),{kind:'malformed',raw:raw.trim()},raw);
+  }
+ });
  await test('report: numeric fields must be ^\\d+$; m1..m4 also unavailable or a lowercase token; else unknown (nit 9)',()=>{
   for(const bad of ['4OOO','-5','18.5','1e3','+5','0x10','４０００']){
    const r=parseRpmFilterReport(report({hz:bad,run:bad,m:[bad,bad,bad,bad]})).report;

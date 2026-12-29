@@ -116,9 +116,14 @@ export type FiltersReportResult = { kind: "report"; report: FiltersReport } | { 
  */
 export function parseFiltersReport(raw: string): FiltersReportResult {
   const ls = lines(raw);
-  if (ls.length >= 1 && /^unknown\b.*try help$/.test(ls[0]) && !ls.includes("filters_api: 1")) return { kind: "unsupported" };
-  const s = ls.indexOf("filters_api: 1"), e = ls.lastIndexOf("filters_end: 1");
-  if (s < 0 || e < s) return { kind: "malformed", raw: String(raw).trim() };
+  // Keep field parsing tolerant, but never combine data from separate frames.
+  const markers = ls.filter((line) => /^(?:filters|rpm_filter)_(?:api|end)\b/i.test(line));
+  const legacyError = (line: string) => /^unknown\b.*try help$/.test(line);
+  if (markers.length === 0 && legacyError(ls[0] ?? "")) return { kind: "unsupported" };
+  if (ls.some(legacyError) || markers.length !== 2 || markers[0] !== "filters_api: 1" || markers[1] !== "filters_end: 1") {
+    return { kind: "malformed", raw: String(raw).trim() };
+  }
+  const s = ls.indexOf(markers[0]), e = ls.indexOf(markers[1]);
   const seen = new Map<string, string>(), dup = new Set<string>();
   for (const l of ls.slice(s + 1, e)) {
     const m = /^([a-z0-9_]+): (\S+)$/.exec(l);
