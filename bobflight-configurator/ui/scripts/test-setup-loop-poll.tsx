@@ -15,7 +15,7 @@ import { SetupPage } from "../src/pages/SetupPage";
 import { CommandGate } from "../src/protocol/commandGate";
 import { MockBobFlightHost } from "../src/protocol/mockHost";
 import { LOOP_LABELS } from "../../protocol/src/loop-rate";
-import type { CliCommand } from "../src/protocol/types";
+import type { CliCommand, ConnectionStatus } from "../src/protocol/types";
 
 const { container } = installFakeDom();
 /** Open Setup like the nav click does: a discrete (SyncLane) render, whose passive
@@ -51,17 +51,41 @@ async function rig() {
     saveSettings: () => gate.run(() => mock.saveSettings()),
     restoreDefaults: () => gate.run(() => mock.restoreDefaults()),
   };
-  (globalThis as Record<string, unknown>).__setupTestHost = {
+  const context = {
     host, connectionStatus: "connected", version: "BobFlight test", status: null,
     refreshStatus: async () => {}, pollAfterConnect: async () => {}, setLastError: () => {}, postFlashGate: false,
   };
-  return { mock, gate, sent, refused };
+  (globalThis as Record<string, unknown>).__setupTestHost = context;
+  return { mock, gate, sent, refused, context };
 }
 
 let passed = 0;
 async function test(name: string, fn: () => Promise<void>) { await fn(); passed++; console.log(`PASS ${name}`); }
 
 async function main() {
+  await test("Setup replaces the connection banner as the link and board status change", async () => {
+    const { mock, context } = await rig();
+    const root = createRoot(container as never);
+    function check(connectionStatus: ConnectionStatus, expected: string, status: { board: string } | null = null) {
+      Object.assign(context, { connectionStatus, status });
+      openSetup(root);
+      const banners = container.findAll((e) => e.getAttribute("aria-label") === "Setup connection");
+      assert.deepEqual(banners.map((e) => e.textContent), [expected], connectionStatus);
+    }
+    try {
+      check("disconnected", "Disconnected — connect on the Connect page first.");
+      check("connecting", "Connecting…");
+      check("connected", "Connected — board status unavailable.");
+      check("connected", "Connected.", { board: "Mock" });
+      check("reconnecting", "Reconnecting…", { board: "Mock" });
+      check("error", "Connection error — see the Connect page for details.");
+      check("connected", "Connected — board status unavailable.");
+      check("disconnected", "Disconnected — connect on the Connect page first.");
+    } finally {
+      root.unmount();
+      await mock.disconnect();
+    }
+  });
   await test("Setup mounted while another command is in flight: the loop-rate poll starts once it completes (QA #57)", async () => {
     const { gate, sent, refused, mock } = await rig();
     const other = deferred();
