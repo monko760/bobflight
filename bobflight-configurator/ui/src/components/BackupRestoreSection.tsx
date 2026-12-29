@@ -37,6 +37,7 @@ export function BackupRestoreSection({
 }) {
   const { host, connectionStatus, postFlashGate, status } = useHost();
   const connected = connectionStatus === "connected" && !postFlashGate;
+  const fileEpoch = useRef(0);
   const [filename, setFilename] = useState("");
   const [parsed, setParsed] = useState<ParsedBackupFile | null>(null);
   const [parseError, setParseError] = useState("");
@@ -112,6 +113,8 @@ export function BackupRestoreSection({
   }, [host, connected, status?.board, parsed]);
 
   async function onFile(file: File | undefined) {
+    // A new selection or clear supersedes every outstanding File.text() call.
+    const epoch = ++fileEpoch.current;
     setParseError("");
     setParsed(null);
     setResult("");
@@ -120,8 +123,10 @@ export function BackupRestoreSection({
     if (!file) return;
     try {
       const raw = await file.text();
+      if (epoch !== fileEpoch.current) return;
       setParsed(parseBackupFile(raw));
     } catch (e) {
+      if (epoch !== fileEpoch.current) return;
       setParseError(e instanceof Error ? e.message : String(e));
     }
   }
