@@ -158,7 +158,21 @@ function assertHonestOlderCopy(text: string) {
   assert.doesNotMatch(text, /0\.1\.0|firmware version|BobFlight \d/i);
 }
 
+// The banner reads storage. The mounted Flasher may also request board identity.
+function assertOlderFirmwareReads(sent: readonly string[]) {
+  assert.ok(sent.includes("storage"), `Missing storage read: ${JSON.stringify(sent)}`);
+  for (const cmd of sent) {
+    assert.ok(cmd === "storage" || cmd === "version", `Unexpected command: ${JSON.stringify(cmd)}`);
+  }
+}
+
 async function main() {
+  await test("schema 13 history rejects missing storage and unexpected commands", async () => {
+    assert.throws(() => assertOlderFirmwareReads([]), /Missing storage read/);
+    assert.throws(() => assertOlderFirmwareReads(["version"]), /Missing storage read/);
+    assert.throws(() => assertOlderFirmwareReads(["storage", "synthetic-unexpected"]), /Unexpected command/);
+  });
+
   await test("current N8 schema 14 + full scope (with ,failsafe,beacon) → banner silent", async () => {
     const r = shellRig(makeHost(storageReply(14, STORAGE_SCOPE_V14)));
     r.render();
@@ -176,7 +190,7 @@ async function main() {
     assertHonestOlderCopy(text);
     assert.equal(byTestId("older-firmware-still-works") && visibleText(byTestId("older-firmware-still-works")!), OLDER_FIRMWARE_STILL_WORKS);
     assert.equal(byTestId("older-firmware-update") && visibleText(byTestId("older-firmware-update")!), OLDER_FIRMWARE_UPDATE_TEXT);
-    assert.ok(r.hostRig.sent.every((c) => c === "storage" || c === "version" || c === "status" || c === "ok" || true));
+    assertOlderFirmwareReads(r.hostRig.sent);
     assert.equal(r.hostRig.sent.filter((c) => /^(save|set |flash)/.test(c)).length, 0);
     r.unmount();
   });
