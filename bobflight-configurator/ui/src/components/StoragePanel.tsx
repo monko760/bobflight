@@ -1,5 +1,6 @@
 /* SPDX-License-Identifier: Apache-2.0 */
 import {useEffect,useRef,useState} from 'react';
+import {flushSync} from 'react-dom';
 import {useHost} from '../hooks/useHost';
 import {canSaveStorage,STORAGE_CARRY_OVER_TEXT,STORAGE_DOWNGRADE_NOTE,STORAGE_NEWER_SETTINGS_TEXT,type StorageSnapshot} from '../protocol';
 import {runStorageGated,readStorage,saveSequence,exportSequence,describeStorageError,StorageCancelledError,type StorageAction,type StorageProblem,type StorageResult} from './storageSequence';
@@ -16,7 +17,7 @@ import {SettingsDiffSection} from './SettingsDiffSection';
  * not refused by the panel holding the gate.
  *
  * onPending: told whenever a save / refresh / export starts or settles (and false on unmount), so a page can lock its own setters; it never feeds `blocked`. */
-export function StoragePanel({revision=0,blocked=false,requiredScope,onPending,onRestored,onSaved}:{revision?:number|string;blocked?:boolean;requiredScope?:string;onPending?:(pending:boolean)=>void;onRestored?:()=>void|Promise<void>;onSaved?:()=>void|Promise<void>}){
+export function StoragePanel({sensorReview=false,revision=0,blocked=false,requiredScope,onPending,onRestored,onSaved}:{sensorReview?:boolean;revision?:number|string;blocked?:boolean;requiredScope?:string;onPending?:(pending:boolean)=>void;onRestored?:()=>void|Promise<void>;onSaved?:()=>void|Promise<void>}){
  const {host,connectionStatus,postFlashGate,refreshStatus}=useHost();
  const connected=connectionStatus==='connected'&&!postFlashGate;
  const [state,setState]=useState<StorageSnapshot|null>(null),[pending,setPending]=useState(false),[restoreRunning,setRestoreRunning]=useState(false),[diffRunning,setDiffRunning]=useState(false),[error,setError]=useState<StorageProblem|null>(null),[message,setMessage]=useState('');
@@ -68,7 +69,13 @@ export function StoragePanel({revision=0,blocked=false,requiredScope,onPending,o
   const t=setTimeout(()=>{
    if(busy.current)return;
    if(wantLoad.current){wantLoad.current=false;wantQuiet.current=false;void run('refresh','auto');}
-   else if(wantQuiet.current){wantQuiet.current=false;void run('refresh','quiet');}
+   else if(wantQuiet.current){
+    wantQuiet.current=false;
+    // A Sensors recovery read locks the gate immediately. Paint the disabled
+    // controls in this timer turn so a visible Save cannot silently hit busy.
+    if(sensorReview)flushSync(()=>{void run('refresh','quiet');});
+    else void run('refresh','quiet');
+   }
   },0);
   return()=>clearTimeout(t);
  });
@@ -77,12 +84,24 @@ export function StoragePanel({revision=0,blocked=false,requiredScope,onPending,o
  return <section aria-label="Controller storage" className="panel">
   <h3>Controller storage & backups</h3>
   <p>Apply edits first, then Save to controller. This Configurator reads storage schema 14; settings saved by schema 13 firmware carry over. Saved scope below is the list this connected firmware reports. Gyro bias is measured again at startup. Calibration numbers in exports are diagnostic metadata, not replayable calibration commands.</p>
+  {sensorReview && connected && state && blocked && <p role="status">Last storage report: actions unavailable until Sensors is ready.</p>}
   <p data-testid="storage-status">{!connected?'Disconnected — no current storage status.':state?`${state.backend==='flash'?'Controller flash':state.backend==='host_sim'?'Host simulation — not physical storage':'Unsupported'} · ${state.state} · ${state.dirty?'unsaved changes':'no unsaved changes'} · generation ${state.generation}`:pending?'Reading storage status…':'Storage capability not yet verified.'}</p>
   <button disabled={!canSave} onClick={()=>void run('save')}>Save to controller</button>{' '}
-  <button className="ghost" disabled={!connected||panelBusy||blocked} onClick={()=>{requestRefresh({dirty:storageDirty(state),confirm:browserConfirm,refresh:()=>void run('refresh')});}}>Refresh storage</button>{' '}
+  {!sensorReview && <button className="ghost" disabled={!connected||panelBusy||blocked} onClick={()=>{requestRefresh({dirty:storageDirty(state),confirm:browserConfirm,refresh:()=>void run('refresh')});}}>Refresh storage</button>}{' '}
   <button disabled={!connected||!state||panelBusy||blocked} onClick={()=>void run('diff')}>Export changes</button>{' '}
   <button disabled={!connected||!state||panelBusy||blocked} onClick={()=>void run('dump')}>Export full configuration</button>
   <p className="muted" data-testid="diff-same-output">Export changes sends <code>diff all</code>. On current firmware, <code>diff</code> and <code>diff all</code> print the same changed-settings report. With PID and rate profiles, it covers all of them.</p>
+  {sensorReview && <div className="sensor-restart">
+    <button type="button" disabled aria-describedby="restart-reason">Restart board</button>
+    <p id="restart-reason" data-testid="restart-reason">
+      {!connected || !state || state.backend !== 'flash' || error ? 'Storage status unknown. ' :
+        state.dirty ? 'Unsaved controller settings. Save explicitly to keep them. Discarding a local draft cannot undo applied changes. ' :
+        blocked || panelBusy ? 'Finish pending changes and wait for fresh data. ' :
+        'Storage reports no unsaved changes. '}
+      Restart unavailable here. The connection cannot check for unsaved changes and restart in one guarded operation.
+      Reconnecting alone does not confirm a restart.
+    </p>
+  </div>}
   {state&&<AccelCalSavedNote raw={storageRaw}/>}
   {state&&state.storedSchema==='13'&&<div data-testid="storage-schema13">
    <p data-testid="storage-carry-over">{STORAGE_CARRY_OVER_TEXT}</p>
@@ -91,7 +110,7 @@ export function StoragePanel({revision=0,blocked=false,requiredScope,onPending,o
   {state&&state.lastError==='newer_settings'&&<p role="alert" data-testid="storage-newer-settings">{STORAGE_NEWER_SETTINGS_TEXT}</p>}
   {state&&state.lastError!=='none'&&state.lastError!=='newer_settings'&&<p role="alert">{`Controller storage notice: ${state.lastError}. Review the restored configuration before saving or testing.`}</p>}
   {state&&<p>Saved scope: {state.scope.replaceAll("_"," ").replaceAll(",",", ")}</p>}
-  {blocked&&<p>Apply all edits on this page before saving, and finish any active operation.</p>}
+  {blocked&&<p>{sensorReview ? "Save is locked. Wait for fresh data, finish pending actions and apply or discard any local edits." : "Apply all edits on this page before saving, and finish any active operation."}</p>}
   {!supported&&state&&<p role="alert">Update firmware to save this page’s settings. This firmware does not advertise that capability.</p>}
   {error&&<p role="alert" data-testid="storage-error">{error.text}</p>}
   {error?.detail&&<p className="muted" data-testid="storage-error-detail">{error.detail}</p>}
