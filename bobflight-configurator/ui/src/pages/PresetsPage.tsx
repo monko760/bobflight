@@ -1,5 +1,6 @@
 /* Copyright 2026 Robert Leclercq — SPDX-License-Identifier: Apache-2.0 */
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { PageStateHeader } from "../components/PageStateHeader";
 import { useHost } from "../hooks/useHost";
 import {
   BOBFLIGHT_PRESETS,
@@ -214,9 +215,38 @@ export function PresetsPage() {
     }, storage?.scope);
   })();
 
+  const connectionLabel = {
+    connected: "Connected", connecting: "Connecting", reconnecting: "Reconnecting",
+    disconnected: "Disconnected", error: "Connection error",
+  }[connectionStatus];
+  const previewState = !connected ? null
+    : postFlashGate ? "Preview unavailable"
+    : applying ? "Applying to RAM…"
+    : applyError ? "Apply error"
+    : error ? "Read failed"
+    : !selected ? "No preset selected"
+    : busy ? "Loading preview…"
+    : storage && compat && !compat.compatible ? "Incompatible preset"
+    : !preview || !storage ? "No preview"
+    : changedCount === 0 ? "Preview matches controller"
+    : changedCount === 1 ? "1 difference in preview"
+    : `${changedCount} differences in preview`;
+
   return (
     <div className="panel">
-      <h2>Presets</h2>
+      <PageStateHeader
+        title="Presets"
+        status={<>
+          <span className="badge">{connectionLabel}</span>
+          {previewState && <span>{previewState}</span>}
+          {connected && !postFlashGate && message === RAM_ONLY_MESSAGE && <strong>Last apply was to RAM only</strong>}
+        </>}
+        actions={selected && (
+          <button type="button" disabled={!connected || busy || applying} onClick={() => void loadPreview(selected)}>
+            Reload preview
+          </button>
+        )}
+      />
       <p className="muted">
         Built-in BobFlight presets apply to controller RAM only. Review the preview, click Apply to RAM, then Save to controller to keep the settings.
       </p>
@@ -349,9 +379,6 @@ export function PresetsPage() {
                 Cancel
               </button>
             )}
-            <button type="button" disabled={!connected || busy || applying} onClick={() => void loadPreview(selected)}>
-              Reload preview
-            </button>
           </div>
           {progress && <p className="muted" data-testid="preset-apply-progress">{progress}</p>}
           {message && <p className="muted" data-testid="preset-apply-message">{message}</p>}

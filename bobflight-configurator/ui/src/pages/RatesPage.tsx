@@ -4,6 +4,7 @@ import {parseStorage,canSaveStorage,isGateNotSent,StorageFreshInstallError,Stora
 import {RATES_DEFAULTS,getRates,type RatesConfig} from '../tuning/mockTuningStore';
 import {mockSettingsApi,type RateKey} from '../tuning/mockSettingsApi';
 import {AXES,rateAtStick,rateDraftValid,rateSaveEntries,readRateSettings} from '../tuning/actualRates';
+import {PageStateHeader} from '../components/PageStateHeader';
 import {ScopedDefaults} from '../components/ScopedDefaults';
 import {ProfileSelector} from '../components/ProfileSelector';
 import {ThrottleShapingSection} from '../components/ThrottleShapingSection';
@@ -75,11 +76,29 @@ export function RatesPage(){
  function localPreview(){epoch.current++;setValues(getRates());setSupported(true);setPreview(true);setStorage(null);setBusy(false);setReady(true);setError('');setMessage('Local preview only. No controller reads or writes.');}
  const ceiling=Math.max(100,...AXES.map(a=>Math.max(values[`rate_center_${a}`],values[`rate_max_${a}`])));
  const colors=['#ef6464','#51b88a','#599be8'];
+ const localEdits=ready&&!!loadedRef.current&&AXES.some(a=>(['rate_center_','rate_max_','rate_expo_'] as const).some(p=>values[`${p}${a}`]!==loadedRef.current![`${p}${a}`]));
+ const link=connectionStatus==='connected'?'Connected':connectionStatus==='connecting'?'Connecting…':
+  connectionStatus==='reconnecting'?'Reconnecting…':connectionStatus==='error'?'Connection error':'Disconnected';
+ const rateState=preview?'Local preview':connectionStatus!=='connected'||postFlashGate?'Rates unavailable':
+  switching?'Switching profile…':busy?(ready?'Saving…':'Loading rates…'):
+  error?'Rates error':ready?'Rates loaded':'Rates unavailable';
  return <div className="panel">
-  <h2>Rates</h2><p className="muted">Actual rates: independent center sensitivity, maximum rate and expo for each axis.</p>
+  <PageStateHeader title="Rates" status={<>
+   <span className="badge">{link}</span>
+   <span>{rateState}</span>
+   {!preview&&ready&&!busy&&!switching&&connectionStatus==='connected'&&!postFlashGate&&<>
+    <strong>{localEdits?'Local rate edits':'No local rate edits'}</strong>
+    {storage?.dirty&&<span className="badge">Controller reports unsaved settings</span>}
+   </>}
+  </>} actions={<>
+   <button className="primary" disabled={!canSave} onClick={()=>void save()}>{preview?'Save preview':'Save to controller'}</button>
+   <button className="ghost" onClick={()=>void load()} disabled={busy||switching||throttleSaving}>Reload controller</button>
+   {!preview&&<ScopedDefaults host={host} group="rates" onReread={load} savedRevision={savedRev} disabled={busy||switching||throttleSaving||connectionStatus!=='connected'||!!postFlashGate} pageDirty={localEdits}/>}
+  </>}/>
+  <p className="muted">Actual rates: independent center sensitivity, maximum rate and expo for each axis.</p>
   {/* P2: live only when storage advertises profiles. */}
   <ProfileSelector selector="rate_profile" storage={storage} ready={ready} local={preview} host={host} connectionStatus={connectionStatus} postFlashGate={postFlashGate} armed={status?.arm==='armed'} busy={busy||throttleSaving} onSwitchingChange={setSwitching} onReload={load}/>
-  <div className="row"><button onClick={()=>void load()} disabled={busy||switching||throttleSaving}>Reload controller</button><button onClick={localPreview} disabled={busy||switching||throttleSaving}>Local preview</button></div>
+  <div className="row"><button onClick={localPreview} disabled={busy||switching||throttleSaving}>Local preview</button><button disabled={!ready||busy||switching} onClick={()=>{setValues({...RATES_DEFAULTS});setMessage('Only the rate draft was reset. Nothing was sent or saved.');}}>Reset rate draft</button></div>
   {preview&&<p className="muted">Preview memory only. These are not controller readings.</p>}
   <fieldset disabled={!ready||busy||switching} style={{border:0,padding:0}}>
    <table style={{width:'100%',marginTop:'1rem'}}><thead><tr><th>Axis</th><th>Center sensitivity (deg/s)</th><th>Max rate (deg/s)</th><th>Expo (%)</th></tr></thead><tbody>
@@ -97,8 +116,7 @@ export function RatesPage(){
    {AXES.map((a,i)=><path key={a} data-axis={a} fill="none" stroke={colors[i]} strokeWidth={2} d={Array.from({length:101},(_,k)=>{const x=k/50-1,y=rateAtStick(values,a,x);return `${k?'L':'M'}${(55+k*4.4).toFixed(2)},${(135-y/ceiling*105).toFixed(2)}`;}).join(' ')}/>)}
    <text x={55} y={260} fill="currentColor" fontSize={12}>-100%</text><text x={268} y={260} fill="currentColor" fontSize={12}>0</text><text x={460} y={260} fill="currentColor" fontSize={12}>100%</text><text x={125} y={285} fill="currentColor" fontSize={12}>Stick input (existing 2% deadband applied once)</text>
   </svg><p>{AXES.map((a,i)=><span key={a} style={{color:colors[i],marginRight:20}}>{a}: {rateAtStick(values,a,1).toFixed(0)} deg/s endpoint</span>)}</p></>}
-  <div className="row"><button className="primary" disabled={!canSave} onClick={()=>void save()}>{preview?'Save preview':'Save to controller'}</button><button disabled={!ready||busy||switching} onClick={()=>{setValues({...RATES_DEFAULTS});setMessage('Only the rate draft was reset. Nothing was sent or saved.');}}>Reset rate draft</button>
-   {!preview&&<ScopedDefaults host={host} group="rates" onReread={load} savedRevision={savedRev} disabled={busy||switching||throttleSaving||connectionStatus!=='connected'||!!postFlashGate} pageDirty={ready&&!!loadedRef.current&&AXES.some(a=>(['rate_center_','rate_max_','rate_expo_'] as const).some(p=>values[`${p}${a}`]!==loadedRef.current![`${p}${a}`]))}/>}</div>
+
   {/* P4: throttle shaping and limit, per rate profile, live only when storage advertises throttle_shaping. */}
   {!preview&&<ThrottleShapingSection storage={storage} ready={ready} locked={switching} onBusyChange={setThrottleSaving} usingFallback={preview} host={host} connectionStatus={connectionStatus} postFlashGate={postFlashGate} refreshStatus={refreshStatus}/>}
   {!preview&&storage&&<AccelCalSavedNote raw={storageRaw}/>}

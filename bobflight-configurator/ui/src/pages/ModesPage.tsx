@@ -1,3 +1,4 @@
+import {PageStateHeader} from "../components/PageStateHeader";
 import {StoragePanel} from "../components/StoragePanel";
 import {ModeReceiver} from '../components/ModeReceiver';
 import {LevelFallbackReadout} from '../components/LevelFallbackReadout';
@@ -50,12 +51,26 @@ export function ModesPage(){
   if(result)setReply(`Manual ${modeLabel(mode)} applied and read back. Use Save to controller to retain it after power-off.`);
  }
  async function refresh(){const result=await q.execute();if(result){setDrafts(result.modes.map(m=>({...m})));setReply('');setLocalError('');}}
+ const modeState=!q.connected?'No current snapshot':q.pending?(s?'Updating modes…':'Loading modes…'):
+  q.error?'Snapshot unavailable':localError?'Check mode edits':s?'Snapshot loaded':'Waiting for snapshot';
+ const rangeEdits=s&&drafts&&drafts.some(m=>{
+  const row=s.modes.find(r=>r.name===m.name);
+  return !row||m.enabled!==row.enabled||m.aux!==row.aux||m.minUs!==row.minUs||m.maxUs!==row.maxUs;
+ });
  return <div className="panel">
-  <h2>Modes</h2><StoragePanel revision={q.loadedAt} blocked={q.pending||!s||!drafts||drafts.some(m=>{const r=s.modes.find(x=>x.name===m.name);return !r||m.enabled!==r.enabled||m.aux!==r.aux||m.minUs!==r.minUs||m.maxUs!==r.maxUs;})} onRestored={()=>void refresh()}/>
+  <PageStateHeader title="Modes" status={<>
+   <span className="badge">{!q.connected?'Modes unavailable':s?.source==='mock'?'Demo':'Connected'}</span>
+   <span>{modeState}</span>
+   {s&&drafts&&!q.pending&&!q.error&&!localError&&(
+    <strong>{rangeEdits?'Local range edits':'No local range edits'}</strong>
+   )}
+  </>} actions={
+    <button disabled={!q.connected||q.pending} onClick={()=>void refresh()}>Refresh modes and discard drafts</button>
+  }/>
+  <StoragePanel revision={q.loadedAt} blocked={q.pending||!s||!drafts||drafts.some(m=>{const r=s.modes.find(x=>x.name===m.name);return !r||m.enabled!==r.enabled||m.aux!==r.aux||m.minUs!==r.minUs||m.maxUs!==r.maxUs;})} onRestored={()=>void refresh()}/>
   <p>Angle, Acro and Level (Horizon) — experimental bench development. Remove propellers and keep motor power disconnected.</p>
-  {!q.connected&&<p className="banner-warn">Connect your board first. No current board state is available.</p>}
+  {!q.connected&&<p className="banner-warn">No current board state is available. Check the Connect page.</p>}
   {(q.error||localError)&&<p role="alert" className="fail">{q.error||localError}</p>}
-  <button disabled={!q.connected||q.pending} onClick={()=>void refresh()}>Refresh modes and discard drafts</button>
   <ModeReceiver drafts={(drafts??[]).filter(m=>!isAuxMode(m.name)||auxModes)} editable={editable&&!!s&&s.apiVersion===2&&configuredArm} assignable={s?.apiVersion===2&&configuredArm?(auxModes?QUICK_ASSIGN:['ARM']):auxModes?AUX_MODE_NAMES:[]} onAssign={(name,aux)=>edit(name,{aux})}/>
   {s&&<>
    <p className="banner-warn">{s.apiVersion===2?(configuredArm?'ARM range feeds the guarded arm switch. A fresh inactive-to-active transition is required; configuration alone never arms.':'Control-mode ranges are stored configuration only; routing is manual.'):'Legacy firmware: ARM and ANGLE are previews only; update both firmware and configurator for three-mode routing.'} {s.flightEnabled?'AUX mode routing is retired in this firmware: use manual selection below.':''} Not flight-qualified.</p>

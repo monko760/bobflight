@@ -5,6 +5,7 @@ import { ensureMockConnected } from "../protocol/ensureConnected";
 import { isGateNotSent } from "../protocol/commandGate";
 import { mockSettingsApi, PID_KEYS, type PidKey } from "../tuning/mockSettingsApi";
 import type { PidConfig } from "../tuning/mockTuningStore";
+import { PageStateHeader } from "../components/PageStateHeader";
 import { ScopedDefaults } from "../components/ScopedDefaults";
 import { AngleHorizonSection } from "../components/AngleHorizonSection";
 import { PidExtrasSection } from "../components/PidExtrasSection";
@@ -276,10 +277,56 @@ export function PidPage() {
     }
   }
 
+  const linkLabel = {
+    connected: "Connected", connecting: "Connecting…", reconnecting: "Reconnecting…",
+    disconnected: "Disconnected", error: "Connection error",
+  }[connectionStatus];
+  const readState = readErr ? "PID read failed" : rereading ? "Refreshing PID…"
+    : !ready ? "PID unavailable" : usingFallback ? "Local demo only"
+    : switching ? "Switching profile…" : connectionStatus !== "connected" ? "Offline snapshot"
+    : saveBlocked ? "PID uncertain" : "PID snapshot";
+  const showDraft = ready && !rereading && !switching && !readErr;
+  const showStorage = showDraft && !usingFallback && connectionStatus === "connected"
+    && !postFlashGate && !busy && !saveBlocked;
+  const storageLabel = liveStorage?.state === "dirty" ? "unsaved changes" : liveStorage?.state;
   const throttleInvalid = ready && !validateSettingValue("min_throttle", values.min_throttle);
   return (
     <div className="panel">
-      <h2>PID</h2>
+      <PageStateHeader
+        title="PID"
+        status={<>
+          <span className="badge">{linkLabel}</span>
+          <span>{readState}</span>
+          {busy && <strong>Saving…</strong>}
+          {saveBlocked && <strong>Read again required</strong>}
+          {postFlashGate && <span>Save and defaults paused</span>}
+          {err && !usingFallback && !saveBlocked && <span>PID error</span>}
+          {showDraft && !busy && <>
+            {pageDirty ? <strong>Local PID edits</strong> : !saveBlocked && <span>No local PID edits</span>}
+            {!draftOk && <span>Invalid input</span>}
+            {profileUnsaved && <strong>Profile unsaved</strong>}
+          </>}
+          {showStorage && (
+            <span className="badge">
+              {liveStorage
+                ? `Last storage report (${liveStorage.backend}): ${storageLabel}${liveStorage.dirty && liveStorage.state !== "dirty" ? " · unsaved changes" : ""}`
+                : "Storage unknown"}
+            </span>
+          )}
+        </>}
+        actions={<>
+            <button type="button" className="primary" disabled={!canSave} onClick={() => void onSave()}>Save</button>
+            <ScopedDefaults
+              host={host}
+              group="pid"
+              onReread={load}
+              savedRevision={savedRev}
+              pageDirty={pageDirty}
+              disabled={!ready || busy || switching || rereading || postFlashGate}
+              localFallback={usingFallback ? async () => { mockSettingsApi.defaults("pid"); await load(); } : undefined}
+            />
+        </>}
+      />
       <p className="muted">
         Per-axis P/I/D (incl. yaw D) via Protocol <code>get/set/save</code> and <code>defaults pid</code> (this tab only). Keys: {PID_KEYS.filter((k) => (SETTINGS_KEYS as readonly string[]).includes(k)).join(", ")}. AirMode default <strong>off</strong>; with AirMode off, P and D still run at low throttle while armed and only the I-term is zeroed. Min throttle default <strong>0.05</strong> (armed idle floor, 0.01..0.2; independent of arm gate). Not flight-qualified.
       </p>
@@ -340,18 +387,6 @@ export function PidPage() {
       {/* P3: Anti-Gravity and D-Min, per PID profile, live only when storage advertises antigravity_dmin. */}
       <AntigravityDminSection storage={liveStorage} ready={ready && !switching && !rereading} onBusyChange={setExtrasBusy} usingFallback={usingFallback} host={host} connectionStatus={connectionStatus} postFlashGate={postFlashGate} refreshStatus={refreshStatus} />
       {ready && !draftOk && <p className="fail">Enter finite values within range.</p>}
-      <div className="row" style={{ marginTop: "1rem" }}>
-        <button type="button" className="primary" disabled={!canSave} onClick={() => void onSave()}>Save</button>
-        <ScopedDefaults
-          host={host}
-          group="pid"
-          onReread={load}
-          savedRevision={savedRev}
-          pageDirty={pageDirty}
-          disabled={!ready || busy || switching || rereading || postFlashGate}
-          localFallback={usingFallback ? async () => { mockSettingsApi.defaults("pid"); await load(); } : undefined}
-        />
-      </div>
       {ready && !usingFallback && <AccelCalSavedNote raw={storageRaw} />}
       {readErr && (
         <div role="alert" data-testid="pid-read-error">

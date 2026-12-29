@@ -7,6 +7,7 @@ import {
   beaconExportValueValid,
   type StorageSnapshot,
 } from "../protocol";
+import { PageStateHeader } from "../components/PageStateHeader";
 import { StoragePanel } from "../components/StoragePanel";
 import type { CliCommand } from "../protocol";
 
@@ -24,7 +25,7 @@ export const HARDWARE_BUZZER_UNAVAILABLE =
 export const BEACON_TEST_SAFETY_NOTE =
   "Props off for bench tests. Test Beacon plays the selected tone on the motors through DShot while disarmed.";
 export const RX_SET_N6_NOTE =
-  "Saved now; assign the BEEPER switch to an AUX channel on the Modes tab (Radio-switch modes).";
+  "After saving, assign the BEEPER switch to an AUX channel on the Modes tab (Radio-switch modes).";
 export const RX_LOST_NOTE =
   "Fires about every 1.2 s, only while disarmed, after a receiver link that was seen since boot is lost.";
 
@@ -141,12 +142,41 @@ export function BeeperPage() {
 
   const live = supported && !!draft && !!loaded;
 
+  const missingScope = !!storage && !scopeHasBeacon(storage.scope);
+  const link = {
+    connected: "Connected", connecting: "Connecting", reconnecting: "Reconnecting",
+    disconnected: "Disconnected", error: "Connection error",
+  }[connectionStatus];
+  const readState = !connected ? null
+    : error ? (live ? "Save outcome uncertain" : "Read failed")
+    : postFlashGate ? "Beeper unavailable"
+    : busy ? (live ? "Beeper busy" : "Loading settings…")
+    : live ? "Settings loaded"
+    : missingScope ? "Beacon not available" : "Waiting for settings";
+  const editState = !connected || !live ? null
+    : error ? "Reload required"
+    : busy || postFlashGate ? null
+    : dirty ? "Unsaved beacon edits" : "No local edits";
+
   return (
     <div className="panel">
-      <h2>Beeper</h2>
+      <PageStateHeader
+        title="Beeper"
+        status={<>
+          <span className="badge">{link}</span>
+          {readState && <span>{readState}</span>}
+          {editState && <strong>{editState}</strong>}
+        </>}
+        actions={live && draft && (
+          <>
+            <button type="button" className="primary" disabled={!canSave} onClick={() => void save()}>Save</button>
+            <button type="button" disabled={busy || !connected} onClick={() => void load()}>Reload controller</button>
+          </>
+        )}
+      />
       <p className="muted">
         {live
-          ? "DShot beacon settings are stored on the controller (schema 14). Save writes them and keeps them after reboot."
+          ? "Save writes beacon edits to the controller. Reload controller replaces the draft. Controller storage is shown separately."
           : "The DShot beacon plays a tone on the motors while disarmed. It is available only on firmware that advertises the beacon."}
       </p>
 
@@ -179,8 +209,6 @@ export function BeeperPage() {
             <p className="muted" data-beeper-rx-set-note>{RX_SET_N6_NOTE}</p>
           </fieldset>
           <div className="row">
-            <button type="button" className="primary" disabled={!canSave} onClick={() => void save()}>Save</button>
-            <button type="button" disabled={busy || !connected} onClick={() => void load()}>Reload controller</button>
             <button type="button" data-testid="beacon-test" disabled={!canTest} onClick={() => void testBeacon()}>Test Beacon</button>
           </div>
           <p className="muted" data-beeper-test-note>{BEACON_TEST_SAFETY_NOTE} Test Beacon uses the tone selected above.</p>
@@ -189,8 +217,8 @@ export function BeeperPage() {
           <StoragePanel requiredScope="beacon" revision={revision} blocked={dirty} onPending={setStoragePending} onRestored={load} />
         </section>
       ) : (
-        connected && (
-          <div className="banner-warn" role="status" style={{ marginTop: "1rem" }} data-beeper-settings="disabled">
+        connected && !busy && !error && missingScope && (
+          <div className="banner-warn" style={{ marginTop: "1rem" }} data-beeper-settings="disabled">
             Disabled: {BEEPER_DISABLED_REASON}
           </div>
         )

@@ -1,3 +1,4 @@
+import { PageStateHeader } from "../components/PageStateHeader";
 import {StoragePanel} from "../components/StoragePanel";
 import {useEffect,useState} from 'react';
 import {parsePorts,type CliCommand} from '../protocol';
@@ -7,7 +8,20 @@ export function PortsPage(){
  useEffect(()=>{setUart(s?.receiverUart??null);},[s]);
  const editable=q.connected&&!!s&&!s.armed&&!s.benchActive&&!q.pending;
  async function apply(){if(!editable||uart===null||!s?.ports.some(p=>p.id===uart&&p.selectable))return;const next=await q.execute(`receiver_uart ${uart}` as CliCommand,v=>{if(v.receiverUart!==uart)throw Error('UART readback does not match request');});if(next)setReply('UART applied and read back. Verify receiver controls. Use Save to controller to retain this change after power-off.');}
- return <div className="panel"><h2>Ports</h2><StoragePanel revision={q.loadedAt} blocked={q.pending} onRestored={()=>void q.execute()}/><p>Remove propellers. USB remains the CLI connection; this version supports only the advertised CRSF receiver UARTs.</p>
+ const status = !q.connected ? "Disconnected or blocked · Ports unavailable"
+   : q.error ? "Connected · Ports request failed"
+   : q.pending ? (s?.source === "mock" ? "Demo · Ports request in progress" : "Connected · Ports request in progress")
+   : !s ? "Connected · Waiting for ports"
+   : [
+       s.source === "mock" ? "Demo" : "Connected",
+       "Ports loaded",
+       uart === null ? "No UART selected"
+         : uart !== s.receiverUart ? "UART selection not applied · Save excludes this selection"
+         : "No local UART changes",
+     ].join(" · ");
+ return <div className="panel">
+  <PageStateHeader title="Ports" status={status}/>
+  <StoragePanel revision={q.loadedAt} blocked={q.pending} onRestored={()=>void q.execute()}/><p>Remove propellers. USB remains the CLI connection; this version supports only the advertised CRSF receiver UARTs.</p>
  {!q.connected&&<p className="banner-warn">Connect your board first.</p>}{q.error&&<p role="alert" className="fail">{q.error}</p>}
  <button disabled={!q.connected||q.pending} onClick={()=>void q.execute()}>Refresh ports</button>
  {s&&<><p>{s.board} {s.source==='mock'?'— DEMO, no physical UARTs':''}</p><p>Last snapshot: {new Date(q.loadedAt).toLocaleTimeString()}. Armed: {s.armed?'yes':'no'}; motor bench: {s.benchActive?'active':'inactive'}.</p>

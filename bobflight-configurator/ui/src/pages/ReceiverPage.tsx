@@ -1,5 +1,6 @@
 import {StoragePanel} from "../components/StoragePanel";
 import { useEffect, useRef, useState } from "react";
+import { PageStateHeader } from "../components/PageStateHeader";
 import { useHost } from "../hooks/useHost";
 import { isGateBusy } from "../protocol/commandGate";
 import { parsePorts, type CliCommand } from "../protocol";
@@ -84,8 +85,33 @@ export function ReceiverPage() {
     try{await job;}catch(e){if(id===epoch.current)setError(String(e));}
     finally{if(id===epoch.current)setPending(false);}
   }
+  const connectionLabel = {
+    connected: "Connected", connecting: "Connecting", reconnecting: "Reconnecting",
+    disconnected: "Disconnected", error: "Connection error",
+  }[connectionStatus];
+  const reportState = connectionStatus !== "connected" ? null
+    : postFlashGate ? "Receiver report unavailable"
+    : error ? "Receiver error"
+    : pending ? "Applying receiver change…"
+    : !reading ? "Waiting for receiver report"
+    : !responding ? "Receiver report stale"
+    : "Receiver report loaded";
+  const selectionState = !responding || !reading || pending || error ? null
+    : uart === null || map === null ? "Selections unavailable"
+    : uart !== reading.uart && map !== reading.map ? "UART and mapping differ"
+    : uart !== reading.uart ? "UART selection differs"
+    : map !== reading.map ? "Mapping selection differs"
+    : "UART and mapping match report";
+
   return <div className="panel">
-    <h2>Receiver</h2>
+    <PageStateHeader
+      title="Receiver"
+      status={<>
+        <span className="badge">{connectionLabel}</span>
+        {reportState && <span>{reportState}</span>}
+        {selectionState && <strong>{selectionState}</strong>}
+      </>}
+    />
     <StoragePanel requiredScope="receiver_map" blocked={pending||!reading||uart!==reading.uart||map!==reading.map} onRestored={async()=>{
       setRestoreCount(c=>c+1);
       try{

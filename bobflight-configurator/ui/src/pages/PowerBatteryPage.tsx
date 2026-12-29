@@ -1,3 +1,4 @@
+import { PageStateHeader } from "../components/PageStateHeader";
 import {StoragePanel} from "../components/StoragePanel";
 import { useEffect, useRef, useState } from "react";
 import { useHost } from "../hooks/useHost";
@@ -78,8 +79,20 @@ export function PowerBatteryPage() {
   const consumption = current && reading?.consumption_valid === 1;
   const value = (n: number | undefined, available: boolean, units: string, digits = 2) => available && n !== undefined ? `${n.toFixed(digits)} ${units}` : "Unavailable";
   const remaining = reading && reading.capacity_mah > 0 ? Math.max(0, 100*(1-reading.consumed_mah/reading.capacity_mah)) : undefined;
+  const readingStatus = stale && !reading ? "Battery read failed"
+    : stale ? "Battery reading out of date"
+    : !reading ? "Waiting for battery data"
+    : !live ? "Battery reading unavailable"
+    : !current || !consumption ? "Partial battery data" : "Live battery data";
+  const editStatus = !draft || !reading ? null
+    : powerKeys.some(k => !draft[k].trim()) ? "Incomplete power settings"
+    : powerKeys.some(k => Number(draft[k]) !== reading[k]) ? "Power settings differ from last read"
+    : "Power settings match last read";
+  const status = !connected ? "Disconnected or blocked · Power data unavailable"
+    : ["Connected", busy ? "Applying power settings" : readingStatus,
+       error && "Check the error below", !busy && editStatus].filter(Boolean).join(" · ");
   return <div className="panel">
-    <h2>Power &amp; Battery</h2>
+    <PageStateHeader title="Power &amp; Battery" status={status} />
     <StoragePanel requiredScope="power" blocked={busy||!draft||!reading||powerKeys.some(k=>!draft[k].trim()||Number(draft[k])!==reading[k])} onRestored={async()=>{
       try{
         const epoch=generation.current;
