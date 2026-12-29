@@ -91,6 +91,25 @@ export function SensorsPage() {
 
   const isAccelCalActive = calState === "accel_wait" || calState === "accel_collect";
 
+  const faceFresh = connected && fresh && !!snapshot && !error;
+  const collectingFace = faceFresh && calState === "accel_collect" && snapshot?.cal_manual === true;
+  const facesLive = faceFresh && isAccelCalActive && snapshot?.cal_manual === true;
+  const selected = collectingFace ? AXIS_FACES[calFace] : undefined;
+  const faceCount = countCapturedFaces(calFaces);
+  const faceFeedback = !faceFresh ? "Current face progress unavailable. Waiting for fresh telemetry."
+    : calReason === "timeout" ? "Session timed out. A new session starts with no captured faces."
+    : calReason === "cancelled-unsafe-stale-or-session-expired" ? "Session cancelled. Safety, freshness or connection checks failed."
+    : calState === "error" ? "Collection stopped. Review the controller report."
+    : !facesLive ? "No six-face session in progress."
+    : !collectingFace ? faceCount === 6 ? "All six captured. Apply still needs to validate them together."
+      : "Waiting for a face. You can take a break here while the session stays active."
+    : !selected || !calRequired ? "Collection details unavailable. Waiting for the controller."
+    : calReason === "moving" ? "Motion detected. This face needs a new uninterrupted sample window."
+    : calReason === "noisy-or-moving" ? "Readings varied too much. The controller restarted this face."
+    : calReason === "raw-face-outside-capture-envelope" ? "Pose outside the selected face limits. This window was reset."
+    : calSamples >= calRequired ? "Sample target reached. Waiting for controller acceptance."
+    : "Collecting a continuous sample window.";
+
   return (
     <div className="panel">
       <h2>Live Sensors & Calibration</h2>
@@ -284,7 +303,7 @@ export function SensorsPage() {
       <p role="status">{!fresh?"Calibration status unavailable":snapshot?.cal_manual?"Calibration session active. Previously applied correction is retained until success.":snapshot?.calibration_storage==="flash-verified"?"Accelerometer correction saved in flash. This is not flight qualification.":snapshot?.calibration_storage==="unsaved"?"Accelerometer correction applied in RAM. Use Save to controller to keep it after power loss.":snapshot?.accel_calibrated?"Accelerometer correction applied; storage status: "+snapshot.calibration_storage:"No accelerometer correction applied."}</p>
       <p>Gyro offset applied: {fresh?(snapshot?.gyro_bias_applied===undefined?"not separately reported":snapshot.gyro_bias_applied?"yes":"no"):"unavailable"}. Gyro readiness can be temporarily withheld during any manual calibration session.</p>
       {snapshot?.cal_apply_detail && <p role="status">Calibration result: {snapshot.cal_apply_detail}</p>}
-      <details>
+      <details className="six-face">
       <summary>Advanced: six-face offset and scale calibration</summary>
       {/* Accelerometer 6-Face Calibration Section */}
       <h3 style={{ marginTop: "28px" }}>Accelerometer 6-Face Calibration</h3>
@@ -328,7 +347,7 @@ export function SensorsPage() {
         </ul>
       </div>
 
-      <p>Green face cards mean <strong>captured</strong>, not calibrated. Apply must validate all six measurements together.</p>
+      <p>Green cards mean <strong>captured</strong>, not calibrated. Apply must validate all six measurements together.</p>
       {snapshot?.cal_apply_detail && <p role="status" style={{whiteSpace:"pre-wrap",overflowWrap:"anywhere"}}>
         <strong>{snapshot.accel_calibrated?(snapshot.cal_bench_relaxed?"Experimental bench Apply result":"Last Apply result"):"Apply diagnostics"}{fresh?"":" (stale)"}:</strong> {snapshot.cal_apply_detail}
       </p>}
@@ -365,35 +384,47 @@ export function SensorsPage() {
           </button>
         </div>
 
-        <div style={{ display: "flex", gap: "16px", alignItems: "center", fontSize: "0.9rem" }}>
-          <span>
-            Captured Faces: <strong>{countCapturedFaces(calFaces)} / 6</strong>
-          </span>
-          {calState === "accel_collect" && (
-            <span>
-              Samples: <strong>{calSamples} / {calRequired}</strong>
-            </span>
-          )}
-          {calReason && <span className="muted">Reason: {calReason}</span>}
+        <div className="face-window" data-testid="face-window">
+          <strong>{facesLive ? faceCount + " of 6 faces captured" : "Six-face status"}</strong>
+          <p role="status">{faceFeedback}</p>
+          {selected && calRequired > 0 && <>
+            <label>{poses[selected.key].name} ({selected.shortLabel}) &middot; {calSamples} / {calRequired} sensor samples
+              <progress max={calRequired} value={Math.min(calSamples,calRequired)} />
+            </label>
+            {calRequired === 500 && <p>Minimum 0.5 seconds of continuous data. The count can finish before the time and quality checks.</p>}
+            <p>After an interruption the controller starts this window again. Other captured faces stay in the active session.</p>
+          </>}
+          {faceFresh && (isAccelCalActive || calState === "error") && calReason &&
+            <small>Controller report: {calReason}</small>}
+          {faceFresh && calState === "accel_wait" && !accelFaceGate.allowed &&
+            <p>{accelFaceGate.reasons.join(". ")}</p>}
+          {faceFresh && !isAccelCalActive && !accelStartGate.allowed &&
+            <p>{accelStartGate.reasons.join(". ")}</p>}
+          <p className="muted">Limits on this firmware: 30 seconds per capture and 5 minutes per session. A lost connection can end the session sooner. Cancel clears all pending faces. Replacing a face clears its previous capture immediately.</p>
         </div>
       </div>
 
-      {/* 6 Face signed-axis capture buttons */}
+      <div className="pose-note">
+        <strong>Reference poses only &middot; mounting unverified</strong>
+        <p>Blue marks the nose. L and R are the aircraft's left and right when facing forward. Gold marks the top.</p>
+        <p>Pictures assume the aligned sensor frame matches the aircraft and upright reads positive Z. The controller checks the signed sensor reading shown under each picture. If they disagree, the picture cannot confirm the pose.</p>
+      </div>
       <div
         style={{
           display: "grid",
-          gridTemplateColumns: "repeat(auto-fill, minmax(180px, 1fr))",
+          gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 225px), 1fr))",
           gap: "12px",
           marginBottom: "16px",
         }}
       >
         {AXIS_FACES.map((face) => {
-          const captured = isFaceCaptured(calFaces, face.index);
-          const isCurrentFace = calFace === face.index;
+          const captured = facesLive && isFaceCaptured(calFaces, face.index);
+          const isCurrentFace = collectingFace && calFace === face.index;
 
           return (
             <div
               key={face.key}
+              data-pose={face.key} data-state={isCurrentFace ? "requested" : captured ? "captured" : "idle"}
               style={{
                 background: isCurrentFace ? "#1e3a8a" : captured ? "#064e3b" : "#1e293b",
                 border: isCurrentFace
@@ -415,26 +446,25 @@ export function SensorsPage() {
                   alignItems: "center",
                 }}
               >
-                <strong>{face.label}</strong>
+                <strong>{poses[face.key].name}</strong>
                 {captured ? (
-                  <span style={{ color: "#10b981", fontWeight: "bold" }}>✓ Done</span>
+                  <span style={{ color: "#10b981", fontWeight: "bold" }}>Captured</span>
                 ) : (
                   <span className="muted" style={{ fontSize: "0.8rem" }}>
-                    Not set
+                    {isCurrentFace ? "Requested" : facesLive ? "Pending" : "Preview"}
                   </span>
                 )}
               </div>
-              <p className="muted" style={{ fontSize: "0.78rem", margin: 0, minHeight: "2.4em" }}>
-                {face.description}
+              <PoseGuide code={face.key}/>
+              <p className="muted" style={{ fontSize: "0.85rem", margin: 0 }}>
+                Aligned reading &middot; <code>{face.shortLabel}</code>
               </p>
               <button
                 style={{ marginTop: "auto" }}
                 disabled={!accelFaceGate.allowed}
                 onClick={() => void command(`calibrate_accel ${face.key}`)}
               >
-                {isCurrentFace && pending
-                  ? "Capturing…"
-                  : `Capture ${face.shortLabel}`}
+                {(isCurrentFace ? "Collecting " : captured ? "Replace " : "Capture ") + poses[face.key].name}
               </button>
             </div>
           );
@@ -513,4 +543,52 @@ export function SensorsPage() {
       </div>
     </div>
   );
+}
+
+// Reference model only. The capture key is the signed, aligned raw channel.
+// Project the documented forward/right/down frame with upright gravity at +Z.
+type Point = [number,number];
+const F:Point=[.79,-.35], R:Point=[.61,.45], D:Point=[0,.88];
+const flip=([x,y]:Point):Point=>[-x,-y];
+const poses: Record<string,{name:string; axes:[Point,Point,Point]}> = {
+  "+x":{name:"Nose down",axes:[D,R,flip(F)]},
+  "-x":{name:"Nose up",axes:[flip(D),R,F]},
+  "+y":{name:"Right side down",axes:[F,D,flip(R)]},
+  "-y":{name:"Left side down",axes:[F,flip(D),R]},
+  "+z":{name:"Upright",axes:[F,R,D]},
+  "-z":{name:"Upside down",axes:[F,flip(R),flip(D)]},
+};
+
+function PoseGuide({code}:{code:string}){
+  const {name,axes:[front,right,down]}=poses[code];
+  const project=(x:number,y:number,z=0):Point=>[
+    116+x*front[0]+y*right[0]+z*down[0],
+    82+x*front[1]+y*right[1]+z*down[1]
+  ];
+  const markers:[string,Point,string][]=[
+    ["NOSE",project(75,0),"#80dcff"],["L",project(0,-73),"#fff"],
+    ["R",project(0,73),"#fff"],["TOP",project(0,0,-72),"#ffdc8b"]
+  ];
+  return <svg className="pose-art" viewBox="0 0 232 166" role="img"
+    aria-label={name+" in the reference frame. Blue nose, left L, right R, gold top."}>
+    <path d="M15 58V29m-5 6 5-6 5 6" stroke="#a5b9cf" fill="none" strokeWidth="2"/>
+    <text x="15" y="72" fill="#a5b9cf">UP</text>
+    {[-1,1].flatMap(i=>[-1,1].map(j=>{
+      const [x,y]=project(i*34,j*34);
+      return <g key={i+":"+j}>
+        <path d={"M116 82L"+x+" "+y} stroke="#859bb4" strokeWidth="8" strokeLinecap="round"/>
+        <circle cx={x} cy={y} r="11" fill="#142033" stroke={i>0?"#80dcff":"#8193ad"} strokeWidth="2"/>
+        <circle cx={x} cy={y} r="4" fill="#aec3db"/>
+      </g>;
+    }))}
+    <polygon points={[[24,0],[10,14],[-19,12],[-19,-12],[10,-14]].map(([a,b])=>project(a,b).join(",")).join(" ")}
+      fill="#344f6e" stroke="#e4edf7" strokeWidth="1.5"/>
+    {markers.map(([label,[x,y],color])=>
+      <g key={label} data-marker={label}>
+        <line x1="116" y1="82" x2={x} y2={y} stroke={color} strokeWidth={label==="NOSE"?3:1.3}
+          strokeDasharray={label==="TOP"?"4 3":undefined}/>
+        <text x={x} y={y+4} fill={color}>{label}</text>
+      </g>)}
+    <circle cx="116" cy="82" r="4" fill="#ffdc8b"/>
+  </svg>;
 }
