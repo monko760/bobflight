@@ -325,6 +325,19 @@ test('final CSV timestamp requires intact quotes and accepts equal times', () =>
   }
 });
 
+test('EOF exactly after a complete I or P frame leaves completeness unknown', () => {
+  for (const delta of [false, true]) {
+    const read = end => p.parseBlackboxTrace(encodeLog({ delta, frames: 2, end }), 'tail.bbl');
+    const full = read(true);
+    const open = read(false);
+    assert.equal(full.warning, null);
+    assert.deepEqual(open.samples, full.samples);
+    assert.equal(open.truncatedTrailingBytes, 0);
+    assert.match(open.warning, /No end-of-log marker.*completeness is unknown/);
+    assert.equal(p.summarizeBlackboxTrace(open).warning, open.warning);
+  }
+});
+
 test('truncated trailing frame keeps complete frames and warns', () => {
   const full = encodeLog({ frames: 6, end: true });
   const cut = full.subarray(0, full.length - 8);

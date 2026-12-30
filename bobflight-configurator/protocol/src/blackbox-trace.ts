@@ -468,6 +468,9 @@ function parseBbl(bytes: Uint8Array, fileName: string | null): BlackboxTrace {
     if (kind === "I") iFrames++;
     else pFrames++;
     pos = cursor;
+    if (pos === bytes.length) {
+      warning = "No end-of-log marker was found. File completeness is unknown. Only complete frames are shown.";
+    }
   }
 
   if (!samples.length) fail("malformed", "This .BBL log has a header but no complete I or P frames.");

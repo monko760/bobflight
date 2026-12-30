@@ -762,6 +762,10 @@ async function main() {
       assert.ok(byTestId("bb-trace-pane-gyro"));
       assert.equal(byTestId("bb-trace-error"), null);
     }
+    await upload("no-end.bbl", full.slice(0, -END_MARKER.length));
+    assert.match(shown("bb-trace-truncation") ?? "", /No end-of-log marker.*completeness is unknown/);
+    assert.equal(shown("bb-trace-stat-frames"), "8 (I 1 / P 7)");
+    assert.ok(byTestId("bb-trace-pane-gyro"));
     await upload("good.bbl", full);
     assert.equal(byTestId("bb-trace-truncation"), null);
     assert.match(shown("bb-trace-file-name") ?? "", /good\.bbl/);
