@@ -266,7 +266,7 @@
         "sd_logging": false
       },
       "display_name": "Matek F722-PX",
-      "build_label": "Matek F722-PX sensor/CRSF bring-up with settings storage; no motor output, OSD or onboard blackbox logging.",
+      "build_label": "Matek F722-PX development image with sensors, CRSF and settings storage. Motor output is unverified. No OSD or onboard Blackbox logging. Hardware is not qualified.",
       "manufacturer": "Matek"
     },
     {

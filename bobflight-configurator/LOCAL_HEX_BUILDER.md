@@ -7,7 +7,7 @@ Flasher Stage 2 selects the board. Stage 3 can now **Build HEX**, load the resul
 | Selection | Built image |
 |---|---|
 | Kakute F7 HDV | Existing development main firmware, unchanged arming/failsafe policy |
-| Matek F722-PX | Sensor/CRSF candidate with nonvolatile Save; no motor output, OSD or onboard logging |
+| Matek F722-PX | Development image with sensors, CRSF and settings storage. Motor output is unverified. No OSD or onboard Blackbox logging. Hardware is not qualified. |
 | T-Motor F7 V2 | Existing sensor-only main firmware, no motor output |
 | Motolab Tempest F4 / MLTEMPF4 | Experimental USB-only diagnostic |
 | Custom / unknown | That same F405xG USB reference profile, only after selecting STM32F405, 1024 KiB and 8 MHz HSE |
