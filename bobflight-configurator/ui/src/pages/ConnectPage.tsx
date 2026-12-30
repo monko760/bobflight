@@ -77,6 +77,8 @@ export function ConnectPage() {
   const promptForPort = !connected && !connecting && !reconnecting && !busy
     && !checkingPorts && (listing === "failed" || !portSelected);
 
+  const diagnostic = lastError ?? host.getLastError();
+
   function portHint() {
     if (useMock || !webSerialOk || connected) return null;
     if (action === "choose") return "Choosing USB port…";
@@ -89,10 +91,11 @@ export function ConnectPage() {
     if (connectionStatus === "error") {
       return "The listed port may be unavailable. Check the selection or use Request USB port… to choose again.";
     }
+    const caution = diagnostic ? "Port availability is unconfirmed. " : "";
     if (ports.length === 1 && portSelected) {
-      return "Port already selected. If it’s the right one, click Connect. Otherwise use Request USB port…";
+      return caution + "Port already selected. If it’s the right one, click Connect. Otherwise use Request USB port…";
     }
-    return "Select your port, then click Connect. If it’s missing, click Request USB port…";
+    return caution + "Select your port, then click Connect. If it’s missing, click Request USB port…";
   }
   const hint = portHint();
 
@@ -174,7 +177,8 @@ export function ConnectPage() {
             <span>
               {action === "choose" ? "Choosing port…" :
                 action === "disconnect" ? "Disconnecting…" :
-                action === "connect" && !connecting ? "Connecting…" :
+                action === "connect" && connected ? "Checking connection details…" :
+                action === "connect" && connectionStatus === "disconnected" ? "Connecting…" :
                 checkingPorts ? "Checking ports…" :
                 listing === "failed" ? "Port list unavailable" :
                 ports.length === 0 ? "No ports listed" :
@@ -308,7 +312,12 @@ export function ConnectPage() {
         </div>
         <div>
           <dt>Last reported error</dt>
-          <dd>{lastError ?? host.getLastError() ?? "—"}</dd>
+          <dd>
+            {diagnostic ?? "—"}
+            {connected && diagnostic && (
+              <p className="muted">Check whether the reported issue still applies. Connecting does not verify pending changes.</p>
+            )}
+          </dd>
         </div>
       </dl>
     </div>

@@ -115,6 +115,74 @@ async function mount(c: PageCase, o: StorageSimOptions = {}, over: Record<string
 }
 
 async function main() {
+  await test("Rates reload protects rate, throttle, mixed and preview drafts with one confirmation", async () => {
+    const c = CASES.find(item => item.selector === "rate_profile")!;
+    const r = await mount(c);
+    const throttle = "throttle_mid";
+    const loaded = async () => {
+      await r.shows(1);
+      await waitFor(() => !!byAttr("id", throttle) && value(throttle) !== "", "throttle readback");
+    };
+    const original = window.confirm;
+    const prompts: string[] = [];
+    let accept = false;
+    window.confirm = message => { prompts.push(String(message)); return accept; };
+    try {
+      await loaded();
+      const initial = value(throttle);
+      const edited = initial === "65" ? "60" : "65";
+      const calls: string[] = [];
+      // Keep the host identity stable so the observer cannot start another load.
+      for (const key of ["getAllSettings", "sendCommand", "setSetting", "saveSettings"] as const) {
+        const fn = r.host[key];
+        Object.defineProperty(r.host, key, {value: (...args: unknown[]) => {
+          calls.push(key);
+          return Reflect.apply(fn, r.host, args);
+        }});
+      }
+      calls.length = r.fw.log.length = 0;
+      click("Reload controller");
+      await loaded();
+      assert.deepEqual(prompts, []);
+      const reads = [...r.fw.log];
+      assert.ok(reads.includes("storage") && !reads.some(line => /^(set |save)/.test(line)));
+      const cancel = async (draft: string, mid?: string) => {
+        calls.length = r.fw.log.length = 0;
+        click("Reload controller");
+        await sleep(30);
+        assert.deepEqual(calls, []);
+        assert.deepEqual(r.fw.log, []);
+        assert.equal(value(c.field), draft);
+        if (mid !== undefined) assert.equal(value(throttle), mid);
+        assert.deepEqual(prompts.splice(0), ["Discard the edits on this page that were not sent to the FC?"]);
+      };
+      change(throttle, edited);
+      await cancel(c.values[0], edited);
+      change(throttle, "");
+      await cancel(c.values[0], "");
+      change(throttle, initial);
+      change(c.field, "740");
+      await cancel("740", initial);
+      change(c.field, "");
+      await cancel("", initial);
+      change(throttle, edited);
+      await cancel("", edited);
+      accept = true;
+      click("Reload controller");
+      await loaded();
+      assert.equal(value(throttle), initial);
+      assert.equal(prompts.splice(0).length, 1);
+      assert.deepEqual(r.fw.log, reads);
+      accept = false;
+      click("Local preview");
+      change(c.field, "780");
+      await cancel("780");
+    } finally {
+      window.confirm = original;
+      await r.done();
+    }
+  });
+
   for (const c of CASES) {
     const P = c.selector;
 

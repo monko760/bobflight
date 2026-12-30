@@ -15,6 +15,7 @@ import { flushSync } from "react-dom";
 import { createRoot, type Root } from "react-dom/client";
 import { installFakeDom, type FakeElement } from "./fixtures/fakeDom";
 import { phaseSamples } from "../src/filters/gyroPhase";
+import { Shell } from "../src/App";
 import { FiltersPage, LPF_RANGE_HINT } from "../src/pages/FiltersPage";
 import { MockBobFlightHost } from "../src/protocol/mockHost";
 import { DISCARD_EDITS_MESSAGE } from "../src/filters/gyroNotch";
@@ -88,6 +89,7 @@ const storageReply = (schema: number, dirty: boolean) => ["storage_api: 1", "bac
   "generation: 2", "last_error: none", `scope: ${schema === 14 ? STORAGE_SCOPE_V14 : "unsupported"}`, "armed: 0", "bench_active: 0", "calibration_active: 0", "flight_enabled: 0", ...(schema === 14 ? ["accel_cal_saved: no", "stored_schema: 14"] : []), "storage_end: 1"].join("\r\n") + "\r\n";
 
 interface RigOpts {
+  shell?: boolean;
   gyroLpf?: string | null;
   /** Replace the FC's `filters` reply (e.g. an unknown or malformed token). */
   filters?: string | Error;
@@ -140,7 +142,11 @@ async function rig(scenario: GyroNotchMockScenario, o: RigOpts = {}) {
     refreshStatus: async () => {}, pollAfterConnect: async () => {}, setLastError: () => {}, postFlashGate: false,
   };
   const root: Root = createRoot(container as never);
-  flushSync(() => root.render(<FiltersPage />));
+  flushSync(() => root.render(o.shell ? <Shell /> : <FiltersPage />));
+  if (o.shell) {
+    await click(button("Filters"));
+    assert.ok(await waitFor(() => ops.includes("rpm_filter")), "Filters loaded in the shell");
+  }
   assert.ok(await waitFor(() => loads >= 1), "initial load read storage");
   await sleep(20);
   /** Wait until a re-read (`storage` is its last command) has happened after ops[from]. */
@@ -436,6 +442,39 @@ async function main() {
     assert.ok(failText().every((m) => !/set failed/i.test(m)), "does not look like an FC reply");
     assert.deepEqual(t.ops.slice(before), [], "nothing sent");
     await t.done();
+  });
+
+  await test("Filters navigation preserves edits on Cancel and discards them only on confirmation", async () => {
+    const t = await rig("ok", { shell: true });
+    const prompts: string[] = [];
+    let discard = false;
+    win.confirm = (message: string) => { prompts.push(message); return discard; };
+    try {
+      const activePage = () => container.findAll(e => e.hasAttribute("data-page"))[0]?.getAttribute("data-page");
+      const initial = input("gyro_lpf_hz").value;
+      assert.notEqual(initial, "");
+      await type(input("gyro_lpf_hz"), "");
+      const before = t.ops.slice();
+      await click(button("Configuration"));
+      assert.equal(activePage(), "filters", "Cancel must keep the Filters page mounted");
+      assert.equal(prompts.length, 1);
+      assert.match(prompts[0], /discard.*filters/i);
+      assert.equal(input("gyro_lpf_hz").value, "");
+      assert.deepEqual(t.ops, before);
+
+      discard = true;
+      await click(button("Configuration"));
+      assert.equal(activePage(), "configuration");
+      assert.equal(prompts.length, 2);
+      await click(button("Filters"));
+      assert.ok(await waitFor(() => input("gyro_lpf_hz").value === initial));
+      await click(button("Configuration"));
+      assert.equal(activePage(), "configuration");
+      assert.equal(prompts.length, 2, "clean navigation needs no confirmation");
+    } finally {
+      await t.done();
+      delete win.confirm;
+    }
   });
 
   await test("Reload: page edits ask first, then the #54 storage guard when the FC is dirty", async () => {

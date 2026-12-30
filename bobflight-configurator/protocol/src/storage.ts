@@ -326,7 +326,7 @@ export function parseConfigurationExport(raw:string,kind:'diff'|'dump'):Configur
     if(/^set align_board_(roll|pitch|yaw) /.test(line)){if(!importable(headers.get('schema'))||!isBoardAlignmentCommand(line))throw Error('Invalid exported board alignment');continue;}
     if(line.startsWith('set ')){
      const [,key,value]=line.split(' ');const n=Number(value);
-     if((ACTUAL_RATE_KEYS as readonly string[]).includes(key)&&!importable(headers.get('schema')))throw Error('Fresh install required: schema 13 only');
+     if((ACTUAL_RATE_KEYS as readonly string[]).includes(key)&&!importable(headers.get('schema')))throw Error(`Unsupported export schema. Use a BobFlight backup with schema ${IMPORT_EXPORT_SCHEMAS.join(' or ')}.`);
      if(!isSettingsKey(key)||!validateSettingValue(key,n))throw Error('Invalid exported setting');
     }
   }

@@ -1,5 +1,5 @@
 // Copyright 2026 Robert Leclercq — SPDX-License-Identifier: Apache-2.0
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { storageSnapshotFromRaw } from "../tuning/saveHonesty";
 import type { BobFlightHost } from "../protocol";
 import {
@@ -96,12 +96,13 @@ export interface ThrottleShapingSectionProps {
   connectionStatus: string;
   postFlashGate?: boolean;
   refreshStatus?: () => Promise<unknown>;
+  onDraftChange?: (dirty: boolean) => void;
   onBusyChange?: (saving: boolean) => void;
   /** A rate profile switch is running. Saving now could write this draft into the other profile. */
   locked?: boolean;
 }
 
-export function ThrottleShapingSection({ storage, ready, usingFallback, host, connectionStatus, postFlashGate, refreshStatus, onBusyChange, locked }: ThrottleShapingSectionProps) {
+export function ThrottleShapingSection({ storage, ready, usingFallback, host, connectionStatus, postFlashGate, refreshStatus, onBusyChange, onDraftChange, locked }: ThrottleShapingSectionProps) {
   const supported = !!storage && scopeHasThrottleShaping(storage.scope);
   const [loaded, setLoaded] = useState<Draft | null>(null);
   const [draft, setDraft] = useState<Draft | null>(null);
@@ -153,6 +154,12 @@ export function ThrottleShapingSection({ storage, ready, usingFallback, host, co
   }, [supported, usingFallback, connectionStatus, readAll]);
   useEffect(() => { setMessage(""); void load(); return () => { epoch.current++; }; }, [load, storage]);
 
+  const dirty = !!draft && !!loaded && THROTTLE_SHAPING_KEYS.some((k) => !sameValue(draft[k], loaded[k]));
+  useLayoutEffect(() => {
+    onDraftChange?.(ready && supported && !usingFallback && !liveUnsupported && dirty);
+    return () => onDraftChange?.(false);
+  }, [onDraftChange, ready, supported, usingFallback, liveUnsupported, dirty]);
+
   if (!ready) return null;
 
   if (!supported || usingFallback || liveUnsupported) {
@@ -166,7 +173,6 @@ export function ThrottleShapingSection({ storage, ready, usingFallback, host, co
 
   const connected = connectionStatus === "connected";
   const draftOk = !!draft && THROTTLE_SHAPING_KEYS.every((k) => throttleShapingDraftValid(k, draft[k]));
-  const dirty = !!draft && !!loaded && THROTTLE_SHAPING_KEYS.some((k) => !sameValue(draft[k], loaded[k]));
   const canSave = !!draft && !!loaded && draftOk && dirty && !busy && !locked && !blocked && !postFlashGate
     && canSaveStorage(storage, connected, busy);
 

@@ -1,6 +1,6 @@
 import { GyroDelay } from "../filters/GyroDelay";
 import { PageStateHeader } from "../components/PageStateHeader";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useHost } from "../hooks/useHost";
 import { canSaveStorage, SETTINGS_KEYS, type SettingsKey } from "../protocol";
 import {
@@ -101,7 +101,7 @@ function settingsErrorMessage(err: unknown): string {
   return msg;
 }
 
-export function FiltersPage() {
+export function FiltersPage({ dirtyRef }: { dirtyRef?: { current: boolean } }) {
   const { host, connectionStatus, postFlashGate, refreshStatus } = useHost();
   const [values, setValues] = useState<FiltersConfig>(emptyFilters);
   const [msg, setMsg] = useState<string | null>(null);
@@ -407,6 +407,13 @@ export function FiltersPage() {
   const rpmDirty = rpmDirtyKeys(rpm, rpmDraft);
   const rpmHint = rpmDirty.length ? rpmDraftProblem(rpm, rpmDraft) : null;
   const pageDirty = lpfDirty || rows.some((r) => draftDirty(r, drafts[r.index])) || rpmDirty.length > 0;
+  // The shell checks only the committed draft, never controller storage state.
+  useLayoutEffect(() => {
+    if (!dirtyRef) return;
+    dirtyRef.current = pageDirty;
+    return () => { dirtyRef.current = false; };
+  }, [dirtyRef, pageDirty]);
+
   function visibleLpfProblem(key: FilterKey) {
     if (!ready || settingsBusy || (!lpfEdited[key] && !Number.isFinite(loadedValues[key]))) return null;
     return lpfFieldProblem(key, values[key]);
