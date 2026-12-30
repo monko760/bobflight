@@ -355,6 +355,14 @@ function identityLine(label: string, id: SettingsDiffIdentity): string {
   return `${label}: board ${id.board} · firmware ${id.firmware} · schema ${id.schema} · kind ${id.kind}`;
 }
 
+/** Equal setting rows say nothing about identity, calibration or restore eligibility. */
+export function settingsDiffSummary(input: ConfigurationExportDiff): string | null {
+  if (input.changed.length || input.onlyInBackup.length || input.onlyOnController.length) return null;
+  return input.unchangedCount === 0
+    ? "No settings to compare."
+    : "Compared settings match. This does not verify restore compatibility.";
+}
+
 /** Plain-text report for clipboard copy, covering both comparison modes. */
 export function formatSettingsDiffReport(input: SettingsDiffReportInput): string {
   const lines: string[] = ["BobFlight settings diff", SETTINGS_DIFF_READ_ONLY_NOTICE, ""];
@@ -409,9 +417,10 @@ export function formatSettingsDiffReport(input: SettingsDiffReportInput): string
     lines.push("Only on controller");
     for (const row of input.onlyOnController) lines.push(`  [${row.group}] ${row.raw}`);
   }
-  if (input.changed.length === 0 && input.onlyInBackup.length === 0 && input.onlyOnController.length === 0) {
+  const summary = settingsDiffSummary(input);
+  if (summary) {
     lines.push("");
-    lines.push("Backup and controller exports match.");
+    lines.push(summary);
   }
   return `${lines.join("\n")}\n`;
 }

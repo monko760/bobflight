@@ -156,6 +156,13 @@ async function main() {
     assert.ok(await waitFor(() => r.fw.count("save") >= 1), "save sent");
     await sleep(600);
     assert.equal(r.stats.refreshCalls, before, "no status refresh after a failed Save");
+    assert.equal(r.fw.count("save"), 1, "no automatic retry after refusal");
+    assert.equal(r.fw.state, "error");
+    assert.equal(r.fw.lastError, "storage_io");
+    const feedback = (id: string) => container.findAll((e) => e.getAttribute("data-testid") === id).map(visibleText);
+    assert.match(feedback("storage-error")[0] ?? "", /Save and restore are blocked/);
+    assert.deepEqual(feedback("storage-error-detail"), ["Controller reply: save failed: storage_io"]);
+    assert.doesNotMatch(pageText(), /Saved to controller flash and verified/i);
     assert.ok(banner(), "banner stays after a failed Save");
     assert.equal((r.ctx.status as ParsedStatus).settings_ok, "no");
     await r.done();

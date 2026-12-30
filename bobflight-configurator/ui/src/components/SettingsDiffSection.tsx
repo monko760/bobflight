@@ -1,5 +1,6 @@
 /* SPDX-License-Identifier: Apache-2.0 */
 import { useEffect, useRef, useState } from "react";
+import { settingsDiffSummary } from "@bobflight/protocol";
 import { useHost } from "../hooks/useHost";
 import {
   parseBackupFile,
@@ -32,6 +33,7 @@ export function SettingsDiffSection({
   const abort = useRef<AbortController | null>(null);
   const mounted = useRef(true);
   const epoch = useRef(0);
+  const copyEpoch = useRef(0);
   const runningRef = useRef(false);
   const onRunningChangeRef = useRef(onRunningChange);
   onRunningChangeRef.current = onRunningChange;
@@ -158,15 +160,21 @@ export function SettingsDiffSection({
   }
 
   async function copyReport(input: ChangedSettingsResult | ConfigurationExportDiff) {
+    // Clipboard completion belongs only to this report and this copy attempt.
+    const id = epoch.current;
+    const attempt = ++copyEpoch.current;
+    setCopyNote("");
+    setError("");
     const text = formatSettingsDiffReport(input);
     try {
       await navigator.clipboard.writeText(text);
-      if (mounted.current) setCopyNote("Report copied");
+      if (!stale(id) && attempt === copyEpoch.current) setCopyNote("Report copied");
     } catch (e) {
-      if (mounted.current) setError(e instanceof Error ? e.message : String(e));
+      if (!stale(id) && attempt === copyEpoch.current) setError(e instanceof Error ? e.message : String(e));
     }
   }
 
+  const summary = compared && settingsDiffSummary(compared);
   return (
     <section aria-label="Settings diff" className="panel" data-testid="settings-diff" style={{ marginTop: "1rem" }}>
       <h3>Settings diff</h3>
@@ -284,8 +292,8 @@ export function SettingsDiffSection({
           <p className="muted" data-testid="settings-diff-cal-note">
             {compared.calibrationNote || SETTINGS_DIFF_CALIBRATION_NOTE}
           </p>
-          {compared.changed.length === 0 && compared.onlyInBackup.length === 0 && compared.onlyOnController.length === 0 ? (
-            <p data-testid="settings-diff-identical">Backup and controller exports match.</p>
+          {summary ? (
+            <p data-testid="settings-diff-identical">{summary}</p>
           ) : (
             <table className="settings-diff-table" data-testid="settings-diff-table">
               <thead>
