@@ -103,6 +103,7 @@ if(BOBFLIGHT_BOARD STREQUAL "matek_f722_px")
   endif()
   # Version-string identity only (include/bobflight/version.h); no driver reads this.
   add_compile_definitions(BOBFLIGHT_TARGET_MATEKF722PX=1)
+  add_compile_definitions(BOBFLIGHT_CLOCK_VERIFY_STARTUP=1)
 endif()
 # MCU-family facts come from the board definition's MCU (targets registry), not the board name.
 # Every STM32F722 board gets the F722 family define (USB serial-number base, F722 FLASHSIZE
@@ -571,6 +572,8 @@ if(BOBFLIGHT_HOST_SMOKE AND NOT CMAKE_CROSSCOMPILING)
   add_executable(bobflight_f7_clock_test src/hal/stm32f7/hal_clock.c tests/host_f7_clock.c)
   target_compile_options(bobflight_f7_clock_test PRIVATE -include ${CMAKE_SOURCE_DIR}/tests/clock_hw_mock.h)
   add_test(NAME f7_clock_register_mock COMMAND bobflight_f7_clock_test)
+  add_executable(bobflight_px_startup_test tests/host_px_startup.c)
+  add_test(NAME px_clock_startup COMMAND bobflight_px_startup_test)
   add_executable(bobflight_timing_profile_test src/sched/scheduler.c tests/host_timing_profile.c)
   add_test(NAME timing_profile COMMAND bobflight_timing_profile_test)
   add_test(NAME timing_profile_cli COMMAND ${Python3_EXECUTABLE}
