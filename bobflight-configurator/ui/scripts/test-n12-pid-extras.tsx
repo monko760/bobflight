@@ -121,6 +121,33 @@ await test("pre-N12 firmware (N9 scope): PID extras honestly disabled, no N12 ge
   flushSync(() => r.root.unmount());
 });
 
+await test("PID header describes only main fields while extras have their own Save", async () => {
+  const r = await mount({ scope: STORAGE_SCOPE_V14_N12, values: defaults() });
+  try {
+    assert.ok(await waitFor(() => !!button("Save PID extras") && field("tpa_breakpoint").value === "65"), text());
+    const before = [...r.sent];
+    setValue("tpa_breakpoint", "70");
+    assert.equal(field("tpa_breakpoint").value, "70");
+    assert.ok(isDisabled(button("Save")!));
+    assert.ok(!isDisabled(button("Save PID extras")!));
+    assert.doesNotMatch(text(), /No local PID edits/);
+    assert.match(text(), /Main PID fields unchanged/);
+    assert.match(text(), /Each section with its own Save button tracks edits separately/);
+    const roll = container.findAll(e => e.getAttribute("id") === "pid_roll_p")[0];
+    const editRoll = (value: string) => flushSync(() => reactProps(roll).onChange({ target: { value } }));
+    editRoll("0.003");
+    assert.match(text(), /Main PID fields edited/);
+    assert.ok(!isDisabled(button("Save")!));
+    editRoll("0.002");
+    assert.ok(isDisabled(button("Save")!));
+    assert.match(text(), /Main PID fields unchanged/);
+    assert.equal(field("tpa_breakpoint").value, "70");
+    assert.deepEqual(r.sent, before);
+  } finally {
+    flushSync(() => r.root.unmount());
+  }
+});
+
 await test("N12 firmware: loads seven controls, validates binary32/strict-integer bounds, dirty-gated Save", async () => {
   const r = await mount({ scope: STORAGE_SCOPE_V14_N12, values: defaults() });
   assert.ok(await waitFor(() => !!button("Save PID extras") && field("tpa_breakpoint").value === "65"), text());

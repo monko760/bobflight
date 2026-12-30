@@ -3,7 +3,7 @@ import {StoragePanel} from "../components/StoragePanel";
 import {ModeReceiver} from '../components/ModeReceiver';
 import {LevelFallbackReadout} from '../components/LevelFallbackReadout';
 /* SPDX-License-Identifier: Apache-2.0 */
-import {useEffect,useState} from 'react';
+import {useEffect,useLayoutEffect,useState} from 'react';
 import {parseModes,modeRangeCommand,controlModeCommand,canEditModeRanges,canSelectControlMode,AUX_MODE_NAMES,type ModeRow,type ModeName} from '../protocol';
 import {useConfigSnapshot} from './useConfigSnapshot';
 const labels:Record<ModeName,string>={ARM:'ARM — preview only',ANGLE:'Angle',ACRO:'Acro',HORIZON:'Level (Horizon)',BEEPER:'Beeper',PREARM:'Prearm',AIRMODE:'AirMode',FAILSAFE:'Failsafe'};
@@ -23,7 +23,7 @@ const NEW_MODE_DEFAULTS:ModeRow[]=AUX_MODE_NAMES.map(name=>({name,enabled:false,
 const QUICK_ASSIGN:readonly ModeName[]=['ARM',...AUX_MODE_NAMES];
 const isAuxMode=(name:string)=>AUX_MODE_NAMES.includes(name as ModeName);
 const modeLabel=(mode:string|undefined)=>mode==='horizon'?'Level (Horizon)':mode==='acro'?'Acro':mode==='angle'?'Angle':'Unavailable';
-export function ModesPage(){
+export function ModesPage({dirtyRef}:{dirtyRef?: {current:boolean}}){
  const q=useConfigSnapshot('modes',parseModes),s=q.connected?q.snapshot:null;
  const [drafts,setDrafts]=useState<ModeRow[]|null>(null),[reply,setReply]=useState(''),[localError,setLocalError]=useState('');
  useEffect(()=>{if(!q.connected){setDrafts(null);setReply('');setLocalError('');}else if(s&&drafts===null)setDrafts(s.modes.map(m=>({...m})));},[s,q.connected,drafts]);
@@ -57,6 +57,11 @@ export function ModesPage(){
   const row=s.modes.find(r=>r.name===m.name);
   return !row||m.enabled!==row.enabled||m.aux!==row.aux||m.minUs!==row.minUs||m.maxUs!==row.maxUs;
  });
+ useLayoutEffect(()=>{
+  if(!dirtyRef)return;
+  dirtyRef.current=!!rangeEdits;
+  return ()=>{dirtyRef.current=false;};
+ },[dirtyRef,rangeEdits]);
  return <div className="panel">
   <PageStateHeader title="Modes" status={<>
    <span className="badge">{!q.connected?'Modes unavailable':s?.source==='mock'?'Demo':'Connected'}</span>

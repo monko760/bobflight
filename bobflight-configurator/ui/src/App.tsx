@@ -81,6 +81,8 @@ export function Shell() {
   const stayOnSetup = tab === "setup" && restoreBusy && connectionStatus === "connected" && !postFlashGate;
 
   const filtersDirty = useRef(false);
+  const modesDirty = useRef(false);
+  const beeperDirty = useRef(false);
 
   function selectTab(id: Tab) {
     if (stayOnSetup && id !== "setup") return;
@@ -90,6 +92,10 @@ export function Shell() {
     }
     if (tab === "filters" && id !== tab && filtersDirty.current &&
         !browserConfirm("Discard your local Filters edits and leave this page? Cancel keeps your edits.")) return;
+    if (tab === "modes" && id !== tab && modesDirty.current &&
+        !browserConfirm("Discard your local Modes edits and leave this page? Cancel keeps your edits.")) return;
+    if (tab === "beeper" && id !== tab && beeperDirty.current &&
+        !browserConfirm("Discard your local Beeper edits and leave this page? Cancel keeps your edits.")) return;
     setTab(id);
     // Selecting a low sidebar item can scroll the action row off screen.
     window.scrollTo(0, 0);
@@ -194,9 +200,9 @@ export function Shell() {
           {tab === "configuration" && <ConfigurationPage />}
           {tab === "power" && <PowerBatteryPage />}
           {tab === "failsafe" && <FailsafePage />}
-          {tab === "beeper" && <BeeperPage />}
+          {tab === "beeper" && <BeeperPage dirtyRef={beeperDirty} />}
           {tab === "receiver" && <ReceiverPage />}
-          {tab === "modes" && <ModesPage />}
+          {tab === "modes" && <ModesPage dirtyRef={modesDirty} />}
           {tab === "motors" && <MotorsPage />}
           {tab === "sensors" && <SensorsPage />}
           <BlackboxPage visible={tab === 'blackbox'} />
