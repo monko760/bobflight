@@ -32,7 +32,7 @@ function sixFaceReview(reason: string): string {
   }
 }
 
-export function SensorsPage() {
+export function SensorsPage({ dirtyRef }: { dirtyRef?: { current: boolean } } = {}) {
   const {
     connected,
     snapshot,
@@ -314,7 +314,7 @@ export function SensorsPage() {
       </div>
 
       </section>
-      <BoardOrientationPanel key={connected ? session : "offline"} snapshot={snapshot} fresh={fresh} gate={checkActionGates("mounting_set",gateCtx)} command={command} onDirty={setMountDraftDirty}/>
+      <BoardOrientationPanel key={connected ? session : "offline"} snapshot={snapshot} fresh={fresh} gate={checkActionGates("mounting_set",gateCtx)} command={command} onDirty={setMountDraftDirty} dirtyRef={connected ? dirtyRef : undefined}/>
       <div id="sensor-storage">
         <StoragePanel key={connected ? session : "offline"} sensorReview requiredScope="accel_calibration" onPending={setStoragePending}
           blocked={pending || !fresh || snapshot?.cal_manual === true || mountDraftDirty}

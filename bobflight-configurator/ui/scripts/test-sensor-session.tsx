@@ -5,6 +5,7 @@ import {flushSync} from 'react-dom';
 import {createRoot} from 'react-dom/client';
 import {installFakeDom, type FakeElement} from './fixtures/fakeDom';
 import {AircraftAttitudeView} from '../src/components/AircraftAttitudeView';
+import {Shell} from '../src/App';
 import {SensorsPage} from '../src/pages/SensorsPage';
 import {createHostWithTransport} from '../src/protocol/createHost';
 import {MockStorageFirmware, StorageSimTransportFactory} from '../../protocol/src/storage-sim';
@@ -63,6 +64,83 @@ const save=()=>button('Save to controller');
 const restartBlocked=()=>assert.ok(blocked(button('Restart board')));
 const boxes=()=>container.findAll(e=>e.getAttribute('type')==='checkbox');
 const value=(id:string)=>get(id)?.textContent;
+async function checkMountNavigation() {
+  const prompts: string[] = [];
+  let discard = false;
+  const win = window as unknown as {confirm?: (message: string) => boolean};
+  win.confirm = message => { prompts.push(message); return discard; };
+  const tab = () => container.findAll(e=>e.hasAttribute('data-page'))[0].getAttribute('data-page');
+  const roll = () => container.findAll(e=>e.getAttribute('aria-label')==='Board roll')[0];
+  const enter = async () => {
+    fire(button('Sensors'),'onClick');
+    await until(()=>value('configured-0')==='0°' && !blocked(save()),'clean Sensors tab');
+    assert.equal(roll().value,'0');
+    for (const box of boxes().slice(0,2)) fire(box,'onChange',{checked:true});
+  };
+  try {
+    flushSync(()=>root.render(<Shell/>));
+    await enter();
+    fire(button('Flasher'),'onClick');
+    assert.equal(tab(),'flasher');
+    assert.deepEqual(prompts,[]);
+
+    await enter();
+    fire(roll(),'onChange',{value:'25'});
+    await until(()=>blocked(save()) && container.textContent.includes('Local mounting edits'),'mount draft');
+    fire(button('Sensors'),'onClick');
+    assert.equal(prompts.length,0);
+    const before = fw.log.slice();
+    fire(button('Flasher'),'onClick');
+    assert.equal(tab(),'sensors','Cancel must keep Sensors mounted');
+    assert.deepEqual(fw.log,before);
+    assert.equal(roll().value,'25');
+    assert.ok(blocked(save()));
+    assert.match(prompts[0],/discard.*mounting/i);
+    fire(button('Discard local draft'),'onClick');
+    await until(()=>!blocked(save()),'local discard clears navigation guard');
+    fire(button('Flasher'),'onClick');
+    assert.equal(tab(),'flasher');
+    assert.equal(prompts.length,1);
+
+    await enter();
+    fire(roll(),'onChange',{value:'25'});
+    await until(()=>blocked(save()),'second draft');
+    discard = true;
+    fire(button('Flasher'),'onClick');
+    assert.equal(tab(),'flasher');
+    assert.equal(prompts.length,2);
+
+    // Leave on the very first edit, before the parent receives the passive dirty update.
+    for (const timing of ['immediate', 'microtask']) {
+      await enter();
+      discard = false;
+      const count = prompts.length;
+      const requests = fw.log.slice();
+      fire(roll(),'onChange',{value:'25'});
+      if (timing === 'microtask') await Promise.resolve();
+      fire(button('Flasher'),'onClick');
+      assert.equal(tab(),'sensors',timing + ' Cancel must keep Sensors mounted');
+      assert.equal(prompts.length,count+1);
+      assert.equal(roll().value,'25');
+      assert.deepEqual(fw.log,requests);
+      if (timing === 'immediate') {
+        fire(button('Discard local draft'),'onClick');
+      } else {
+        discard = true;
+      }
+      fire(button('Flasher'),'onClick');
+      assert.equal(tab(),'flasher');
+      assert.equal(prompts.length,count+(discard ? 2 : 1));
+      assert.deepEqual(fw.log,requests);
+    }
+    await enter();
+    assert.ok(!fw.log.some(l=>/^(set |save|reboot|calibrate)/.test(l)));
+    console.log('PASS Sensors tab navigation: clean, Cancel retains mounting edits, explicit and confirmed discard');
+  } finally {
+    delete win.confirm;
+    show();
+  }
+}
 function checkStaticPreview() {
   const image=()=>container.findAll(e=>e.hasAttribute('data-aircraft-view'))[0];
   function checkLabels(){
@@ -133,10 +211,20 @@ function checkStaticPreview() {
 }
 try {
   checkStaticPreview();
+  ctx.postFlashGate = true;
+  flushSync(()=>root.render(<Shell/>));
+  assert.ok(blocked(button('Sensors 🔒')));
+  ctx.postFlashGate = false;
+  flushSync(()=>root.render(<Shell/>));
+  fire(button('Sensors'),'onClick');
+  fire(button('Flasher'),'onClick');
+  assert.equal(container.findAll(e=>e.hasAttribute('data-page'))[0].getAttribute('data-page'),'flasher');
+  assert.deepEqual(fw.log,[]);
   show();
   restartBlocked();
   assert.match(value('restart-reason'),/unknown/);
   await connect();
+  await checkMountNavigation();
   await until(()=>value('active-1')==='180°' && !blocked(save()),'initial frame');
   assert.equal(value('configured-0'),'0°');
   assert.equal(value('configured-1'),'180°');
