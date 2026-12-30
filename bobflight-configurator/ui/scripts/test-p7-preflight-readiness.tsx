@@ -95,6 +95,72 @@ async function mountPanel(connected: boolean, r: Replies) {
 }
 
 async function main() {
+  await test("partial reads keep returned rows and distinguish an empty report", async () => {
+    const r = replies();
+    for (const k of ["status", "storage", "dump all"]) r[k] = new Error("timeout");
+    const p = await mountPanel(true, r);
+    assert.ok(await waitFor(() => !!byTestId("preflight-overall")));
+    assert.equal(byTestId("preflight-check-receiver_link")!.getAttribute("data-status"), "pass");
+    assert.match(text("preflight-readiness"), /Missing replies.*status, storage, settings/);
+    assert.doesNotMatch(text("preflight-readiness"), /No readiness data/);
+    for (const k of Object.keys(r)) r[k] = new Error("timeout");
+    clickId("preflight-refresh");
+    assert.ok(await waitFor(() => /No readiness data/.test(text("preflight-readiness"))));
+    assert.equal(byTestId("preflight-overall")!.getAttribute("data-overall"), "unknown");
+    assert.ok(p.sent.every(c => READ_ONLY.test(c)));
+    p.done();
+  });
+
+  await test("a warning with unknown checks does not announce readiness", async () => {
+    const r = replies({ tone: "0" });
+    r.receiver = new Error("timeout");
+    const p = await mountPanel(true, r);
+    assert.ok(await waitFor(() => !!byTestId("preflight-overall")));
+    assert.equal(byTestId("preflight-overall")!.getAttribute("data-overall"), "warn");
+    assert.match(text("preflight-overall"), /1 unknown/);
+    assert.doesNotMatch(text("preflight-overall"), /ready/i);
+    assert.match(text("preflight-readiness"), /Missing replies.*receiver/);
+    p.done();
+  });
+
+  await test("mock snapshot and pending refresh cannot imply a current board result", async () => {
+    const r = replies();
+    const f = fakeHost(r);
+    let release!: () => void;
+    const hold = new Promise<void>(resolve => { release = resolve; });
+    let pause = false;
+    const host = { isLiveConnection: () => false, sendCommand: async (cmd: string) => {
+      if (pause && cmd === "status") await hold;
+      return f.host.sendCommand(cmd);
+    }};
+    const root = createRoot(container as never);
+    const draw = (gate: boolean) => flushSync(() => root.render(<PreflightReadinessPanel host={host} connected postFlashGate={gate} />));
+    draw(true);
+    assert.match(text("preflight-readiness"), /Waiting for post-flash checks/);
+    assert.ok(byTestId("preflight-refresh")!.hasAttribute("disabled"));
+    assert.deepEqual(f.sent, []);
+    draw(false);
+    assert.ok(await waitFor(() => !!byTestId("preflight-overall")));
+    assert.match(text("preflight-overall"), /Demo or unverified/);
+    assert.doesNotMatch(text("preflight-overall"), /ready/i);
+    const first = [...f.sent];
+    pause = true;
+    r.calibration = new Error("timeout");
+    clickId("preflight-refresh");
+    assert.match(text("preflight-readiness"), /Previous snapshot/);
+    assert.equal(byTestId("preflight-overall"), null);
+    assert.ok(byTestId("preflight-refresh")!.hasAttribute("disabled"));
+    release();
+    assert.ok(await waitFor(() => !!byTestId("preflight-overall")));
+    assert.match(text("preflight-overall"), /INCOMPLETE.*Missing replies.*calibration/);
+    assert.equal(byTestId("preflight-overall")!.getAttribute("data-overall"), "unknown");
+    assert.equal(byTestId("preflight-check-calibration")!.getAttribute("data-status"), "pass", "keep the fallback row");
+    assert.doesNotMatch(text("preflight-overall"), /PASS|Ready/);
+    assert.doesNotMatch(text("preflight-readiness"), /Previous snapshot/);
+    assert.deepEqual(f.sent, [...first, ...first]);
+    root.unmount();
+  });
+
   await test("disconnected: clean state, no CLI commands, Refresh disabled", async () => {
     const p = await mountPanel(false, replies());
     await sleep(50);
