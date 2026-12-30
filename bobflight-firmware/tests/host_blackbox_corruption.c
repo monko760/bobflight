@@ -57,7 +57,48 @@ static bool changed_directory(unsigned kind){
         writes==before && !memcmp(snapshot,root,512) && !memcmp(keep_data,sector(DATA_LBA+32),512);
 }
 
+enum refusal {OPEN_READ, CLOSE_READ, PATCH_WRITE};
+static bool test_read(void *ctx,uint32_t lba,uint8_t *out){
+ enum refusal at=*(enum refusal *)ctx;
+ if(at==OPEN_READ||(at==CLOSE_READ&&session.file.phase==FATLOG_CLOSING))return false;
+ return read_begin(ctx,lba,out);
+}
+static bool test_write(void *ctx,uint32_t lba,const uint8_t *src){
+ if(*(enum refusal *)ctx==PATCH_WRITE&&session.patch_done)return false;
+ return write_begin(ctx,lba,src);
+}
+static bool session_refusal(enum refusal at){
+ reset();config_init();pid_init();
+ fatlog_io_t io={&at,CARD_SECTORS,test_read,test_write,poll};
+ blackbox_metadata_t m={500,1000,300,"0.2.0-test",config_get()};
+ bool started=bb_session_start(&session,&io,&m,now);
+ assert(started==(at!=OPEN_READ));
+ if(started){
+  for(unsigned i=0;i<100000&&session.phase!=BBS_RECORDING;i++)bb_session_poll(&session,now+=10);
+  assert(session.phase==BBS_RECORDING);
+  /* Inject final metadata to exercise the rewrite without simulating card speed. */
+  if(at==PATCH_WRITE){session.sample_hz=250;session.rate_reason=BB_RATE_REASON_CARD_SLOW;}
+  bb_session_stop(&session);
+  for(unsigned i=0;i<100000&&bb_session_busy(&session);i++)bb_session_poll(&session,now+=10);
+ }
+ assert(!pending&&session.phase==BBS_ERROR&&!recorder_active());
+ assert(session.file.phase==FATLOG_ERROR&&session.file.error);
+ assert(!strcmp(session.file.error,at==PATCH_WRITE?"write-io-start-failed":"read-io-start-failed"));
+ assert(!memcmp(sector(DATA_LBA),keep_entry,32)&&!memcmp(sector(DATA_LBA+32),keep_data,512));
+ assert(get32(sector(DATA_LBA)+32+28)==0);
+ unsigned before=reads+writes;
+ bb_session_stop(&session);bb_session_poll(&session,now+10);
+ assert(session.phase==BBS_ERROR&&reads+writes==before);
+ printf("session refusal %d: FAT=%s session=%s\n",at,session.file.error,session.reason);
+ return !strcmp(session.reason,session.file.error);
+}
 int main(void){
+ unsigned correct=0;for(unsigned i=0;i<3;i++)correct+=session_refusal((enum refusal)i);
+ fflush(stdout);assert(correct==3);
+ reset();fatlog_io_t bad_io={NULL,CARD_SECTORS,NULL,write_begin,poll};
+ blackbox_metadata_t meta={500,1000,300,"0.2.0-test",config_get()};
+ assert(!bb_session_start(&session,&bad_io,&meta,now));
+ assert(session.phase==BBS_ERROR&&!strcmp(session.reason,"filesystem-start-refused")&&!reads&&!writes);
  const char *names[]={"mirror mismatch outside reserved status entries","FSInfo targets directory/data region","backup FSInfo targets FAT","root cluster outside volume","FAT too small for cluster count","BPB extends beyond MBR partition","cyclic root chain","invalid backup FSInfo","unsupported FAT version","mismatch in later allocation FAT sector"};
  for(unsigned kind=0;kind<10;kind++){
   reset();uint64_t capacity=CARD_SECTORS;

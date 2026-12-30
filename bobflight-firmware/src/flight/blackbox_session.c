@@ -15,6 +15,10 @@
 /* One recorder/session exists at a time; contents need no initialization. */
 static uint8_t ring[BB_SESSION_RING_BYTES] BB_RING_SECTION;
 static void fail(bb_session_t *s,const char *reason){bb_capture_end();s->phase=BBS_ERROR;s->reason=reason;}
+/* A transfer may fail immediately, before the next filesystem poll. */
+static void filesystem_fail(bb_session_t *s,const char *fallback){
+ fail(s,s->file.phase==FATLOG_ERROR&&s->file.error?s->file.error:fallback);
+}
 bool bb_session_busy(const bb_session_t *s){return s&&s->phase>=BBS_PREPARING&&s->phase<=BBS_CLOSING;}
 const char *bb_session_name(const bb_session_t *s){
  static const char *names[]={"idle","preparing","writing-header","recording","draining","closing","done","error"};
@@ -47,7 +51,7 @@ bool bb_session_start(bb_session_t *s,const fatlog_io_t *io,const blackbox_metad
  if(!s->header_len||s->header_len>BB_SESSION_RING_BYTES){fail(s,"invalid-log-metadata");return false;}
  s->header_tail_hash=tail_hash(s->header,s->header_len);
  ring_put(s,(const uint8_t *)s->header,s->header_len);
- if(!fatlog_start(&s->file,io,now)){fail(s,"filesystem-start-refused");return false;}
+ if(!fatlog_start(&s->file,io,now)){filesystem_fail(s,"filesystem-start-refused");return false;}
  s->phase=BBS_PREPARING;return true;
 }
 void bb_session_stop(bb_session_t *s){
@@ -107,7 +111,7 @@ void bb_session_poll(bb_session_t *s,uint64_t now){
   s->stop_requested=true;s->reason=recorder_active()?"session-limit":"capture-stopped";bb_capture_end();
  }
  fatlog_poll(&s->file,now);
- if(s->file.phase==FATLOG_ERROR){fail(s,s->file.error?s->file.error:"filesystem-io-error");return;}
+ if(s->file.phase==FATLOG_ERROR){filesystem_fail(s,"filesystem-io-error");return;}
  if(s->phase==BBS_CLOSING){if(s->file.phase==FATLOG_DONE)s->phase=BBS_DONE;return;}
  if(s->phase==BBS_RECORDING&&!s->stop_requested)rate_policy(s,now);
  drain(s);if(s->phase==BBS_ERROR)return;
@@ -137,6 +141,7 @@ void bb_session_poll(bb_session_t *s,uint64_t now){
   return;
  }
  if(header_patch(s,now))return;
- if(!fatlog_close(&s->file,now)){fail(s,"close-refused");return;}
+ if(s->file.phase==FATLOG_ERROR){filesystem_fail(s,"filesystem-io-error");return;}
+ if(!fatlog_close(&s->file,now)){filesystem_fail(s,"close-refused");return;}
  s->phase=BBS_CLOSING;
 }
