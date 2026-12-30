@@ -297,6 +297,77 @@ async function main() {
     await page.done();
   });
 
+  await test("parsed file provenance survives renames and clears across replacements", async () => {
+    const page = await mountDisconnected();
+    const source = () => shown("bb-trace-source") ?? "";
+    const withHeader = (h: string) => new Uint8Array([...new TextEncoder().encode(h), ...encodeBbl(8)]);
+    await upload("same.csv", withHeader("H BobFlight board: Fixture-X\nH BobFlight fw_version: vTest\n"));
+    assert.match(shown("bb-trace-file-name") ?? "", /same\.csv/);
+    assert.match(source(), /Parsed as BBL.*Board Fixture-X.*Firmware vTest/);
+    assert.match(source(), /unverified/i);
+    await upload("same.csv", encodeBbl(8));
+    assert.match(source(), /Board unavailable.*Firmware unavailable/);
+    assert.doesNotMatch(source(), /Fixture-X|vTest/);
+    await upload("blank.bbl", withHeader("H BobFlight board:   \nH Firmware revision: fallback\n"));
+    assert.match(source(), /Board unavailable.*Firmware fallback/);
+    await upload("renamed.bbl", csvLog());
+    assert.match(shown("bb-trace-file-name") ?? "", /renamed\.bbl/);
+    assert.match(source(), /Parsed as CSV.*Board and firmware unavailable/);
+    assert.doesNotMatch(source(), /fallback|Fixture-X|vTest/);
+    await upload("empty.csv", new Uint8Array());
+    assert.ok(byTestId("bb-trace-error"));
+    assert.equal(byTestId("bb-trace-source"), null);
+    await upload("retry.bbl", withHeader("H BobFlight board: Retry\n"));
+    assert.match(source(), /Board Retry.*Firmware unavailable/);
+    assert.deepEqual(page.commands, []);
+    await page.done();
+  });
+
+  await test("invalid CSV times clear the previous trace and a valid file restores it offline", async () => {
+    const page = await mountDisconnected();
+    for (const [value, reason] of [["", /missing or invalid/i], ["bad", /missing or invalid/i], ["9000", /backward/i]] as const) {
+      await upload("previous.csv", csvLog());
+      assert.ok(byTestId("bb-trace-summary"));
+      await upload("broken.csv", csvLog().replace("12000,", value + ","));
+      const message = shown("bb-trace-error") ?? "";
+      assert.equal(byTestId("bb-trace-error")?.getAttribute("role"), "alert");
+      assert.match(message, /time_us.*data row 2/);
+      assert.match(message, reason);
+      for (const id of ["summary", "file-name", "pane-gyro", "events", "cursor"]) {
+        assert.equal(byTestId(`bb-trace-${id}`), null, id);
+      }
+    }
+    await upload("retry.csv", csvLog());
+    assert.equal(byTestId("bb-trace-error"), null);
+    assert.match(shown("bb-trace-stat-rate") ?? "", /500\.0 Hz/);
+    assert.deepEqual(page.commands, []);
+    await page.done();
+  });
+
+  await test("malformed final timestamp quotes clear the trace and allow a quoted retry", async () => {
+    const page = await mountDisconnected();
+    const csv = (stamp: string) => [
+      "gyro_roll,gyro_pitch,gyro_yaw,motor[0],motor[1],motor[2],motor[3],time_us",
+      "1,2,3,4,5,6,7,10000",
+      "1,2,3,4,5,6,7," + stamp,
+    ].join("\n");
+    for (const token of ['"12000', '12"00"0']) {
+      await upload("previous.csv", csv('"12000.0"'));
+      assert.ok(byTestId("bb-trace-summary"));
+      await upload("broken.csv", csv(token));
+      assert.equal(byTestId("bb-trace-error")?.getAttribute("role"), "alert");
+      assert.match(shown("bb-trace-error") ?? "", /time_us.*data row 2/);
+      for (const id of ["summary", "file-name", "pane-gyro", "events", "cursor"]) {
+        assert.equal(byTestId(`bb-trace-${id}`), null, id);
+      }
+      await upload("retry.csv", csv('"1.2e4"'));
+      assert.equal(byTestId("bb-trace-error"), null);
+      assert.match(shown("bb-trace-stat-rate") ?? "", /500\.0 Hz/);
+    }
+    assert.deepEqual(page.commands, []);
+    await page.done();
+  });
+
   await test("axis switching and channel toggles", async () => {
     const page = await mountDisconnected();
     await upload("flight.bbl", encodeBbl(12));

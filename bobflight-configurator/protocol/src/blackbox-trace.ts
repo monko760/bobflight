@@ -413,10 +413,22 @@ function parseBbl(bytes: Uint8Array, fileName: string | null): BlackboxTrace {
   return { source: "bbl", fileName, header, samples, iFrames, pFrames, truncatedTrailingBytes, warning };
 }
 
-function splitCsvLine(line: string): string[] {
+function splitCsvLine(line: string, timestampCol = -1): string[] {
+  // The permissive splitter can turn broken quotes into valid-looking digits.
+  // Check the original timestamp cell before accepting its decoded value.
+  let start = 0;
   const out: string[] = [];
   let cur = "";
   let quoted = false;
+  const finish = (end: number) => {
+    if (out.length === timestampCol) {
+      const raw = line.slice(start, end).trim();
+      if (raw.includes('"') && !/^"[^"]*"$/.test(raw)) cur = "";
+    }
+    out.push(cur);
+    cur = "";
+    start = end + 1;
+  };
   for (let i = 0; i < line.length; i++) {
     const c = line[i];
     if (quoted) {
@@ -428,11 +440,10 @@ function splitCsvLine(line: string): string[] {
       } else cur += c;
     } else if (c === '"') quoted = true;
     else if (c === ",") {
-      out.push(cur);
-      cur = "";
+      finish(i);
     } else cur += c;
   }
-  out.push(cur);
+  finish(line.length);
   return out.map((s) => s.trim());
 }
 
@@ -462,6 +473,8 @@ function parseCsv(text: string, fileName: string | null): BlackboxTrace {
   if (timeUsCol < 0 && timeMsCol < 0 && timeCol < 0) {
     fail("not-trace", "This CSV is not a flight-trace log: it needs a time, time_us or time_ms column.");
   }
+  const timestampCol = timeUsCol >= 0 ? timeUsCol : timeMsCol >= 0 ? timeMsCol : timeCol;
+  const timeScale = timestampCol === timeMsCol ? 1000 : 1;
   const gyroAdc = [0, 1, 2].map((i) => csvColumn(header, [`gyroADC[${i}]`]));
   const gyroNamed = [
     csvColumn(header, ["gyro_roll", "gyroRoll"]),
@@ -489,11 +502,17 @@ function parseCsv(text: string, fileName: string | null): BlackboxTrace {
 
   const samples: BlackboxSample[] = [];
   for (let r = 1; r < lines.length; r++) {
-    const cells = splitCsvLine(lines[r]);
-    let timeUs = 0;
-    if (timeUsCol >= 0) timeUs = parseCsvNumber(cells[timeUsCol]);
-    else if (timeMsCol >= 0) timeUs = parseCsvNumber(cells[timeMsCol]) * 1000;
-    else timeUs = parseCsvNumber(cells[timeCol]);
+    const cells = splitCsvLine(lines[r], timestampCol);
+    // The plot and nearest-sample lookup need an ordered time axis. Never
+    // substitute zero for an unreadable timestamp or reorder the file.
+    const token = cells[timestampCol] ?? "";
+    const timeUs = Number(token) * timeScale;
+    if (!/^[+-]?(?:[0-9]+(?:\.[0-9]*)?|\.[0-9]+)(?:e[+-]?[0-9]+)?$/i.test(token) || !Number.isFinite(timeUs)) {
+      fail("malformed", `CSV ${header[timestampCol]} is missing or invalid at data row ${r}.`);
+    }
+    if (samples.length && timeUs < samples[samples.length - 1].timeUs) {
+      fail("malformed", `CSV ${header[timestampCol]} goes backward at data row ${r}.`);
+    }
     const raw: Record<string, number> = { time: timeUs };
     for (let a = 0; a < 3; a++) {
       if (hasGyroAdc) raw[`gyroADC[${a}]`] = parseCsvNumber(cells[gyroAdc[a]]);

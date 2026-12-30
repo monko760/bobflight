@@ -410,6 +410,18 @@ export function BlackboxTraceViewer({ trace, error, loading, onPickFile, onClear
           Open file: <code>{trace.fileName ?? "unnamed log"}</code>
         </p>
       )}
+      {trace && (
+        <p data-testid="bb-trace-source" style={{ overflowWrap: "anywhere" }}>
+          {trace.source === "bbl" ? (
+            <>
+              Parsed as BBL · File header (unverified) · Board <bdi>{trace.header?.board?.trim() || "unavailable"}</bdi>
+              {" · "}Firmware <bdi>{trace.header?.firmware?.trim() || "unavailable"}</bdi>
+            </>
+          ) : (
+            "Parsed as CSV · Board and firmware unavailable from this import."
+          )}
+        </p>
+      )}
       {summary && (
         <dl className="bb-trace-summary" data-testid="bb-trace-summary">
           <div>

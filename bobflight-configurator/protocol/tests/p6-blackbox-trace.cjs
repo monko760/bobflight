@@ -233,6 +233,34 @@ test('CSV flight traces: time/time_us/time_ms and named gyro columns', () => {
   assert.equal(t2.samples[1].timeS, 0.01);
 });
 
+test('CSV timestamps distinguish real zero from invalid or backward data rows', () => {
+  for (const column of ['time', 'time_us', 'time_ms']) {
+    const csv = t => `${column},gyro_roll,gyro_pitch,gyro_yaw,motor[0],motor[1],motor[2],motor[3]\n0,1,2,3,0,0,0,0\n\n${t},1,2,3,0,0,0,0\n`;
+    const valid = p.parseBlackboxTrace(csv('"1.25e1"'), 'local.csv');
+    assert.deepEqual(valid.samples.map(s => s.timeUs), [0, column === 'time_ms' ? 12500 : 12.5]);
+    for (const value of ['', ' ', 'bad', 'NaN', 'Infinity', '0x10', '1e999', '-1']) {
+      assert.throws(() => p.parseBlackboxTrace(csv(value), 'local.csv'),
+        e => e.code === 'malformed' && e.message.includes(column) && e.message.includes('data row 2'), value);
+    }
+    if (column === 'time_ms') assert.throws(() => p.parseBlackboxTrace(csv('1e308'), 'local.csv'), /data row 2/);
+  }
+});
+
+test('final CSV timestamp requires intact quotes and accepts equal times', () => {
+  const csv = last => [
+    'gyro_roll,gyro_pitch,gyro_yaw,motor[0],motor[1],motor[2],motor[3],time_us',
+    '1,2,3,4,5,6,7,10000',
+    '1,2,3,4,5,6,7,' + last,
+  ].join('\n');
+  for (const token of ['"12000', '12"00"0', '12000"', '"12"000', '"12""000"']) {
+    assert.throws(() => p.parseBlackboxTrace(csv(token), 'local.csv'),
+      e => e.code === 'malformed' && /time_us.*data row 2/.test(e.message), token);
+  }
+  for (const token of ['10000', '"10000.0"', ' "1.0e4" ']) {
+    assert.deepEqual(p.parseBlackboxTrace(csv(token), 'local.csv').samples.map(s => s.timeUs), [10000, 10000]);
+  }
+});
+
 test('truncated trailing frame keeps complete frames and warns', () => {
   const full = encodeLog({ frames: 6, end: true });
   const cut = full.subarray(0, full.length - 8);
