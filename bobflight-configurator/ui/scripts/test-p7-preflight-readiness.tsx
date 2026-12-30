@@ -161,6 +161,31 @@ async function main() {
     root.unmount();
   });
 
+  await test("settings activity invalidates even a refresh already in progress without another automatic read", async () => {
+    const f = fakeHost(replies());
+    const root = createRoot(container as never);
+    const draw = (settings: { pending: boolean }) => flushSync(() => root.render(
+      <PreflightReadinessPanel host={f.host as never} connected settingsActivity={settings} />));
+    draw({ pending: false });
+    assert.ok(await waitFor(() => !!byTestId("preflight-overall")));
+    const first = [...f.sent];
+    assert.equal(byTestId("preflight-overall")!.getAttribute("data-overall"), "pass");
+    clickId("preflight-refresh");
+    draw({ pending: true });
+    draw({ pending: false });
+    assert.ok(await waitFor(() => !!byTestId("preflight-overall")));
+    assert.match(text("preflight-overall"), /Historical snapshot/);
+    assert.equal(byTestId("preflight-overall")!.getAttribute("data-overall"), "unknown");
+    assert.doesNotMatch(text("preflight-readiness"), /No unsaved changes/);
+    assert.deepEqual(f.sent, [...first, ...first]);
+    clickId("preflight-refresh");
+    assert.ok(await waitFor(() => !!byTestId("preflight-overall")));
+    assert.doesNotMatch(text("preflight-overall"), /Historical snapshot/);
+    assert.match(text("preflight-check-unsaved_changes"), /No unsaved changes/);
+    assert.deepEqual(f.sent, [...first, ...first, ...first]);
+    root.unmount();
+  });
+
   await test("disconnected: clean state, no CLI commands, Refresh disabled", async () => {
     const p = await mountPanel(false, replies());
     await sleep(50);

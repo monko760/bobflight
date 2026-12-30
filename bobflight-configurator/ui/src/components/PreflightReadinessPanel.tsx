@@ -7,7 +7,7 @@
  * Overlapping refreshes are dropped while one is running; results from an older
  * connection or after unmount are discarded (epoch counter).
  */
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import {
   evaluatePreflightReadiness,
   scopeHasMotorOutputLimit,
@@ -23,6 +23,8 @@ export interface PreflightReadinessPanelProps {
   host: Pick<BobFlightHost, "sendCommand" | "isLiveConnection">;
   connected: boolean;
   postFlashGate?: boolean;
+  /** Stable between settings operations. Each start and finish invalidates earlier reads. */
+  settingsActivity?: { pending: boolean };
 }
 
 const STATUS_LABEL: Record<PreflightStatus, string> = { pass: "PASS", warn: "WARN", fail: "FAIL", unknown: "UNKNOWN" };
@@ -45,12 +47,17 @@ function Badge({ status }: { status: PreflightStatus }) {
   );
 }
 
-export function PreflightReadinessPanel({ host, connected, postFlashGate = false }: PreflightReadinessPanelProps) {
+export function PreflightReadinessPanel({ host, connected, settingsActivity, postFlashGate = false }: PreflightReadinessPanelProps) {
   const [report, setReport] = useState<PreflightReadinessReport | null>(null);
   const [busy, setBusy] = useState(false);
   const [live, setLive] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [readAt, setReadAt] = useState<string | null>(null);
+  // Keep activity out of refresh dependencies. A settings operation must never trigger a read.
+  const activity = useRef(settingsActivity);
+  useLayoutEffect(() => { activity.current = settingsActivity; }, [settingsActivity]);
+  const [readActivity, setReadActivity] = useState(settingsActivity);
+  const historical = settingsActivity?.pending || settingsActivity !== readActivity;
   const epoch = useRef(0);
   const running = useRef(false);
 
@@ -58,6 +65,7 @@ export function PreflightReadinessPanel({ host, connected, postFlashGate = false
     if (!connected || postFlashGate || running.current) return;
     running.current = true;
     const token = ++epoch.current;
+    const started = activity.current;
     setBusy(true);
     setError(null);
     const liveAtStart = host.isLiveConnection?.() === true;
@@ -85,6 +93,7 @@ export function PreflightReadinessPanel({ host, connected, postFlashGate = false
         input.motorOutputLimit = await read("get motor_output_limit");
         if (token !== epoch.current) return;
       }
+      setReadActivity(started);
       setLive(liveAtStart);
       setReport(evaluatePreflightReadiness(input));
       setReadAt(new Date().toLocaleTimeString());
@@ -116,7 +125,7 @@ export function PreflightReadinessPanel({ host, connected, postFlashGate = false
 
   // Keep the evaluator and individual rows intact. Missing replies qualify an otherwise green summary.
   const incomplete = !!error && report?.overall === "pass";
-  const displayedStatus = incomplete ? "unknown" : report?.overall ?? "unknown";
+  const displayedStatus = incomplete || (historical && report?.overall === "pass") ? "unknown" : report?.overall ?? "unknown";
   const colors = STATUS_COLOR[displayedStatus];
   return (
     <section style={{ marginTop: "1rem" }} data-testid="preflight-readiness" aria-labelledby="preflight-readiness-title">
@@ -150,8 +159,9 @@ export function PreflightReadinessPanel({ host, connected, postFlashGate = false
               style={{ margin: "0.5rem 0", padding: "0.65rem 0.75rem", borderRadius: 8, background: colors.bg, border: `1px solid ${colors.border}`, color: colors.fg }}
             >
               {!live && <strong>Demo or unverified connection · </strong>}
-              <strong>{incomplete ? "INCOMPLETE" : STATUS_LABEL[report.overall]}</strong> · {report.counts.pass} pass, {report.counts.warn} warn,{" "}
-              {report.counts.fail} failed, {report.counts.unknown} unknown
+              {historical && <strong>Historical snapshot · Select Refresh after the settings operation. </strong>}
+              <strong>{incomplete ? "INCOMPLETE" : STATUS_LABEL[displayedStatus]}</strong>{!historical && <> · {report.counts.pass} pass, {report.counts.warn} warn,{" "}
+              {report.counts.fail} failed, {report.counts.unknown} unknown</>}
               {error && <div className="fail">{error}</div>}
               {readAt && <span className="muted"> (read {readAt})</span>}
             </div>
@@ -159,7 +169,11 @@ export function PreflightReadinessPanel({ host, connected, postFlashGate = false
           {busy && <p role="status">{report ? "Refreshing… Previous snapshot shown below." : "Reading readiness…"}</p>}
           {report && (
             <ul style={{ listStyle: "none", padding: 0, margin: 0 }} data-testid="preflight-checks">
-              {report.checks.map((c) => (
+              {report.checks.map((c) => historical && c.id === "unsaved_changes" ? (
+                <li key={c.id} data-testid="preflight-check-unsaved_changes" data-status="unknown">
+                  <Badge status="unknown" /> {c.label} · Refresh readiness to check current changes.
+                </li>
+              ) : (
                 <li key={c.id} data-testid={`preflight-check-${c.id}`} data-status={c.status} style={{ display: "flex", gap: "0.6rem", alignItems: "flex-start", padding: "0.4rem 0", borderBottom: "1px solid #243244" }}>
                   <Badge status={c.status} />
                   <div>

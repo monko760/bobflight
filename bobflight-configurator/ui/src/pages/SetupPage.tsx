@@ -67,6 +67,7 @@ function SetupOverview({openStorage}: {openStorage: () => void}) {
     setLastError,
     postFlashGate,
   } = useHost();
+  const [settingsActivity, setSettingsActivity] = useState({ pending: false });
   const [busy, setBusy] = useState(false);
   const [actionErr, setActionErr] = useState<string | null>(null);
 
@@ -119,8 +120,9 @@ function SetupOverview({openStorage}: {openStorage: () => void}) {
   const editable = loopSelectorEnabled && !!pairs && !loopSetting.error;
 
   /** Selector actions: busy (poll paused), one CLI command at a time. */
-  async function runLoopRateAction(action: () => Promise<LoopRateSettingState>) {
+  async function runLoopRateAction(action: () => Promise<LoopRateSettingState>, mayWrite = false) {
     if (!connected || busy) return;
+    if (mayWrite) setSettingsActivity({ pending: true });
     setGyroChoice(null);
     setBusy(true);
     try {
@@ -134,6 +136,7 @@ function SetupOverview({openStorage}: {openStorage: () => void}) {
       const msg = err instanceof Error ? err.message : String(err);
       setLoopSetting((prev) => ({ ...prev, message: "", error: msg }));
     } finally {
+      if (mayWrite) setSettingsActivity({ pending: false });
       setLoopSettingRead(true);
       setBusy(false);
       setLoopPollKick((k) => k + 1);
@@ -212,7 +215,7 @@ function SetupOverview({openStorage}: {openStorage: () => void}) {
             type="button"
             className="primary"
             disabled={!loopSelectorEnabled || choosing}
-            onClick={() => void runLoopRateAction(() => saveLoopRate(host, loopSetting))}
+            onClick={() => void runLoopRateAction(() => saveLoopRate(host, loopSetting), true)}
           >
             Save loop rate
           </button>
@@ -245,7 +248,7 @@ function SetupOverview({openStorage}: {openStorage: () => void}) {
       )}
 
       {/* P7: read-only pre-flight / bring-up readiness (no mutating commands). */}
-      <PreflightReadinessPanel host={host} connected={connected} postFlashGate={postFlashGate} />
+      <PreflightReadinessPanel settingsActivity={settingsActivity} host={host} connected={connected} postFlashGate={postFlashGate} />
 
       {/* Version — CLI `version` string from host context */}
       <section style={{ marginTop: "1rem" }}>
@@ -336,7 +339,7 @@ function SetupOverview({openStorage}: {openStorage: () => void}) {
               onChange={(e) => {
                 const value = e.target.value;
                 if (editable && isLoopRateOption(value) && pairs?.[value] && pairs[value] === gyro && value !== loopSelector.selected)
-                  void runLoopRateAction(() => selectLoopRate(host, loopSetting, value));
+                  void runLoopRateAction(() => selectLoopRate(host, loopSetting, value), true);
               }}
             >
               {(choosing || loopSelector.selected === null) && (
