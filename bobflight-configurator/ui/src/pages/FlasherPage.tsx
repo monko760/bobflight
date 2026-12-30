@@ -956,7 +956,7 @@ export function FlasherPage({ onBusyChange }: { onBusyChange?: (busy: boolean) =
               style={{ display: "block", width: "100%", marginBottom: "0.5rem" }}
             />
             <p className="muted" id="board-picker-count" aria-live="polite" style={{ marginTop: 0 }}>
-              {pickerMatchCount} of {BOARD_OPTIONS.length} flashable boards shown.
+              Filters match {pickerMatchCount} of {BOARD_OPTIONS.length} target profiles. The full list includes USB-only diagnostics. Hardware compatibility is unverified.
               {pickerList.selectedHidden ? " The selected board is kept in the list although the filter hides it." : ""}
             </p>
             {pickerMatchCount === 0 && (

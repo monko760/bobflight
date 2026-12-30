@@ -1,5 +1,5 @@
 // Copyright 2026 Robert Leclercq — SPDX-License-Identifier: Apache-2.0
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useHost } from "../hooks/useHost";
 import {
   canSaveStorage,
@@ -45,7 +45,7 @@ function parseGet(raw: string, key: string): string {
   return v;
 }
 
-export function BeeperPage() {
+export function BeeperPage({ dirtyRef }: { dirtyRef?: { current: boolean } }) {
   const { host, connectionStatus, postFlashGate, refreshStatus } = useHost();
   const [busy, setBusy] = useState(false);
   const [storage, setStorage] = useState<StorageSnapshot | null>(null);
@@ -92,6 +92,11 @@ export function BeeperPage() {
   const armed = !!storage?.armed;
   const benchActive = !!storage?.benchActive;
   const dirty = !!draft && !!loaded && KEYS.some((k) => draft[k] !== loaded[k]);
+  useLayoutEffect(() => {
+    if (!dirtyRef) return;
+    dirtyRef.current = dirty;
+    return () => { dirtyRef.current = false; };
+  }, [dirtyRef, dirty]);
   const locked = busy || storagePending || armed || !!postFlashGate || !connected;
   const storageEligible = panelEligible && canSaveStorage(storage, connected, storagePending);
   const canSave = supported && !!draft && dirty && !locked && storageEligible;

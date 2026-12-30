@@ -113,6 +113,13 @@ await test("pre-N8 firmware (N4 scope without beacon): honest-disabled, no beaco
   flushSync(() => r.root.unmount());
 });
 
+// The panel defers its own storage read. "Saved scope" also appears in static help.
+// Wait for the report and the parent eligibility update before staging edits.
+async function waitForSaveEligibility() {
+  assert.ok(await waitFor(() => text().includes("Saved scope:") &&
+    text().includes("Save writes beacon edits to the controller.")), text());
+}
+
 await test("N8 firmware: load tone/toggles, dirty-gated Save writes changed keys + save, StoragePanel", async () => {
   const fc: Fc = { scope: STORAGE_SCOPE_V14_N8, values: defaults() };
   const r = await mount(fc);
@@ -124,6 +131,7 @@ await test("N8 firmware: load tone/toggles, dirty-gated Save writes changed keys
   assert.ok(text().includes("only while disarmed"), "RX lost note");
   assert.ok(text().includes("Props off"), "props-off note");
   assert.ok(await waitFor(() => text().includes("Saved scope")), "StoragePanel rendered");
+  await waitForSaveEligibility();
   assert.ok(isDisabled(button("Save")!), "Save disabled until dirty");
   assert.ok(isDisabled(button("Test Beacon")!), "Test disabled for tone 0");
   setValue("dshot_beacon_tone", "3");
@@ -167,9 +175,12 @@ await test("Test Beacon firmware error shown verbatim", async () => {
 await test("Save firmware refusal shown verbatim", async () => {
   const r = await mount({ scope: STORAGE_SCOPE_V14_N8, values: defaults(), refuse: { "set dshot_beacon_rx_set 1": "set failed: armed\r\n" } });
   assert.ok(await waitFor(() => !!button("Save")), text());
+  await waitForSaveEligibility();
   setChecked("dshot_beacon_rx_set", true);
+  assert.ok(!isDisabled(button("Save")!), "Save enabled before simulated refusal");
   click("Save");
   assert.ok(await waitFor(() => text().includes("set failed: armed")), text());
+  assert.deepEqual(r.sent.filter(cmd => cmd.startsWith("set ")), ["set dshot_beacon_rx_set 1"]);
   assert.ok(!r.sent.includes("save"), "no save after refused set");
   flushSync(() => r.root.unmount());
 });

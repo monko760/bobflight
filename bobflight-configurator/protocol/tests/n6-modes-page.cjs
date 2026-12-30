@@ -17,9 +17,9 @@ const file = path.resolve(__dirname, '../../ui/src/pages/ModesPage.tsx');
 function page(snapshot, connected = true) {
   const calls = [];
   const query = { snapshot, connected, pending: false, error: '', loadedAt: 1, execute: async (cmd, verify) => { calls.push(cmd); verify?.(snapshot); return snapshot; } };
-  const react = { ...require('react'), useEffect: () => {}, useState: (initial) => [initial === null ? snapshot?.modes ?? null : initial, () => {}] };
+  const react = { ...require('react'), useEffect: () => {}, useLayoutEffect: () => {}, useState: (initial) => [initial === null ? snapshot?.modes ?? null : initial, () => {}] };
   const component = loadUiTs(file, { react, '../protocol': P, './useConfigSnapshot': { useConfigSnapshot: () => query }, '../hooks/useHost': { useHost: () => { throw Error('Storage hook is outside the ModesPage unit render'); } } });
-  return { tree: component.ModesPage(), calls };
+  return { tree: component.ModesPage({}), calls };
 }
 function nodes(tree) { if (Array.isArray(tree)) return tree.flatMap(nodes); if (!tree || typeof tree !== 'object') return []; return [tree, ...nodes(tree.props?.children)]; }
 function text(t) { return Array.isArray(t) ? t.map(text).join('') : t && typeof t === 'object' ? text(t.props?.children) : String(t ?? ''); }

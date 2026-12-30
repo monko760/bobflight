@@ -90,6 +90,7 @@ const storageReply = (schema: number, dirty: boolean) => ["storage_api: 1", "bac
 
 interface RigOpts {
   shell?: boolean;
+  beacon?: boolean;
   gyroLpf?: string | null;
   /** Replace the FC's `filters` reply (e.g. an unknown or malformed token). */
   filters?: string | Error;
@@ -132,6 +133,7 @@ async function rig(scenario: GyroNotchMockScenario, o: RigOpts = {}) {
       if (cmd === "filters" && o.filters instanceof Error) throw o.filters;
       if (cmd === "filters" && o.filters !== undefined) return o.filters;
       if (cmd === "storage") { loads++; return storageReply(scenario === "old-fc" ? 7 : 14, o.fcDirty ?? false); }
+      if (o.beacon && /^get dshot_beacon_(tone|rx_lost|rx_set)$/.test(cmd)) return cmd.slice(4) + "=0";
       return mock.sendCommand(cmd);
     },
     saveSettings: async () => { ops.push("save"); },
@@ -474,6 +476,119 @@ async function main() {
     } finally {
       await t.done();
       delete win.confirm;
+    }
+  });
+
+  await test("Modes navigation guards both local rows independently of dirty controller storage", async () => {
+    const t = await rig("ok", { shell: true, fcDirty: true });
+    const prompts: string[] = [];
+    let discard = false;
+    win.confirm = (message: string) => { prompts.push(message); return discard; };
+    const active = () => container.findAll(e => e.hasAttribute("data-page"))[0]?.getAttribute("data-page");
+    const rows = ["BEEPER minimum", "PREARM minimum"];
+    const values = () => rows.map(label => input(label).value);
+    const edit = (i: number, valueAsNumber: number) =>
+      flushSync(() => reactProps(input(rows[i])).onChange({ target: { valueAsNumber } }));
+    const enter = async () => {
+      await click(button("Modes"));
+      assert.ok(await waitFor(() => visibleText(container).includes("No local range edits") &&
+        visibleText(container).includes("dirty · unsaved changes")));
+    };
+    try {
+      await enter();
+      const original = values();
+      assert.ok(original.every(v => v !== "" && Number.isFinite(Number(v))));
+      await click(button("Configuration"));
+      assert.equal(active(), "configuration");
+      assert.equal(prompts.length, 0, "dirty storage alone is not a local edit");
+
+      await enter();
+      edit(0, NaN);
+      edit(1, NaN);
+      assert.deepEqual(values(), ["", ""]);
+      // Check the click synchronously so the existing receiver polling timer cannot race it.
+      const before = t.ops.slice();
+      flushSync(() => reactProps(button("Configuration")).onClick({}));
+      assert.equal(active(), "modes", "Cancel must preserve both Modes drafts");
+      assert.equal(prompts.length, 1);
+      assert.match(prompts[0], /discard.*modes/i);
+      assert.deepEqual(values(), ["", ""]);
+      assert.deepEqual(t.ops, before);
+
+      edit(0, Number(original[0]));
+      await click(button("Configuration"));
+      assert.equal(active(), "modes", "one row is still edited");
+      edit(1, Number(original[1]));
+      await click(button("Configuration"));
+      assert.equal(active(), "configuration");
+      assert.equal(prompts.length, 2, "reverting both rows clears the guard");
+
+      await enter();
+      edit(0, NaN);
+      edit(1, NaN);
+      discard = true;
+      await click(button("Configuration"));
+      assert.equal(active(), "configuration");
+      assert.equal(prompts.length, 3);
+      await enter();
+      assert.deepEqual(values(), original);
+    } finally {
+      delete win.confirm;
+      await t.done();
+    }
+  });
+
+  await test("Beeper navigation protects local edits independently of dirty storage", async () => {
+    const t = await rig("ok", { shell: true, fcDirty: true, beacon: true });
+    const prompts: string[] = [];
+    let discard = false;
+    win.confirm = (message: string) => { prompts.push(message); return discard; };
+    const active = () => container.findAll(e => e.hasAttribute("data-page"))[0]?.getAttribute("data-page");
+    const lost = () => input("dshot_beacon_rx_lost");
+    const aux = () => input("dshot_beacon_rx_set");
+    const checked = (el: FakeElement) => (el as FakeElement & { checked: boolean }).checked;
+    const enter = async () => {
+      await click(button("Beeper"));
+      assert.ok(await waitFor(() => visibleText(container).includes("No local edits") &&
+        visibleText(container).includes("dirty · unsaved changes")));
+      assert.deepEqual([checked(lost()), checked(aux())], [false, false]);
+    };
+    try {
+      await enter();
+      await click(button("Configuration"));
+      assert.equal(active(), "configuration");
+      assert.equal(prompts.length, 0, "storage dirtiness alone is not a local draft");
+
+      await enter();
+      const before = t.ops.slice();
+      await check(lost(), true);
+      await check(aux(), true);
+      await click(button("Configuration"));
+      assert.equal(active(), "beeper", "Cancel must keep Beeper mounted");
+      assert.equal(prompts.length, 1);
+      assert.match(prompts[0], /discard.*beeper/i);
+      assert.deepEqual([checked(lost()), checked(aux())], [true, true]);
+      assert.deepEqual(t.ops, before, "edits and Cancel must add no host requests");
+
+      await check(lost(), false);
+      await click(button("Configuration"));
+      assert.equal(active(), "beeper", "one edit remains");
+      await check(aux(), false);
+      await click(button("Configuration"));
+      assert.equal(active(), "configuration");
+      assert.equal(prompts.length, 2, "fully reverted drafts leave freely");
+
+      await enter();
+      await check(lost(), true);
+      await check(aux(), true);
+      discard = true;
+      await click(button("Configuration"));
+      assert.equal(active(), "configuration");
+      assert.equal(prompts.length, 3);
+      await enter();
+    } finally {
+      delete win.confirm;
+      await t.done();
     }
   });
 
