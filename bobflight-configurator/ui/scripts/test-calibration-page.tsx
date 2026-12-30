@@ -14,6 +14,64 @@ function disabled(label:string){const el=button(label);return el.disabled||el.ha
 function click(label:string){const b=button(label);assert(!disabled(label));const k=Object.keys(b).find(k=>k.startsWith('__reactProps$'));assert.ok(k);(b as any)[k].onClick();}
 const settle=async()=>{await new Promise(r=>setImmediate(r));flushSync(()=>{});};
 try {
+ const previousNavigator=Object.getOwnPropertyDescriptor(globalThis,"navigator");
+ const copied:string[]=[];
+ let deferred:Promise<void>|undefined;
+ Object.defineProperty(globalThis,"navigator",{configurable:true,value:{clipboard:{writeText:(s:string)=>{copied.push(s);return deferred??Promise.resolve();}}}});
+ try {
+  render();
+  flushSync(()=>click("Show Sensor Diagnostics & Coefficients"));
+  for(const conditions of [{fresh:false},{connected:false}]){
+   const previous={sample_seq:41,sensor_age_ms:17,sensor_chip:"Chip-A",rawText:"report A"};
+   render(previous);
+   const before=copied.length;
+   click("Copy diagnostic report");await settle();
+   assert.match(container.textContent,/Diagnostic report copied/);
+   render({...previous,sample_seq:43,rawText:"report C"});
+   assert.ok(container.textContent.includes("Diagnostic report copied (sample 41)"));
+   assert.deepEqual(calls,[]);
+   setConditions(conditions);render(previous);
+   assert.match(container.textContent,/No fresh sample/);
+   assert.doesNotMatch(container.textContent,/Chip-A|age at receipt 17 ms|Diagnostic report copied/);
+   assert.deepEqual(calls,[]);
+   setConditions();render({sample_seq:42,sensor_age_ms:9,sensor_chip:"Chip-B",rawText:"report B"});
+   assert.match(container.textContent,/Sample 42 · age at receipt 9 ms/);
+   assert.ok(container.textContent.includes("Chip-B"));
+   assert.deepEqual(copied.slice(before),["report A"]);
+   assert.deepEqual(calls,[]);
+   assert.doesNotMatch(container.textContent,/Diagnostic report copied/);
+  }
+  for(const rejectOlder of [false,true]){
+   let resolveOlder!:()=>void, reject!:(e:Error)=>void;
+   const older=deferred=new Promise<void>((resolve,fail)=>{resolveOlder=resolve;reject=fail;});
+   const before=copied.length;
+   render({sample_seq:44,rawText:"report 44"});
+   click("Copy diagnostic report");
+   deferred=undefined;
+   render({sample_seq:45,rawText:"report 45"});
+   click("Copy diagnostic report");await settle();
+   const success="Diagnostic report copied (sample 45)";
+   assert.ok(container.textContent.includes(success));
+   if(rejectOlder)reject(new Error("prior write failed"));else resolveOlder();
+   await older.catch(()=>{});await settle();
+   assert.ok(container.textContent.includes(success),rejectOlder?"late rejection replaced sample 45":"late success replaced sample 45");
+   assert.doesNotMatch(container.textContent,/Clipboard unavailable|copied \(sample 44\)/);
+   assert.deepEqual(copied.slice(before),["report 44","report 45"]);
+   assert.deepEqual(calls,[]);
+   deferred=Promise.reject(new Error("latest write failed"));
+   click("Copy diagnostic report");await deferred.catch(()=>{});await settle();
+   deferred=undefined;
+   assert.match(container.textContent,/Clipboard unavailable/);
+   assert.ok(!container.textContent.includes(success));
+   assert.deepEqual(calls,[]);
+   console.log("PASS older copy "+(rejectOlder?"failure":"success")+" cannot replace latest receipt");
+  }
+  flushSync(()=>click("Hide Sensor Diagnostics"));
+ } finally {
+  if(previousNavigator)Object.defineProperty(globalThis,"navigator",previousNavigator);
+  else Reflect.deleteProperty(globalThis,"navigator");
+ }
+ console.log("PASS copy receipt does not return with replacement telemetry");
  // Renderer is telemetry-only. Rotating it must never send motor/config commands.
  const near=(actual:number,expected:number)=>assert.ok(Math.abs(actual-expected)<1e-6,`${actual} != ${expected}`);
  const nose=(yaw:number)=>aircraftProjection(0,0,yaw)(145,0);

@@ -32,6 +32,24 @@ function sixFaceReview(reason: string): string {
   }
 }
 
+// Keep clipboard feedback local to the visible report and its connection session.
+function DiagnosticCopy({rawText,sample}:{rawText?:string;sample:number}) {
+  const [result,setResult]=useState("");
+  const latestRequest=useRef(0);
+  return <>
+    <button disabled={!rawText} onClick={async()=>{
+      const request=++latestRequest.current;
+      try{
+        await navigator.clipboard.writeText(rawText??"");
+        if(request===latestRequest.current)setResult(`Diagnostic report copied (sample ${sample})`);
+      }catch{
+        if(request===latestRequest.current)setResult("Clipboard unavailable; select the report below and copy it manually");
+      }
+    }}>Copy diagnostic report</button>
+    <span role="status"> {result}</span>
+  </>;
+}
+
 export function SensorsPage({ dirtyRef }: { dirtyRef?: { current: boolean } } = {}) {
   const {
     connected,
@@ -56,7 +74,6 @@ export function SensorsPage({ dirtyRef }: { dirtyRef?: { current: boolean } } = 
   const [fixedHeading, setFixedHeading] = useState(false);
   useEffect(() => setFixedHeading(false), [session]);
   const [showDiagnostics, setShowDiagnostics] = useState(false);
-  const [copyResult,setCopyResult]=useState("");
   const [storagePending,setStoragePending]=useState(false);
   const [mountDraftDirty,setMountDraftDirty]=useState(false);
   // G3: the StoragePanel reloads when calibration/mounting really changes, never because a failed
@@ -601,11 +618,7 @@ export function SensorsPage({ dirtyRef }: { dirtyRef?: { current: boolean } } = 
             </table>:<p>Staged numerical diagnostics unavailable from this firmware.</p>}
             <p>Candidate bias (g): {snapshot.cal_candidate_valid?formatVector(snapshot.cal_candidate_bias!,5):"Unavailable until a finite calibration solve"}</p>
             <p>Candidate scale: {snapshot.cal_candidate_valid?formatVector(snapshot.cal_candidate_scale!,5):"Unavailable"}. Candidates are not necessarily accepted.</p>
-            <button disabled={!snapshot.rawText} onClick={async()=>{
-              try{await navigator.clipboard.writeText(snapshot.rawText??"");setCopyResult("Diagnostic report copied");}
-              catch{setCopyResult("Clipboard unavailable; select the report below and copy it manually");}
-            }}>Copy diagnostic report</button>
-            <span role="status"> {copyResult}</span>
+            <DiagnosticCopy key={session} rawText={snapshot.rawText} sample={snapshot.sample_seq}/>
             <details><summary>Plain-text report {fresh?"":"(stale)"}</summary>
               <textarea aria-label="Calibration diagnostic report" readOnly value={snapshot.rawText??""} rows={12} style={{width:"100%"}} />
             </details>
