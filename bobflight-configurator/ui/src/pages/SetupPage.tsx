@@ -15,6 +15,8 @@ import {
 } from "../protocol";
 import { LoopRatePoller, type LoopRatePollState } from "../setup/loopRatePoller";
 import { PreflightReadinessPanel } from "../components/PreflightReadinessPanel";
+import { TimingSnapshot } from "../setup/TimingSnapshot";
+import { Clockwork } from "../setup/Clockwork";
 import { LoopRateReasonCard } from "../setup/LoopRateReasonCard";
 import { GyroHealthCards, GyroHealthNote } from "../setup/GyroHealthCards";
 import {
@@ -280,30 +282,22 @@ function SetupOverview({openStorage}: {openStorage: () => void}) {
 
       {/* Loop rate — frozen status keys loop_target_hz / loop_actual_hz / loop_overruns */}
       <section style={{ marginTop: "1.25rem" }}>
-        <h3>Loop rate</h3>
-        <p className="muted">
-          From CLI <code>status</code>, polled every 1 s while connected and
-          paused during actions. Values are shown exactly as the firmware sends
-          them; anything missing or unavailable shows unknown.
-        </p>
-        <div className="status-grid">
-          {loop.items.map((item) => (
-            <div key={item.key} className="status-card">
-              <div className="k">{item.label}</div>
-              <div className="v">{connected ? item.value : "unknown"}</div>
-            </div>
-          ))}
-        </div>
-        {connected && loop.notice && <p className="muted">{loop.notice}</p>}
-        {connected && loopPoll.error && (
-          <p className="fail">Loop-rate read failed: {loopPoll.error}</p>
-        )}
+        <Clockwork
+          connected={connected}
+          paused={busy || !!postFlashGate}
+          poll={loopPoll}
+          loop={loop}
+          report={loopSetting.report}
+          settingError={!!loopSetting.error}
+        />
+
+        <TimingSnapshot host={host} enabled={connected && !busy && !postFlashGate} />
 
         <h4 style={{ marginTop: "1rem" }}>Loop-rate setting</h4>
         <p className="muted">
-          Firmware setting <code>loop_rate_hz</code>. Saving stores all current
-          controller settings (flash-verified). The loop target above is the
-          rate actually applied.
+          Selected is the requested PID rate in RAM. Applied at boot is the
+          startup setting. The active target can differ from both.
+          Saving <code>loop_rate_hz</code> stores all current controller settings (flash-verified).
         </p>
         <div className="row" style={{ alignItems: "center" }}>
           <label>
