@@ -385,8 +385,6 @@ jobs:
           node ../.github/scripts/defaults-contract.cjs
       - name: Scoped defaults (D1) parser, allowlist and mock FC scenarios checked against the real host firmware replies
         run: npm --prefix protocol run test:defaults-scoped
-      - name: Per-tab Defaults render test (PID/Rates/Filters on the real gate, confirm dialog, verbatim FW lines, unknown on missing end/count/group, no Save, Setup Reset gone) and StoragePanel accel_cal_saved verbatim
-        run: npm --prefix ui run test:defaults-scoped
       - name: Actual firmware PID diagnostic framing and config isolation
         run: node ../.github/scripts/pid-diagnostics-contract.cjs
       - name: Firmware to configurator Blackbox status api 2 (SD throughput model)
@@ -521,7 +519,7 @@ jobs:
         run: npm --prefix ui run test:n12-pid-extras
       - name: P2 profiles protocol (profiles scope 34, real client allowlist, armed/bench refusal, fail-closed export parser, six-profile dump/diff restore round trip, restore plan for pre-P2 backups and firmware)
         run: npm --prefix protocol run test:p2-profiles
-      - name: Mock UI suites (Blackbox download, board identity, P2 profiles)
+      - name: Parallel UI suites (per-tab Defaults with host replies, Blackbox download, board identity, P2 profiles)
         shell: bash
         run: |
           exec python3 -u - <<'PY'
@@ -541,7 +539,7 @@ jobs:
           logs = Path(tempfile.mkdtemp(dir=os.environ["RUNNER_TEMP"], prefix="mock-ui."))
           jobs = {}
           try:
-              for suite in ("blackbox-download", "board-identity", "p2-profiles"):
+              for suite in ("defaults-scoped", "blackbox-download", "board-identity", "p2-profiles"):
                   if cancel:
                       break
                   with (logs / suite).open("wb") as out:
