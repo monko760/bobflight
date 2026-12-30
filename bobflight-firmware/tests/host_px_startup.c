@@ -19,7 +19,8 @@ static hal_f7_flash_regs_t flash;
 static unsigned ticks, switches;
 enum fault { OK, NO_HSI, STUCK_PLL, NO_HSE, NO_LOCK, NO_SCALE,
              BAD_FLASH, BAD_DIV, NO_SWITCH, LOST_SCALE, LOST_HSI,
-             OD_READY, OD_SWITCH_READY, OD_BEFORE, OD_AFTER, PWR_OFF };
+             OD_READY, OD_SWITCH_READY, OD_BEFORE, OD_AFTER, PWR_OFF,
+             DIVIDER_BEFORE, USB_AFTER, SOURCE_AFTER };
 static enum fault fault;
 
 static hal_f7_rcc_regs_t *observe(void)
@@ -35,6 +36,12 @@ static hal_f7_rcc_regs_t *observe(void)
     if (selected && !(r.CFGR & HAL_F7_RCC_CFGR_SWS_Msk)) switches++;
     r.CFGR &= ~HAL_F7_RCC_CFGR_SWS_Msk;
     if (selected && fault != NO_SWITCH) r.CFGR |= HAL_F7_RCC_CFGR_SWS_PLL;
+    /* Synthetic mismatches after the initial PLLCFGR write/readback. */
+    if (pll && fault == DIVIDER_BEFORE) r.PLLCFGR |= 1u << 16;
+    if (selected && fault == USB_AFTER) r.PLLCFGR |= 1u << 27;
+    if (selected && fault == SOURCE_AFTER)
+        r.PLLCFGR = (r.PLLCFGR & ~HAL_F7_RCC_PLLCFGR_PLLSRC_HSE) |
+                    (external ? 0u : HAL_F7_RCC_PLLCFGR_PLLSRC_HSE);
     if (pll && fault == BAD_DIV) r.CFGR |= 1u << 7;
     if (fault == BAD_FLASH) flash.ACR = 0;
     power.CSR1 = pll && fault != NO_SCALE &&
@@ -113,5 +120,9 @@ int main(void)
     failed += probe(OD_AFTER, 0, 0, 1);
     failed += probe(PWR_OFF, 0, 0, 0);
     if (!failed) puts("PASS six additional refusal probes");
+    failed += check(DIVIDER_BEFORE, 16000000, "hsi-raw", false);
+    failed += check(USB_AFTER, 16000000, "hsi-raw", true);
+    failed += check(SOURCE_AFTER, 16000000, "hsi-raw", true);
+    if (!failed) puts("PASS three late PLL mismatches");
     return failed;
 }
