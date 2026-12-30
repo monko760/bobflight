@@ -24,12 +24,36 @@ def unique_object(pairs):
         result[key] = value
     return result
 
+# Permanent PX storage reservations, independent of catalog membership.
+# Historical records must never be reinterpreted as corrected records.
+# The frame3 name is private to storage, never a public board ID.
+PX_STORAGE_TAGS = {
+    0xb4d7b9a2: 'matek_f722_px',
+    0xc9fdeb12: 'matek_f722_px:frame3',
+}
+
+def storage_tag(name):
+    value = 2166136261
+    for byte in name.encode('ascii'):
+        value = ((value ^ byte) * 16777619) & 0xffffffff
+    return value
+
+def frame3_storage_tag(board_id):
+    """Only the registered owner of the historical identity gets frame 3."""
+    return 0xc9fdeb12 if board_id == PX_STORAGE_TAGS[0xb4d7b9a2] else None
+
 class TargetRegistry:
     def __init__(self, root=None):
         self.root = Path(root or Path(__file__).resolve().parents[1]).resolve()
         # 'foundation' is optional descriptive metadata (Wave 3 Step 6, STM32H743 scaffold).
         self.mcus = self.records('mcus', {'schema_version','id','family','part','core','toolchain','status'}, optional={'foundation'})
         self.boards, self.diagnostic_profiles = self.board_definitions()
+        for tag, name in PX_STORAGE_TAGS.items():
+            require(storage_tag(name) == tag, 'PX storage reservation changed')
+        for board_id in (*self.boards, *self.diagnostic_profiles):
+            tag = storage_tag(board_id)
+            require(tag not in PX_STORAGE_TAGS or board_id == 'matek_f722_px',
+                    f'{board_id}: reserved PX storage tag {tag:08x}')
         for m in self.mcus.values():
             require(m['family'] in ('F4','F7','H7'), 'unknown MCU family')
             require(m['status'] in ('implemented','planned'), 'unknown MCU status')

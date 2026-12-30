@@ -11,7 +11,8 @@ import unittest
 from pathlib import Path
 ROOT=Path(__file__).resolve().parents[1]
 sys.path.insert(0,str(ROOT/'scripts'))
-from target_registry import TargetRegistry, TargetRegistryError
+import ir_codegen
+from target_registry import TargetRegistry, TargetRegistryError, storage_tag
 
 class RegistryTests(unittest.TestCase):
     def setUp(self):
@@ -23,10 +24,40 @@ class RegistryTests(unittest.TestCase):
         p=self.root/relative;d=json.loads(p.read_text());change(d);p.write_text(json.dumps(d))
     def bad(self):
         with self.assertRaises((TargetRegistryError,ValueError)):TargetRegistry(self.root)
+    def test_generated_frame_namespace(self):
+        marker = "BOARD_GENERATED_FRAME3_STORAGE_TAG"
+        self.assertEqual(storage_tag("matek_f722_px"), 0xb4d7b9a2)
+        self.assertEqual(storage_tag("matek_f722_px:frame3"), 0xc9fdeb12)
+        for path in sorted((self.root / "boards").glob("*.yaml")):
+            ir = ir_codegen.load_board(path)
+            header = ir_codegen.render(path, ir)
+            self.assertIn(f'#define BOARD_GENERATED_IDENT_ID     "{path.stem}"', header)
+            if path.stem == "matek_f722_px":
+                self.assertIn(f"#define {marker} 0xc9fdeb12u", header)
+                clone = dict(ir, board_id="w3_test_f722")
+                self.assertNotIn(marker, ir_codegen.render(path, clone))
+            else:
+                self.assertNotIn(marker, header, path.stem)
+
     def test_actual_catalog(self):
         r=TargetRegistry(self.root);self.assertEqual(len(r.mcus),5);self.assertEqual(sorted(r.boards),['dummy','kakute_f7_hdv','kakute_f7_mini_v3','kakute_f7_v15','matek_f405_ctr','matek_f405_se','matek_f722_mini','matek_f722_px','matek_f722_se','speedybee_f405_v3','speedybee_f405_v4','speedybee_f745_aio','tmotor_f7_v2'])
         self.assertEqual(r.resolve('tmotor_f7_v2',True)['mcu']['part'],'STM32F722')
         self.assertFalse(r.boards['tmotor_f7_v2']['capabilities']['motor_output'])
+    def test_px_storage_reservations(self):
+        from unittest.mock import patch
+        from target_registry import storage_tag
+        self.assertEqual(storage_tag('matek_f722_px'), 0xb4d7b9a2)
+        self.assertEqual(storage_tag('matek_f722_px:frame3'), 0xc9fdeb12)
+        self.assertEqual(storage_tag('matek_f722_mini'), 0x7309f695)
+        for tag in (0xb4d7b9a2, 0xc9fdeb12):
+            for other in ('matek_f722_mini', 'mltempf4'):
+                with self.subTest(tag=tag, other=other):
+                    def injected(name):
+                        return tag if name == other else storage_tag(name)
+                    with patch('target_registry.storage_tag', side_effect=injected):
+                        with self.assertRaisesRegex(TargetRegistryError, 'reserved PX storage tag'):
+                            TargetRegistry(self.root)
+
     def test_unknown_board(self):
         with self.assertRaises(TargetRegistryError):TargetRegistry(self.root).resolve('unknown',True)
     def test_dummy_hardware_refused(self):

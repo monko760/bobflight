@@ -60,6 +60,7 @@ uint32_t hal_millis(void){return 0;}
 static unsigned speed=300;static bool speed_failure;
 unsigned dshot_speed_kbps(void){return speed;}
 bool dshot_set_speed_kbps(unsigned v){if(speed_failure)return false;speed=v;return true;}
+#include "host_single_store.h"
 #include "../src/drivers/persist.c"
 int main(void){
  power_init();persist_init();assert(!persist_load()&&!saves&&!strcmp(persist_state(),"defaults"));float ignored;

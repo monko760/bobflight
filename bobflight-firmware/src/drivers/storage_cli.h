@@ -8,6 +8,7 @@
 #include "drivers/power.h"
 #include "drivers/dshot.h"
 #include "board/pins_generated.h"
+#include "board/measurement_frame.h"
 #include "sched/loop_rate_setting.h"
 #include <stdarg.h>
 
@@ -15,6 +16,11 @@
 static void cmd_storage(void)
 {
     char buf[1200];
+    const board_t *target = board_get();
+    const char *state = persist_state();
+    const bool held = board_frame3_tag(target) &&
+                      strcmp(state, "saved") && strcmp(state, "dirty") &&
+                      strcmp(state, "defaults");
     unsigned flight_enabled=0;
 #if defined(BOBFLIGHT_FLIGHT_ENABLE) && BOBFLIGHT_FLIGHT_ENABLE
     flight_enabled=1;
@@ -28,10 +34,10 @@ static void cmd_storage(void)
         "accel_cal_saved: %s\r\n"
         /* Additive (N3): schema of the record in flash (13 = migrated on load, rewritten as 14 on next save). */
         "stored_schema: %s\r\nstorage_end: 1\r\n",
-        persist_backend(), (unsigned)CONFIG_STORE_SCHEMA, persist_state(), persist_dirty() ? 1u : 0u,
+        persist_backend(), (unsigned)CONFIG_STORE_SCHEMA, state, persist_dirty() ? 1u : 0u,
         (unsigned long)persist_generation(), persist_last_error(),
         arming_state() == ARM_ARMED ? 1u : 0u, bench_motor_active() ? 1u : 0u, gyro_manual_calibration_active()?1u:0u,flight_enabled,
-        persist_accel_calibration_saved() ? "yes" : "no", persist_stored_schema());
+        held ? "unknown" : (persist_accel_calibration_saved() ? "yes" : "no"), persist_stored_schema());
     if (n < 0 || (size_t)n >= sizeof(buf)) cli_write_str("storage failed: overflow\r\n");
     else cli_write_str(buf);
 }

@@ -56,20 +56,50 @@ uint32_t config_store_generation(void){return generation;}
 /* Ours by magic, but a schema/length/board this firmware cannot read. */
 static bool incompatible(const uint8_t *p,uint32_t board){uint32_t n=schema_len(rd(p+4));return rd(p)==MAGIC&&(!n||rd(p+8)!=board||rd(p+12)!=n);}
 static bool read_slot(uint32_t offset,uint8_t *p){memset(p,255,RECORD_BYTES);return hal_flash_read(offset,p,RECORD_BYTES);}
+static const char *check_pair(uint32_t board,config_store_check_t validate){
+ const uint8_t *slots[]={slot_a,slot_b};
+ for(unsigned i=0;i<2;i++){
+  const uint8_t *p=slots[i];
+  if(erased(p,RECORD_BYTES))continue;
+  if(!record_valid(p,board))
+   return record_valid(p,rd(p+8))?"storage_identity_mismatch":"invalid_record";
+  const char *error=validate(rd(p+4),p+HEADER);
+  if(error)return error;
+ }
+ if(!erased(slot_a,RECORD_BYTES)&&!erased(slot_b,RECORD_BYTES)){
+  uint32_t delta=rd(slot_a+16)-rd(slot_b+16);
+  if(!delta||delta==0x80000000u)return "ambiguous_settings";
+ }
+ return NULL;
+}
 config_store_result_t config_store_load(uint32_t board,void *payload,size_t n){
+ return config_store_load_checked(board,payload,n,NULL,NULL);
+}
+config_store_result_t config_store_load_checked(uint32_t board,void *payload,size_t n,config_store_check_t validate,const char **error){
  generation=loaded_schema=0;if(!payload||n!=MAX_PAYLOAD)return CONFIG_STORE_INVALID;
  hal_flash_geometry_t g;if(!geometry(&g))return CONFIG_STORE_UNSUPPORTED;
  uint8_t *a=slot_a,*b=slot_b;if(!read_slot(g.offset[0],a)||!read_slot(g.offset[1],b))return CONFIG_STORE_IO_ERROR;
+ if(validate){
+  const char *why=check_pair(board,validate);
+  if(why){if(error)*error=why;return CONFIG_STORE_INVALID;}
+ }
  int slot=choose(a,b,board);
  if(slot<0){if(incompatible(a,board)||incompatible(b,board))return CONFIG_STORE_INCOMPATIBLE;return erased(a,RECORD_BYTES)&&erased(b,RECORD_BYTES)?CONFIG_STORE_EMPTY:CONFIG_STORE_INVALID;}
  const uint8_t *p=slot?b:a;uint32_t len=rd(p+12);
  memset(payload,0,n);memcpy(payload,p+HEADER,len);generation=rd(p+16);loaded_schema=rd(p+4);return CONFIG_STORE_OK;
 }
 config_store_result_t config_store_save(uint32_t board,const void *payload,size_t n){
+ return config_store_save_checked(board,payload,n,NULL,NULL);
+}
+config_store_result_t config_store_save_checked(uint32_t board,const void *payload,size_t n,config_store_check_t validate,const char **error){
  if(!payload||n!=MAX_PAYLOAD)return CONFIG_STORE_INVALID;
  hal_flash_geometry_t g;if(!geometry(&g))return CONFIG_STORE_UNSUPPORTED;
  uint8_t *a=slot_a,*b=slot_b;
  if(!read_slot(g.offset[0],a)||!read_slot(g.offset[1],b))return CONFIG_STORE_IO_ERROR;
+ if(validate){
+  const char *why=check_pair(board,validate);
+  if(why){if(error)*error=why;return CONFIG_STORE_INVALID;}
+ }
  if(incompatible(a,board)||incompatible(b,board))return CONFIG_STORE_INCOMPATIBLE;
  int current=choose(a,b,board);const uint8_t *old=current==1?b:a;
  if(current<0&&(!erased(a,RECORD_BYTES)||!erased(b,RECORD_BYTES)))return CONFIG_STORE_INVALID;

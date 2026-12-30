@@ -19,6 +19,10 @@ bool config_store_supported(void);
 config_store_result_t config_store_load(uint32_t board_id,void *payload,size_t bytes);
 /* Always writes schema 14 into the slot not holding the current record. */
 config_store_result_t config_store_save(uint32_t board_id,const void *payload,size_t bytes);
+/* Optional all-slot check on the exact bytes read for selection/erase. */
+typedef const char *(*config_store_check_t)(uint32_t schema,const uint8_t *payload);
+config_store_result_t config_store_load_checked(uint32_t,void *,size_t,config_store_check_t,const char **);
+config_store_result_t config_store_save_checked(uint32_t,const void *,size_t,config_store_check_t,const char **);
 uint32_t config_store_generation(void);
 /* Schema of the record the last load/save found current: 13, 14, or 0 (none). */
 uint32_t config_store_loaded_schema(void);

@@ -14,6 +14,7 @@
 #include "drivers/imu_orientation.h"
 #include "drivers/sensor_calibration.h"
 #include "board/board.h"
+#include "board/measurement_frame.h"
 #include "hal/hal.h"
 #include "flight/arming.h"
 #include "flight/config.h"
@@ -463,9 +464,11 @@ int gyro_status_lines(char *buf, unsigned len)
 }
 
 static imu_orientation_t g_orientation = IMU_CW0;
+static bool px_frame;
 
 void gyro_init(void)
 {
+    px_frame = false;
     g_orientation = IMU_CW0;
     g_spi_fail_run = 0;
     g_have_latest = false;
@@ -535,6 +538,17 @@ void gyro_init(void)
     }
 
     if (probe_and_configure(b->gyro_chip)) {
+        if (board_frame3_tag(b)) {
+            if (b->is_dummy || strcmp(b->gyro_chip, "MPU6000") ||
+                b->gyro_spi_bus != 1 || b->gyro_cs_pin != HAL_PIN_PACK(1, 2) ||
+                g_kind != GYRO_CHIP_MPU6K || g_sensor_id != 0x68 ||
+                !g_diag.config_ok || g_orientation != IMU_CW180_FLIP) {
+                g_bind = "px-frame-mismatch";
+                arming_set_gyro_healthy(false);
+                return;
+            }
+            px_frame = true;
+        }
         g_diag.chip=g_kind==GYRO_CHIP_MPU6K ? "MPU6K-class" :
                     g_kind==GYRO_CHIP_ICM42688 ? "ICM42688-calibration-unsupported" : "BMI270-calibration-unsupported";
         g_healthy = true;
@@ -635,6 +649,13 @@ bool gyro_sample(float dps[3])
         memset(dps, 0, 3 * sizeof(*dps));
         arming_set_gyro_healthy(false);
         return false;
+    }
+    if (px_frame) {
+        /* PX MPU6000: factory FLU to FRD rates and negative FRD specific
+         * force (down at rest). Apply once before mounting and calibration. */
+        dps[1] = -dps[1];
+        dps[2] = -dps[2];
+        g_acc[0] = -g_acc[0];
     }
     config_board_alignment_apply(dps);
     config_board_alignment_apply(g_acc);
@@ -868,6 +889,8 @@ static bool gyro_has_new_orientation_model(void) {
  return g_orientation==IMU_CW90||g_orientation==IMU_CW180;
 }
 uint32_t gyro_accel_calibration_binding(void) {
+ /* Model 3 coefficients are in the corrected PX measurement frame. */
+ if(px_frame)return gyro_accel_binding_for_model(3u);
  /* Preserve existing CW0/CW270 bindings. Old CW90/CW180 meant identity. */
  return gyro_accel_binding_for_model(gyro_has_new_orientation_model()?2u:1u);
 }

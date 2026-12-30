@@ -27,6 +27,7 @@
 #include "drivers/rx.h"
 #include "sched/tasks.h"
 #include "board/board.h"
+#include "board/measurement_frame.h"
 #include "sched/loop_rate_setting.h"
 #include <string.h>
 #include <math.h>
@@ -127,13 +128,28 @@ _Static_assert(sizeof(float)==4 && FLT_RADIX==2 && FLT_MANT_DIG==24, "binary32 c
 static const char *keys[18]={"rate_max_roll","rate_max_pitch","rate_max_yaw","rate_center_roll","rate_center_pitch","rate_center_yaw","rate_expo_roll","rate_expo_pitch","rate_expo_yaw","pid_roll_p","pid_roll_i","pid_roll_d","pid_pitch_p","pid_pitch_i","pid_pitch_d","pid_yaw_p","pid_yaw_i","pid_yaw_d"};
 static uint8_t saved[PAYLOAD_BYTES];
 static bool have_saved,load_error,newer_layout;
+static bool px_target(void){
+ return board_frame3_tag(board_get()) != 0u;
+}
+static bool px_save_allowed;
 static uint32_t stored_schema;
 static const char *last_error="none";
 static void put32(uint8_t *p,uint32_t v){for(unsigned i=0;i<4;i++)p[i]=(uint8_t)(v>>(i*8));}
 static uint32_t get32(const uint8_t *p){uint32_t v=0;for(unsigned i=0;i<4;i++)v|=(uint32_t)p[i]<<(i*8);return v;}
 static void put16(uint8_t *p,uint16_t v){p[0]=(uint8_t)v;p[1]=(uint8_t)(v>>8);}
 static uint16_t get16(const uint8_t *p){return (uint16_t)(p[0]|((uint16_t)p[1]<<8));}
-static uint32_t board_tag(void){const board_t *b=board_get();uint32_t h=2166136261u;if(!b)return 0;for(const unsigned char *p=(const unsigned char *)b->board_id;*p;p++)h=(h^*p)*16777619u;return h;}
+/* Version the PX storage namespace, including uncalibrated mounts. Old
+ * writers check both tags before erase, even if they picked an older slot.
+ * Do not change board identity in the CLI or the generated board metadata. */
+static uint32_t board_tag(void){
+ const board_t *b=board_get();if(!b)return 0;
+ const uint32_t tag=board_frame3_tag(b);
+ if(tag)return tag;
+ const char *name=b->board_id;
+ uint32_t h=2166136261u;
+ for(const unsigned char *p=(const unsigned char *)name;*p;p++)h=(h^*p)*16777619u;
+ return h;
+}
 static bool valid_uart(uint32_t u){const board_t *b=board_get();if(!b)return false;/* Selectable receiver UARTs are exactly the generated `uarts:` table; a board without a table keeps its fixed receiver UART. */if(board_rx_uart_count()==0u)return u==b->rx_uart;return board_rx_uart_listed(u);}
 
 static bool decode_mode_row(const uint8_t *r,mode_config_t *m){
@@ -416,6 +432,19 @@ static void restore_failsafe(const uint8_t *p){
  (void)config_failsafe_set("failsafe_throttle",getfloat(p+FS_THROTTLE_OFFSET));
  failsafe_apply_config();
 }
+static const char *px_check(uint32_t schema,const uint8_t *p){
+ if(schema!=CONFIG_STORE_SCHEMA)return "frame_mismatch";
+ const char *e=extension_error(p);
+ if(e)return e;
+ if(get32(p+LAYOUT_OFFSET)!=LAYOUT_BYTES)return "frame_mismatch";
+ float values[18];mode_config_t modes[MODE_COUNT];
+ if(!decode(p,values,modes)||!extras_valid(p)||!accel_decode_valid(p)||
+    !failsafe_fields_valid(p)||!beacon_fields_valid(p)||!level_fields_valid(p)||
+    !crsf_telemetry_field_valid(p)||!pid_extras_fields_valid(p)||!profile_fields_valid(p)||
+    !antigravity_dmin_fields_valid(p)||!throttle_shaping_fields_valid(p)||
+    !motor_output_limit_fields_valid(p))return "invalid_settings";
+ return NULL;
+}
 static bool encode(uint8_t p[PAYLOAD_BYTES]){
  const board_t *b=board_get();if(!b)return false;memset(p,0,PAYLOAD_BYTES);
  for(unsigned i=0;i<18;i++){float v;uint32_t bits;if(!config_profile_get(1u,keys[i],&v))return false;memcpy(&bits,&v,4);put32(p+i*4,bits);}
@@ -460,20 +489,36 @@ static bool safe_to_change(void){
 /* F2: mirror the load state into arming (settings-not-loaded). */
 static void sync_settings_ok(void){arming_set_settings_ok(!load_error);}
 bool persist_load_failed(void){return load_error;}
-void persist_init(void){config_init();config_failsafe_defaults();config_beacon_defaults();config_level_defaults();config_crsf_telemetry_defaults();config_pid_extras_defaults();config_antigravity_dmin_defaults();config_throttle_shaping_defaults();config_motor_output_limit_defaults();loop_rate_setting_defaults();mode_range_init();(void)crsf_set_map("AETR");have_saved=false;load_error=false;newer_layout=false;stored_schema=0;last_error="none";memset(saved,0,sizeof(saved));sync_settings_ok();}
+void persist_init(void){config_init();config_failsafe_defaults();config_beacon_defaults();config_level_defaults();config_crsf_telemetry_defaults();config_pid_extras_defaults();config_antigravity_dmin_defaults();config_throttle_shaping_defaults();config_motor_output_limit_defaults();loop_rate_setting_defaults();mode_range_init();(void)crsf_set_map("AETR");have_saved=false;load_error=false;newer_layout=false;stored_schema=0;last_error="none";memset(saved,0,sizeof(saved));
+ px_save_allowed=false;
+ if(px_target()){load_error=true;last_error="load_required";}
+ sync_settings_ok();
+}
 static bool persist_load_record(void);
 bool persist_load(void){
+ px_save_allowed=false;
  if(!safe_to_change())return false;
  bool ok=persist_load_record();
+ if(px_target()){
+  px_save_allowed=ok||!strcmp(last_error,"empty");
+  if(!px_save_allowed)load_error=true;
+ }
  sync_settings_ok();
  return ok;
 }
 static bool persist_load_record(void){
  newer_layout=false;stored_schema=0;
- uint8_t p[PAYLOAD_BYTES];config_store_result_t r=config_store_load(board_tag(),p,sizeof(p));
+ uint8_t p[PAYLOAD_BYTES];const char *why=NULL;
+ config_store_result_t r=config_store_load_checked(board_tag(),p,sizeof(p),px_target()?px_check:NULL,&why);
+ if(why){
+  last_error=why;load_error=true;
+  if(!strcmp(why,"newer_settings")){newer_layout=true;stored_schema=CONFIG_STORE_SCHEMA;}
+  return false;
+ }
  if(r!=CONFIG_STORE_OK){last_error=store_error(r);load_error=r!=CONFIG_STORE_EMPTY&&r!=CONFIG_STORE_UNSUPPORTED;return false;}
  const uint32_t schema=config_store_loaded_schema();
  if(schema==CONFIG_STORE_SCHEMA_V13){
+  if(px_target()){last_error="frame_mismatch";load_error=true;return false;}
   /* Store zero-fills beyond 256; anything else is not a schema 13 image. */
   for(unsigned i=V13_BYTES;i<PAYLOAD_BYTES;i++)if(p[i]){last_error="invalid_settings";load_error=true;return false;}
   extension_upgrade(p,LAYOUT_OFFSET);
@@ -529,13 +574,28 @@ static bool persist_load_record(void){
 }
 bool persist_save(void){
  if(!safe_to_change())return false;
+ if(px_target()&&!px_save_allowed){
+  if(!load_error){last_error="load_required";load_error=true;sync_settings_ok();}
+  return false;
+ }
  /* Never overwrite settings written by newer firmware (fields this build cannot keep). */
  if(newer_layout){last_error="newer_settings";return false;}
  uint8_t p[PAYLOAD_BYTES];if(!encode(p)){last_error="invalid_settings";return false;}
- config_store_result_t r=config_store_save(board_tag(),p,sizeof(p));
- if(r!=CONFIG_STORE_OK){last_error=store_error(r);return false;}
- uint8_t check[PAYLOAD_BYTES];r=config_store_load(board_tag(),check,sizeof(check));
- if(r!=CONFIG_STORE_OK||memcmp(p,check,sizeof(p))){last_error="verify_failed";return false;}
+ const char *why=NULL;
+ config_store_result_t r=config_store_save_checked(board_tag(),p,sizeof(p),px_target()?px_check:NULL,&why);
+ if(why){last_error=why;px_save_allowed=false;load_error=true;sync_settings_ok();return false;}
+ if(r!=CONFIG_STORE_OK){
+  last_error=store_error(r);
+  if(px_target()){px_save_allowed=false;load_error=true;sync_settings_ok();}
+  return false;
+ }
+ uint8_t check[PAYLOAD_BYTES];
+ r=config_store_load_checked(board_tag(),check,sizeof(check),px_target()?px_check:NULL,&why);
+ if(r!=CONFIG_STORE_OK||memcmp(p,check,sizeof(p))){
+  last_error=why?why:"verify_failed";
+  if(px_target()){px_save_allowed=false;load_error=true;sync_settings_ok();}
+  return false;
+ }
  memcpy(saved,p,sizeof(saved));have_saved=true;load_error=false;stored_schema=config_store_loaded_schema();last_error="none";sync_settings_ok();return true;
 }
 const char *persist_stored_schema(void){return stored_schema==CONFIG_STORE_SCHEMA?"14":stored_schema==CONFIG_STORE_SCHEMA_V13?"13":"none";}
