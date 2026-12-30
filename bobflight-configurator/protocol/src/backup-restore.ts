@@ -7,6 +7,7 @@
  * commands to RAM only and never sends `save`.
  */
 import {
+  STORAGE_HOLD_ERRORS, storageHeld,
   CONFIG_EXPORT_MAX_BYTES,
   STORAGE_SCOPE_V14,
   PROFILE_SELECTORS,
@@ -21,7 +22,7 @@ import {
   type ConfigurationExport,
 } from "./storage";
 
-export const BACKUP_BLOCKED_LAST_ERRORS = ["fresh_install_required", "invalid_record", "newer_settings"] as const;
+export const BACKUP_BLOCKED_LAST_ERRORS = STORAGE_HOLD_ERRORS;
 export type BackupBlockedLastError = (typeof BACKUP_BLOCKED_LAST_ERRORS)[number];
 
 export class BackupFileError extends Error {
@@ -56,6 +57,7 @@ export interface RestoreGuardState {
   benchActive: boolean;
   calibrationActive: boolean;
   backend: string | null | undefined;
+  state?: string;
   lastError: string | null | undefined;
   backupBoard: string | null | undefined;
   connectedBoard: string | null | undefined;
@@ -317,7 +319,7 @@ export function restoreRefusalReason(g: RestoreGuardState): string | null {
   if (g.backend !== "flash" && g.backend !== "host_sim") {
     return `Restore refused: unsupported storage backend${g.backend ? ` (${g.backend})` : ""}.`;
   }
-  if (g.lastError && (BACKUP_BLOCKED_LAST_ERRORS as readonly string[]).includes(g.lastError)) {
+  if (storageHeld(g.lastError, g.state)) {
     return `Restore refused: controller storage last_error is ${g.lastError}.`;
   }
   const boards = matchBackupBoard(g.backupBoard, g.connectedBoard);

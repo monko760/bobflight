@@ -188,6 +188,8 @@ async function main() {
       assert.equal(testId("rpm-bidir-off") !== null, e.banner, `${s}: bidir-off banner`);
       if (e.banner) {
         const b = testId("rpm-bidir-off")!;
+        assert.match(b, /Motors tab shows telemetry status/);
+        assert.doesNotMatch(b, /enable it|turn it on/i);
         assert.ok(/Motors tab/.test(b) && !/set dshot_bidir/.test(b), `banner points only to the Motors tab (no CLI text): ${b}`);
       }
       assert.deepEqual(bidirOps(t.ops), [], `${s}: no op touches dshot_bidir: ${JSON.stringify(t.ops)}`);
@@ -259,6 +261,18 @@ async function main() {
     assert.ok(set >= 0 && after[set + 1] === "get rpm_filter_harmonics" && after[set + 2] === "rpm_filter", JSON.stringify(after));
     assert.ok(!after.some((op) => op.startsWith("set rpm_filter_q_x100")), "stops at the first refusal");
     assert.ok(!after.includes("save"), "nothing saved after a refusal");
+    await t.done();
+  });
+
+  await test("RPM requested count stays separate from draft edits and the rate-limited report", async () => {
+    const t = await rig("trimmed-1k");
+    const before = t.ops.slice();
+    await type(input("rpm_filter_harmonics"), "2");
+    assert.match(visibleText(container), /Last requested harmonics · 3/);
+    assert.equal(input("rpm_filter_harmonics").value, "2");
+    assert.equal(status("Rate-limited harmonics"), "1");
+    assert.match(visibleText(container), /does not show which individual notches are active/);
+    assert.deepEqual(t.ops, before);
     await t.done();
   });
 

@@ -2,6 +2,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useHost } from "../hooks/useHost";
 import {
+  canSaveStorage,
   parseStorage,
   scopeHasBeacon,
   beaconExportValueValid,
@@ -55,6 +56,7 @@ export function BeeperPage() {
   const [message, setMessage] = useState("");
   const [testReply, setTestReply] = useState("");
   const [cooldown, setCooldown] = useState(false);
+  const [panelEligible, setPanelEligible] = useState(false);
   const [storagePending, setStoragePending] = useState(false);
   const [revision, setRevision] = useState(0);
   const epoch = useRef(0);
@@ -64,7 +66,7 @@ export function BeeperPage() {
 
   const load = useCallback(async () => {
     const token = ++epoch.current;
-    setStorage(null); setSupported(false); setLoaded(null); setDraft(null); setError(""); setMessage(""); setTestReply("");
+    setPanelEligible(false); setStorage(null); setSupported(false); setLoaded(null); setDraft(null); setError(""); setMessage(""); setTestReply("");
     if (connectionStatus !== "connected") return;
     setBusy(true);
     try {
@@ -91,7 +93,8 @@ export function BeeperPage() {
   const benchActive = !!storage?.benchActive;
   const dirty = !!draft && !!loaded && KEYS.some((k) => draft[k] !== loaded[k]);
   const locked = busy || storagePending || armed || !!postFlashGate || !connected;
-  const canSave = supported && !!draft && dirty && !locked;
+  const storageEligible = panelEligible && canSaveStorage(storage, connected, storagePending);
+  const canSave = supported && !!draft && dirty && !locked && storageEligible;
   const draftTone = draft ? Number(draft.dshot_beacon_tone) : 0;
   const canTest = supported && connected && !busy && !armed && !benchActive && !postFlashGate && draftTone >= 1 && draftTone <= 5 && !cooldown;
 
@@ -117,7 +120,7 @@ export function BeeperPage() {
       setMessage(saved);
       void refreshStatus?.().catch(() => {}); // F2: re-read status after a verified Save (settings_ok)
     } catch (e) {
-      if (token === epoch.current) setError(errorText(e) + ". Some values may already be applied. Reload before retrying.");
+      if (token === epoch.current) { setStorage(null); setError(errorText(e) + ". Some values may already be applied. Reload before retrying."); }
     } finally {
       if (token === epoch.current) setBusy(false);
     }
@@ -170,13 +173,13 @@ export function BeeperPage() {
         actions={live && draft && (
           <>
             <button type="button" className="primary" disabled={!canSave} onClick={() => void save()}>Save</button>
-            <button type="button" disabled={busy || !connected} onClick={() => void load()}>Reload controller</button>
+            <button type="button" className="ghost" disabled={busy || !connected} onClick={() => void load()}>Reload controller</button>
           </>
         )}
       />
       <p className="muted">
-        {live
-          ? "Save writes beacon edits to the controller. Reload controller replaces the draft. Controller storage is shown separately."
+        {live && !storageEligible ? "Save is unavailable. Check the current storage report." : live
+          ? "Save writes beacon edits to the controller. Reload controller replaces the draft. Save applied settings stores only changes already on the controller."
           : "The DShot beacon plays a tone on the motors while disarmed. It is available only on firmware that advertises the beacon."}
       </p>
 
@@ -214,7 +217,7 @@ export function BeeperPage() {
           <p className="muted" data-beeper-test-note>{BEACON_TEST_SAFETY_NOTE} Test Beacon uses the tone selected above.</p>
           {testReply && <p data-testid="beacon-test-reply" style={{ whiteSpace: "pre-wrap" }}>{testReply}</p>}
           {message && <p className="muted">{message}</p>}
-          <StoragePanel requiredScope="beacon" revision={revision} blocked={dirty} onPending={setStoragePending} onRestored={load} />
+          <StoragePanel externalHold={storage} onEligibility={setPanelEligible} requiredScope="beacon" revision={revision} blocked={dirty} onPending={setStoragePending} onRestored={load} />
         </section>
       ) : (
         connected && !busy && !error && missingScope && (

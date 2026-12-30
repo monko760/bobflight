@@ -16,7 +16,7 @@ function load(file, stubs = {}) {
   const { code } = transformSync(source, { loader: "tsx", jsx: "automatic", format: "cjs" });
   const module = {};
   compileFunction(code, ["module", "require"], { filename: file })(module, (name) => {
-    if (name === "react" || name === "react/jsx-runtime") return require(name);
+    if (name === "react-dom" || name === "react" || name === "react/jsx-runtime") return require(name);
     assert.ok(Object.hasOwn(stubs, name), `Unexpected import: ${name}`);
     return stubs[name];
   });
@@ -54,7 +54,9 @@ test("Connect keeps port selection separate from connection and preserves diagno
     },
   };
   const { ConnectPage } = load("../src/pages/ConnectPage.tsx", {
-    "../components/PageStateHeader": load("../src/components/PageStateHeader.tsx"),
+    "../components/PageStateHeader": load("../src/components/PageStateHeader.tsx", {
+      "./ActionDock": load("../src/components/ActionDock.tsx"),
+    }),
     "../hooks/useHost": { useHost: () => context },
     "../protocol": { MOCK_PORT_PATH: "mock:example", isWebSerialAvailable: () => true, getDefaultBaudRates: () => [115200] },
   });

@@ -1,3 +1,5 @@
+import { GyroDelay } from "../filters/GyroDelay";
+import { PageStateHeader } from "../components/PageStateHeader";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useHost } from "../hooks/useHost";
 import { canSaveStorage, SETTINGS_KEYS, type SettingsKey } from "../protocol";
@@ -111,6 +113,13 @@ export function FiltersPage() {
   const saveLock = useRef(false);
   const [savedRev, setSavedRev] = useState(0);
   const [loadedValues, setLoadedValues] = useState<FiltersConfig>(emptyFilters);
+  // Presentation only. An omitted reading and a cleared input can both be NaN.
+  const [lpfEdited, setLpfEdited] = useState<Partial<Record<FilterKey, boolean>>>({});
+  // Link the two sequential reads to the same completed load. A partial
+  // reread after Save must not reuse a previous estimate.
+  const [delayRead, setDelayRead] = useState<{
+    settings: FiltersConfig; notches: NotchSnapshot; cutoff: string | undefined;
+  } | null>(null);
   const [notchSnap, setNotchSnap] = useState<NotchSnapshot>(emptyNotchSnapshot);
   const [drafts, setDrafts] = useState<Record<GyroNotchIndex, NotchDraft>>({
     1: { enabled: false, center: "", cutoff: "" },
@@ -227,11 +236,13 @@ export function FiltersPage() {
       const mapped = mapFiltersFromAll(all);
       setValues(mapped);
       setLoadedValues(mapped);
+      setLpfEdited({});
       setReady(true);
       const notches = await reloadNotches();
       if (signal.aborted) return;
       await reloadRpm(notches.schema, signal);
       if (signal.aborted) return;
+      setDelayRead({ settings: mapped, notches, cutoff: all.gyro_lpf_hz });
       setFcRead(true);
       setSaveBlocked(false);
       if (loadCtl.current === ctl) loadCtl.current = null;
@@ -277,6 +288,7 @@ export function FiltersPage() {
   }, [host, load, blankUnread]);
 
   function updateField(key: FilterKey, raw: string) {
+    setLpfEdited((prev) => ({ ...prev, [key]: true }));
     setValues((prev) => ({ ...prev, [key]: numberFromInput(raw) }));
     setMsg(null);
     setErr(null);
@@ -395,9 +407,16 @@ export function FiltersPage() {
   const rpmDirty = rpmDirtyKeys(rpm, rpmDraft);
   const rpmHint = rpmDirty.length ? rpmDraftProblem(rpm, rpmDraft) : null;
   const pageDirty = lpfDirty || rows.some((r) => draftDirty(r, drafts[r.index])) || rpmDirty.length > 0;
-  const lpfProblems = ready && !settingsBusy
-    ? FILTER_KEYS.map((k) => lpfFieldProblem(k, values[k])).filter((m): m is string => m !== null)
-    : [];
+  function visibleLpfProblem(key: FilterKey) {
+    if (!ready || settingsBusy || (!lpfEdited[key] && !Number.isFinite(loadedValues[key]))) return null;
+    return lpfFieldProblem(key, values[key]);
+  }
+  function lpfReadLabel(key: FilterKey) {
+    const last = loadedValues[key];
+    const label = !Number.isFinite(last) ? "Controller value unavailable"
+      : last === 0 ? "Last read · 0 Hz (configured off)" : `Last read · ${last} Hz`;
+    return sameFilter(last, values[key]) ? label : label + " · Local edit";
+  }
   const notchOk = rows.every((r) => !draftDirty(r, drafts[r.index]) || !draftProblem(drafts[r.index]));
   const draftValid = filterDraftValid(values) && notchOk && !rpmHint;
   const storageSnap = storageSnapshotFromRaw(notchSnap.storageRaw);
@@ -434,7 +453,9 @@ export function FiltersPage() {
 
   const connected = connectionStatus === "connected";
   // Setting keys and activity reports arrive independently. Never infer activity from a draft.
-  const notchPartial = notchSnap.report?.kind !== "report"
+  const sample = notchSnap.report?.kind === "report" ? notchSnap.report.report.sampleHz : null;
+  const manualRate = sample && /^\d+$/.test(sample) ? sample : null;
+  const notchPartial = !manualRate
     || rows.some(r => r.active === "unknown" || r.reason === "unknown");
   const rpmPartial = [rpm.sampleHz, rpm.harmonicsActive, rpm.active, rpm.reason].includes("unknown")
     || rpm.motors.some(m => m.hz === "unknown");
@@ -455,16 +476,28 @@ export function FiltersPage() {
 
   return (
     <div className="panel filters-page">
-      <div className="filters-heading">
-        <h2>Filters</h2>
-        <div role="status" className="filters-state">
+      <PageStateHeader title="Filters" status={<>
           <span className="badge">{linkLabel}</span>
           {connected && <span data-testid="filters-read-state">{readState}</span>}
           {connected && ready && (
             <strong>{saving ? "Saving…" : saveBlocked ? "Reload required" : pageDirty ? "Unsaved edits" : "No local edits"}</strong>
           )}
-        </div>
-      </div>
+      </>} actions={<>
+        <button type="button" className="primary" disabled={!canSave} onClick={() => void onSave()}>
+          Save
+        </button>
+        <button type="button" className="ghost" disabled={!connected} onClick={onReload}>
+          Reload{pageDirty ? " (discard edits)" : ""}
+        </button>
+        <ScopedDefaults
+          host={host}
+          group="filters"
+          onReread={load}
+          savedRevision={savedRev}
+          pageDirty={pageDirty}
+          disabled={!!settingsBusy || !ready || postFlashGate || saving}
+        />
+      </>} />
       {!connected && (
         <p className="banner-warn" data-testid="filters-disconnected">
           {linkLabel}. Filter settings are not loaded. See the Connect page.
@@ -483,7 +516,7 @@ export function FiltersPage() {
 
       <fieldset disabled={!connected} className="tuning-axis">
         <legend>Low-pass filters</legend>
-        <p className="muted">Cutoff range 10–1000 Hz. Enter 0 to turn a filter off.</p>
+        <p className="muted">Cutoff range 10–1000 Hz. Enter 0 to turn a filter off. Effective cutoffs are not reported.</p>
         <div className="tuning-grid">
           {FILTER_KEYS.map((key) => (
             <div key={key} className="tuning-field">
@@ -496,17 +529,36 @@ export function FiltersPage() {
                 max={1000}
                 disabled={!!settingsBusy || !ready}
                 value={settingsBusy ? "unknown" : (Number.isFinite(values[key]) ? values[key] : "")}
-                aria-invalid={ready && !settingsBusy && lpfFieldProblem(key, values[key]) !== null ? true : undefined}
+                aria-describedby={connected && fcRead ? `${key}-read` : undefined}
+                aria-invalid={visibleLpfProblem(key) ? true : undefined}
                 onChange={(e) => updateField(key, e.target.value)}
               />
+              {connected && fcRead && (
+                <div id={`${key}-read`}>
+                  <small className="muted">{lpfReadLabel(key)}</small>
+                  {visibleLpfProblem(key) && <p className="fail">{visibleLpfProblem(key)}</p>}
+                </div>
+              )}
             </div>
           ))}
         </div>
-        {lpfProblems.map((problem) => <p className="fail" key={problem}>{problem}</p>)}
       </fieldset>
+
+      {connected && <GyroDelay
+        current={ready && fcRead && !saving && !settingsBusy && !saveBlocked && !postFlashGate
+          && !err && !readErr && !notchSnap.notRead && !incompatible
+          && delayRead?.settings === loadedValues && delayRead.notches === notchSnap
+          && (rpm.sampleHz === "unknown" || rpm.sampleHz === notchSnap.delayRate)}
+        rateToken={notchSnap.delayRate ?? null}
+        rawCutoff={delayRead?.cutoff}
+        draft={values.gyro_lpf_hz}
+      />}
 
       <fieldset disabled={!connected} className="tuning-axis" data-testid="gyro-notch">
         <legend>Manual gyro notches</legend>
+        {connected && fcRead && (
+          <p>Reported sample rate · {manualRate ? `${manualRate} Hz` : "unknown"}</p>
+        )}
         <p className="muted">
           Centre 20–1000 Hz or 0 for off. Cutoff must be above 0 and below centre.
           Active and Reason show the last report, independent of draft edits.
@@ -612,6 +664,9 @@ export function FiltersPage() {
             <code data-rpm="motor_poles">{rpm.motorPoles}</code>
           </div>
         </div>
+        {connected && fcRead && rpm.supported && (
+          <p>Last requested harmonics · {rpm.harmonics}</p>
+        )}
         <p className="muted" id="rpm-report-note">
           Last RPM report · The rate-limited count does not show which individual notches are active.
         </p>
@@ -630,7 +685,7 @@ export function FiltersPage() {
         </FilterTable>
         {rpm.bidirOff && (
           <p className="banner-warn" data-testid="rpm-bidir-off">
-            Bidirectional DShot is off, so no motor is tracked. See the Motors tab to enable it; this page never enables it.
+            Bidirectional DShot is off. RPM tracking is inactive. The Motors tab shows telemetry status.
           </p>
         )}
         <FilterTable label="Tracked frequencies by motor">
@@ -659,22 +714,6 @@ export function FiltersPage() {
           Other keys include <code>rpm_filter_harmonics</code>, <code>rpm_filter_min_hz</code> and <code>motor_poles</code>.</p>
       </details>
 
-      <div className="row" style={{ marginTop: "1rem" }}>
-        <button type="button" className="primary" disabled={!canSave} onClick={() => void onSave()}>
-          Save
-        </button>
-        <button type="button" className="ghost" disabled={!connected} onClick={onReload}>
-          Reload{pageDirty ? " (discard edits)" : ""}
-        </button>
-        <ScopedDefaults
-          host={host}
-          group="filters"
-          onReread={load}
-          savedRevision={savedRev}
-          pageDirty={pageDirty}
-          disabled={!!settingsBusy || !ready || postFlashGate || saving}
-        />
-      </div>
       {ready && fcRead && <AccelCalSavedNote raw={notchSnap.storageRaw ?? ""} />}
       {msg && <p className="muted">Last reply: {msg}</p>}
       {err && <p className="fail" data-testid="save-error">{err}</p>}

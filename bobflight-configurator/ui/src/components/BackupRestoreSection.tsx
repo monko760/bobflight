@@ -11,7 +11,7 @@ import {
   type ParsedBackupFile,
   type StorageSnapshot,
 } from "../protocol";
-import { parseBoardIdentity, boardIdentityComplete } from "@bobflight/protocol";
+import { storageHeld, STORAGE_HOLD_NOTE, parseBoardIdentity, boardIdentityComplete } from "@bobflight/protocol";
 
 const CALIBRATION_NOTE =
   "Sensor and accelerometer calibration is not replayed by backup restore. Recalibrate if flash was lost.";
@@ -25,12 +25,14 @@ const RAM_NOTE =
 export function BackupRestoreSection({
   blocked = false,
   storage: panelStorage = null,
+  onHeld,
   onStorageChanged,
   onRunningChange,
   onRestored,
 }: {
   blocked?: boolean;
   storage?: StorageSnapshot | null;
+  onHeld?: (snapshot: StorageSnapshot) => void;
   onStorageChanged?: () => void;
   onRunningChange?: (running: boolean) => void;
   onRestored?: () => void | Promise<void>;
@@ -57,15 +59,25 @@ export function BackupRestoreSection({
   const onRunningChangeRef = useRef(onRunningChange);
   onRunningChangeRef.current = onRunningChange;
 
+  useEffect(() => {
+    if (!connected && running) {
+      setError("Restore interrupted. Changes may already be in RAM. Reconnect and review the controller before retrying or saving.");
+      setProgress("");
+    }
+  }, [connected, running]);
+
   async function refreshStorage(epoch: number) {
     if (host.getConnectionStatus() !== "connected") return;
     const next = await host.sendCommand("storage").then(parseStorage).catch(() => null);
-    if (identityEpoch.current === epoch) setStorage(next);
+    if (identityEpoch.current === epoch) {
+      setStorage(next);
+      if (next && storageHeld(next.lastError, next.state)) onHeld?.(next);
+    }
   }
 
   useEffect(() => {
-    if (panelStorage) setStorage(panelStorage);
-  }, [panelStorage]);
+    if (!parsed) setStorage(panelStorage);
+  }, [panelStorage, parsed]);
 
   useEffect(() => {
     mounted.current = true;
@@ -131,7 +143,9 @@ export function BackupRestoreSection({
     }
   }
 
-  const liveStorage = storage ?? panelStorage;
+  // A missing file-specific read cannot inherit an older panel approval.
+  const liveStorage = storageHeld(panelStorage?.lastError, panelStorage?.state) ? panelStorage : storage;
+  const held = storageHeld(liveStorage?.lastError, liveStorage?.state);
   const board = parsed ? matchBackupBoard(parsed.board, connectedBoard) : null;
   /** What Apply sends on the connected firmware (P2: a backup without profile lines goes to profile 1). */
   const plan = parsed ? planRestoreCommands(parsed.commands, liveStorage?.scope) : null;
@@ -143,7 +157,7 @@ export function BackupRestoreSection({
         benchActive: !!liveStorage?.benchActive,
         calibrationActive: !!liveStorage?.calibrationActive,
         backend: liveStorage?.backend,
-        lastError: liveStorage?.lastError,
+        state: liveStorage?.state, lastError: liveStorage?.lastError,
         backupBoard: parsed.board,
         connectedBoard,
         commandCount: parsed.commands.length,
@@ -156,7 +170,7 @@ export function BackupRestoreSection({
           benchActive: false,
           calibrationActive: false,
           backend: storage?.backend,
-          lastError: storage?.lastError,
+          state: storage?.state, lastError: storage?.lastError,
           backupBoard: "pending",
           connectedBoard,
           commandCount: 1,
@@ -174,7 +188,7 @@ export function BackupRestoreSection({
     abort.current = new AbortController();
     setRunning(true);
     onRunningChangeRef.current?.(true);
-    setProgress("");
+    setProgress("Checking storage and board identity. Stay in Setup or cancel before applying changes.");
     setResult("");
     setError("");
     const epoch = identityEpoch.current;
@@ -192,6 +206,11 @@ export function BackupRestoreSection({
       if (epoch !== identityEpoch.current || cancel.current) return;
       const report = await host.getStatus().catch(() => null);
       if (epoch !== identityEpoch.current || cancel.current) return;
+      if (liveStorage && storageHeld(liveStorage.lastError, liveStorage.state)) {
+        onHeld?.(liveStorage);
+        setError("Restore refused: " + liveStorage?.lastError + ". " + STORAGE_HOLD_NOTE);
+        return;
+      }
       const liveBoard = host.getConnectionStatus() === "connected" ? report?.board?.trim() || null : null;
       setConnectedBoard(liveBoard);
       const identity = matchBackupBoard(parsed.board, liveBoard);
@@ -218,7 +237,7 @@ export function BackupRestoreSection({
           benchActive: !!liveStorage?.benchActive,
           calibrationActive: !!liveStorage?.calibrationActive,
           backend: liveStorage?.backend,
-          lastError: liveStorage?.lastError,
+          state: liveStorage?.state, lastError: liveStorage?.lastError,
           backupBoard: parsed.board,
           connectedBoard: liveBoard,
           commandCount: live.commands.length,
@@ -240,15 +259,24 @@ export function BackupRestoreSection({
     } catch (e) {
       if (mounted.current) setError(e instanceof Error ? e.message : String(e));
     } finally {
-      if (mounted.current) {
-        setRunning(false);
-        setProgress("");
+      // Keep navigation and Save locked while the existing readback is in flight.
+      try {
+        if (mounted.current && epoch === identityEpoch.current) {
+          if (attempted) {
+            setProgress("Reading storage after restore…");
+            await refreshStorage(epoch);
+          } else if (cancel.current) {
+            setResult("Restore cancelled before any settings were sent. Select the backup again to recheck it.");
+          }
+        }
+      } finally {
+        if (mounted.current) {
+          setRunning(false);
+          setProgress("");
+        }
+        onRunningChangeRef.current?.(false);
       }
-      onRunningChangeRef.current?.(false);
-      if (!mounted.current) return;
-      if (!attempted || epoch !== identityEpoch.current) return;
-      await refreshStorage(epoch);
-      if (epoch !== identityEpoch.current) return;
+      if (!mounted.current || !attempted || epoch !== identityEpoch.current) return;
       onStorageChanged?.();
       await onRestored?.();
     }
@@ -282,18 +310,18 @@ export function BackupRestoreSection({
             Board: {parsed.board} · Firmware: {parsed.firmware} · Schema: {parsed.schema}
           </p>
           <p data-testid="backup-restore-count">
-            {plan!.commands.length === 0
+            {held || !liveStorage ? "Preview only. Restore is blocked." : plan!.commands.length === 0
               ? "This backup has 0 commands. There is nothing to apply."
               : `${plan!.commands.length} command${plan!.commands.length === 1 ? "" : "s"} will be sent.`}
           </p>
           <p className="muted" data-testid="backup-restore-cal-note">
-            {CALIBRATION_NOTE}
+            {held ? "Historical calibration is unverified." : CALIBRATION_NOTE}
           </p>
           <p className="muted" data-testid="backup-restore-kind-note">
             {DIFF_NOTE}
           </p>
           <p className="muted" data-testid="backup-restore-ram-note">
-            {RAM_NOTE}
+            {held ? STORAGE_HOLD_NOTE : !liveStorage ? "Current storage status is unknown." : RAM_NOTE}
           </p>
           <pre
             data-testid="backup-restore-commands"
@@ -309,6 +337,7 @@ export function BackupRestoreSection({
       {parsed && board && !checking && (
         <p data-testid="backup-restore-board" role={board.ok ? "status" : "alert"}>
           {board.reason}
+          {board.ok && held && <span> Board ID does not establish sensor frame compatibility.</span>}
           {board.ok && <span data-testid="backup-restore-match-limit"> A board ID match does not verify the physical revision, firmware compatibility or migration from another configurator.</span>}
         </p>
       )}
@@ -345,7 +374,7 @@ export function BackupRestoreSection({
           {error}
         </p>
       )}
-      {result && (
+      {result && !held && (
         <p role="status" data-testid="backup-restore-result">
           {result}
         </p>

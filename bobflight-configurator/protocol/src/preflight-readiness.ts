@@ -1,5 +1,6 @@
 /* Copyright 2026 Robert Leclercq
  * SPDX-License-Identifier: Apache-2.0 */
+import { storageHeld } from "./storage";
 /**
  * P7 Pre-Flight / Bring-Up Readiness: pure evaluator over read-only CLI replies.
  *
@@ -164,7 +165,7 @@ function checkSettings(status: Map<string, string> | null, storage: Map<string, 
   const ok = status?.get("settings_ok");
   const state = storage?.get("state");
   const lastError = storage?.get("last_error");
-  if (ok === "no") return row(id, label, "fail", "Saved settings failed to load at boot (settings_ok: no); the controller is running defaults.", { tabHint: "Check Storage, then Save" });
+  if (ok === "no") return row(id, label, "fail", "Settings are unverified (settings_ok: no).", { tabHint: "Check Storage" });
   if (state === "error" || (storage && storage.get("backend") === "unsupported"))
     return row(id, label, "fail", `Storage reports ${state ?? "?"} (last_error: ${lastError ?? "?"}).`, { tabHint: "Check Storage" });
   if (ok === "yes") return row(id, label, "pass", "Saved settings loaded (settings_ok: yes).");
@@ -174,8 +175,10 @@ function checkSettings(status: Map<string, string> | null, storage: Map<string, 
   return row(id, label, "unknown", PREFLIGHT_UNKNOWN_TEXT);
 }
 
+
 function checkUnsaved(storage: Map<string, string> | null): PreflightCheckRow {
   const id = "unsaved_changes", label = "Unsaved RAM changes";
+  if (storageHeld(storage?.get("last_error"), storage?.get("state"))) return row(id, label, "unknown", "Storage is held. RAM differences do not establish what is saved.", { tabHint: "Check Storage" });
   const dirty = storage?.get("dirty");
   if (dirty === "0") return row(id, label, "pass", "No unsaved changes (dirty: 0).");
   if (dirty === "1") return row(id, label, "warn", "Unsaved changes in RAM (dirty: 1). Save before unplugging, or they are lost.", { tabHint: "Save on the Storage panel" });

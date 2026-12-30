@@ -155,9 +155,10 @@ export function SensorsPage() {
       <nav aria-label="Sensor sections" className="sensor-actions">
         <a href="#sensor-live">Reported attitude</a>
         <a href="#sensor-mount">Mounting offsets</a>
-        <a href="#sensor-storage">Save, backup & restore</a>
+        <a href="#sensor-storage">Storage & restart status</a>
         <a href="#sensor-calibration">Calibration</a>
       </nav>
+      <p className="muted">Save to controller keeps applied settings. For backups and recovery, open Setup → Storage &amp; backups.</p>
       {commandError && <p role="alert">Command failed: {commandError}</p>}
 
       {snapshot?.cal_bench_relaxed && <p role="alert" style={{border:"2px solid currentColor",padding:"12px"}}>

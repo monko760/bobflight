@@ -866,7 +866,7 @@ async function main() {
       r.fw.replyOnce.set("storage", [r.fw.storageReply().replace("schema: 14", "schema: 13").replace(/stored_schema: [^\r]+\r\n/, "")]);
       r.render(<StoragePanel requiredScope="receiver_map" />);
       assert.ok(await waitFor(() => !!storageError()));
-      assert.equal(storageError(), "Firmware update needed: the controller reports storage schema 13; this Configurator needs storage schema 14. After the firmware update, saved schema 13 settings carry over and the next Save rewrites them as schema 14.");
+      assert.equal(storageError(), "Firmware update needed: the controller reports storage schema 13; this Configurator needs storage schema 14. Only compatible schema 13 settings can carry over. Corrected PX firmware does not migrate legacy records.");
       assert.ok(!/Fresh install/i.test(pageText()), "schema 13 is not a fresh install");
       assert.ok(isDisabled(button("Save to controller")));
       await r.done();
@@ -926,11 +926,11 @@ async function main() {
     assert.ok(!/unverified|Fresh install|could not be read/i.test(pageText()), pageText().slice(0, 400));
     await r.done();
   });
-  await test("N3 Rates tab: schema 13 firmware says 'Firmware update needed' (settings carry over), never 'Fresh install required'; Save disabled", async () => {
+  await test("N3 Rates tab: schema 13 firmware says 'Firmware update needed' (conditional carry-over), never 'Fresh install required'; Save disabled", async () => {
     const r = await rig();
     r.fw.replyOnce.set("storage", [r.fw.storageReply().replace("schema: 14", "schema: 13").replace(/stored_schema: [^\r]+\r\n/, "")]);
     r.render(<RatesPage />);
-    const want = "Firmware update needed: the controller reports storage schema 13; this Configurator needs storage schema 14. After the firmware update, saved schema 13 settings carry over and the next Save rewrites them as schema 14.";
+    const want = "Firmware update needed: the controller reports storage schema 13; this Configurator needs storage schema 14. Only compatible schema 13 settings can carry over. Corrected PX firmware does not migrate legacy records.";
     assert.ok(await waitFor(() => pageText().includes(want), 4000), pageText().slice(0, 400));
     assert.ok(!/Fresh install/i.test(pageText()), pageText().slice(0, 400));
     assert.ok(isDisabled(button("Save to controller")));
@@ -939,15 +939,15 @@ async function main() {
 
   // ---- N3 schema 14: stored_schema 13 carry-over + downgrade note, newer_settings ----------------
   await test("N3 StoragePanel: stored_schema 13 shows the carry-over line and the exact downgrade note; Save stays available and a Save clears both", async () => {
-    assert.equal(STORAGE_CARRY_OVER_TEXT, "Saved settings from schema 13 carry over; the next Save rewrites them as schema 14.");
-    assert.equal(STORAGE_DOWNGRADE_NOTE, "After this Save, older (schema 13) firmware would load the previous saved copy; after a second Save it would start from defaults. Back up with diff all first.");
+    assert.equal(STORAGE_CARRY_OVER_TEXT, "Compatible schema 13 settings can carry over. Corrected PX firmware holds legacy records for separate review.");
+    assert.equal(STORAGE_DOWNGRADE_NOTE, "Downgrade is unsupported. A schema number does not establish frame compatibility or authorize erasure.");
     const r = await rig({ storedSchema: "13" });
     r.fw.markDirty();
     r.render(<StoragePanel requiredScope="receiver_map" />);
     assert.ok(await waitFor(loaded), storageStatus());
     assert.match(r.fw.storageReply(), /\r\nstored_schema: 13\r\nstorage_end: 1\r\n$/, "mock reports stored_schema like the FW");
-    assert.equal(shown("storage-carry-over"), "Saved settings from schema 13 carry over; the next Save rewrites them as schema 14.");
-    assert.equal(shown("storage-downgrade-note"), "After this Save, older (schema 13) firmware would load the previous saved copy; after a second Save it would start from defaults. Back up with diff all first.");
+    assert.equal(shown("storage-carry-over"), "Compatible schema 13 settings can carry over. Corrected PX firmware holds legacy records for separate review.");
+    assert.equal(shown("storage-downgrade-note"), "Downgrade is unsupported. A schema number does not establish frame compatibility or authorize erasure.");
     assert.equal(byTestId("storage-downgrade-note")!.getAttribute("role"), "alert");
     assert.ok(!isDisabled(button("Save to controller")), "stored_schema 13 does not block Save");
     assert.equal(shown("storage-newer-settings"), null);
@@ -973,13 +973,13 @@ async function main() {
     }
   });
   await test("N3 StoragePanel: last_error newer_settings shows the exact newer-firmware text, no generic notice, Save disabled; the FW refuses a save anyway", async () => {
-    assert.equal(STORAGE_NEWER_SETTINGS_TEXT, "Settings were written by newer firmware. Update firmware to change them; Save is refused so nothing is lost.");
+    assert.equal(STORAGE_NEWER_SETTINGS_TEXT, "The controller reports a newer settings format. Compatibility is unverified. Save is unavailable.");
     const r = await rig({ newerSettings: true });
     r.render(<StoragePanel requiredScope="receiver_map" />);
     assert.ok(await waitFor(() => shown("storage-newer-settings") !== null, 4000), pageText().slice(0, 400));
-    assert.equal(shown("storage-newer-settings"), "Settings were written by newer firmware. Update firmware to change them; Save is refused so nothing is lost.");
+    assert.equal(shown("storage-newer-settings"), "The controller reports a newer settings format. Compatibility is unverified. Save is unavailable.");
     assert.equal(byTestId("storage-newer-settings")!.getAttribute("role"), "alert");
-    assert.match(storageStatus(), /^Controller flash · error · unsaved changes · generation /);
+    assert.equal(storageStatus(), "Storage held · newer_settings");
     assert.ok(!/Controller storage notice: newer_settings/.test(pageText()), "no generic notice for newer_settings");
     assert.equal(shown("storage-downgrade-note"), null);
     assert.ok(isDisabled(button("Save to controller")), "Save disabled");
@@ -1003,7 +1003,7 @@ async function main() {
     let refused = 0;
     r.host.runStorageSequence = async () => { refused++; throw new GateBusyError(); };
     render(false);
-    assert.ok(await waitFor(() => refused === STORAGE_BUSY_RETRIES + 1 && !isDisabled(button("Save to controller")), 6000));
+    assert.ok(await waitFor(() => refused === STORAGE_BUSY_RETRIES + 1 && /last known.*busy/i.test(warning()) && isDisabled(button("Save to controller")), 6000));
     assert.equal(r.fw.count("storage"), reads);
     assert.equal(storageStatus(), original);
     assert.equal(storageError(), null);
@@ -1020,6 +1020,7 @@ async function main() {
     assert.match(warning(), /last known/i);
     assert.ok(await waitFor(() => storageStatus().includes("· dirty ·") && !warning()));
     assert.match(reason(), /Unsaved controller settings/);
+    assert.ok(!isDisabled(button("Save to controller")), "fresh eligible storage restores Save");
     assert.ok(shown("accel-cal-saved-line"), "fresh storage details visible again");
     assert.equal(r.fw.count("storage"), reads + 1);
     assert.equal(r.fw.count("save"), 0);
@@ -1063,6 +1064,21 @@ async function main() {
       await r.done();
     });
   }
+
+  await test("Held record on fresh preflight blocks Save without a write", async () => {
+    const r = await rig();
+    r.render(<StoragePanel />);
+    assert.ok(await waitFor(loaded));
+    r.fw.state = "error";
+    r.fw.lastError = "frame_mismatch";
+    const mark = r.fw.log.length;
+    click("Save to controller");
+    assert.ok(await waitFor(() => !!storageError()));
+    assert.match(storageError()!, /frame_mismatch.*Save and restore are blocked/);
+    assert.deepEqual(r.fw.log.slice(mark), ["storage"]);
+    assert.ok(isDisabled(button("Save to controller")));
+    await r.done();
+  });
 
   await test("S5: a Save the FC answers 'verified' but whose read-back is not saved is an error (not shown as saved)", async () => {
     const r = await rig();

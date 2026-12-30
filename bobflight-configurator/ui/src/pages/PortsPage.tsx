@@ -20,10 +20,9 @@ export function PortsPage(){
          : "No local UART changes",
      ].join(" · ");
  return <div className="panel">
-  <PageStateHeader title="Ports" status={status}/>
+  <PageStateHeader title="Ports" status={status} actions={<button disabled={!q.connected||q.pending} onClick={()=>void q.execute()}>Refresh ports</button>}/>
   <StoragePanel revision={q.loadedAt} blocked={q.pending} onRestored={()=>void q.execute()}/><p>Remove propellers. USB remains the CLI connection; this version supports only the advertised CRSF receiver UARTs.</p>
  {!q.connected&&<p className="banner-warn">Connect your board first.</p>}{q.error&&<p role="alert" className="fail">{q.error}</p>}
- <button disabled={!q.connected||q.pending} onClick={()=>void q.execute()}>Refresh ports</button>
  {s&&<><p>{s.board} {s.source==='mock'?'— DEMO, no physical UARTs':''}</p><p>Last snapshot: {new Date(q.loadedAt).toLocaleTimeString()}. Armed: {s.armed?'yes':'no'}; motor bench: {s.benchActive?'active':'inactive'}.</p>
  <table><thead><tr><th>Port</th><th>TX pin</th><th>RX pin</th><th>Role</th></tr></thead><tbody>{s.ports.map(p=><tr key={p.id}><td>{p.label}</td><td>{p.txPin}</td><td>{p.rxPin}</td><td>{p.role}</td></tr>)}</tbody></table>
  <p><label>CRSF receiver UART <select aria-label="CRSF receiver UART" disabled={!editable} value={uart??0} onChange={e=>setUart(Number(e.target.value))}><option value={0} disabled>No receiver UART</option>{s.ports.filter(p=>p.id!==0).map(p=><option key={p.id} value={p.id} disabled={!p.selectable}>{p.label}</option>)}</select></label>{' '}<button disabled={!editable||uart===null||!s.ports.some(p=>p.id===uart&&p.selectable)} onClick={()=>void apply()}>Apply UART</button></p></>}

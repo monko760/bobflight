@@ -78,6 +78,11 @@ test('2 unsaved RAM changes: clean pass, dirty warn with save reminder, missing 
   const d = row(p.evaluatePreflightReadiness(all({ storage: { dirty: '1', state: 'dirty' } })), 'unsaved_changes');
   assert.equal(d.status, 'warn');
   assert.match(d.summary, /Save before unplugging/);
+  for (const dirty of ['0', '1']) {
+    const held = row(p.evaluatePreflightReadiness(all({ storage: { dirty, state: 'error', last_error: 'frame_mismatch' } })), 'unsaved_changes');
+    assert.equal(held.status, 'unknown');
+    assert.doesNotMatch(held.summary, /Save before unplugging/);
+  }
   assert.equal(row(p.evaluatePreflightReadiness({ ...all(), storage: null }), 'unsaved_changes').status, 'unknown');
 });
 

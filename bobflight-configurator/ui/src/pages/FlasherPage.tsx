@@ -796,7 +796,7 @@ export function FlasherPage({ onBusyChange }: { onBusyChange?: (busy: boolean) =
         Stepwise firmware flashing via ST ROM USB DFU (VID 0x0483 / PID 0xDF11).{" "}
         {fullChipErase
           ? "Full chip erase clears all main flash sectors before programming and verified readback. All existing firmware and saved settings will be erased."
-          : "Only sectors touched by the image are erased. Saved settings may persist or reset. Incompatible settings require a fresh install using Full chip erase. Back up first and verify after reconnecting."}
+          : "Only sectors touched by the image are erased. Saved settings may persist or reset. Incompatible settings require separate recovery review. A fresh_install_required message does not authorize erasing settings."}
       </p>
 
       {!FLASH_CAPABILITIES.supportsCliFlash && (

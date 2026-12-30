@@ -14,6 +14,7 @@ import { fileURLToPath } from "node:url";
 import { flushSync } from "react-dom";
 import { createRoot, type Root } from "react-dom/client";
 import { installFakeDom, type FakeElement } from "./fixtures/fakeDom";
+import { phaseSamples } from "../src/filters/gyroPhase";
 import { FiltersPage, LPF_RANGE_HINT } from "../src/pages/FiltersPage";
 import { MockBobFlightHost } from "../src/protocol/mockHost";
 import { DISCARD_EDITS_MESSAGE } from "../src/filters/gyroNotch";
@@ -87,6 +88,7 @@ const storageReply = (schema: number, dirty: boolean) => ["storage_api: 1", "bac
   "generation: 2", "last_error: none", `scope: ${schema === 14 ? STORAGE_SCOPE_V14 : "unsupported"}`, "armed: 0", "bench_active: 0", "calibration_active: 0", "flight_enabled: 0", ...(schema === 14 ? ["accel_cal_saved: no", "stored_schema: 14"] : []), "storage_end: 1"].join("\r\n") + "\r\n";
 
 interface RigOpts {
+  gyroLpf?: string | null;
   /** Replace the FC's `filters` reply (e.g. an unknown or malformed token). */
   filters?: string | Error;
   badCentre?: boolean;
@@ -106,7 +108,13 @@ async function rig(scenario: GyroNotchMockScenario, o: RigOpts = {}) {
   const host = {
     getConnectionStatus: () => mock.getConnectionStatus(),
     onLine: (fn: (l: string) => void) => mock.onLine(fn),
-    getAllSettings: async () => { ops.push("getAll"); return mock.getAllSettings(); },
+    getAllSettings: async () => {
+      ops.push("getAll");
+      const all: Record<string, string> = { ...await mock.getAllSettings() };
+      if (o.gyroLpf === null) delete all.gyro_lpf_hz;
+      else if (o.gyroLpf !== undefined) all.gyro_lpf_hz = o.gyroLpf;
+      return all;
+    },
     getSetting: async (key: SettingsKey) => {
       ops.push(`get ${key}`);
       if (o.badCentre && key === "gyro_notch1_hz") return { key, value: "malformed" };
@@ -150,6 +158,120 @@ const only = process.env.ONLY;
 async function test(name: string, fn: () => Promise<void>) { if (only && !name.includes(only)) return; await fn(); passed++; console.log(`PASS ${name}`); }
 
 async function main() {
+  await test("gyro LPF phase model matches five independent BobFlight sinusoid fixtures in samples", async () => {
+    // Offline primitive only. Unit interval, normalized cutoff 1/16.
+    const expected = [2.058154624857094, 1.9195409447404006, 1.548471480425886, 0.9486687741270186, 0.3795576318782014];
+    for (const [i, bin] of [1, 2, 4, 8, 16].entries()) {
+      const got = phaseSamples(1 / 16, 1, bin / 64);
+      assert.ok(got !== null && Math.abs(got - expected[i]) < 1e-5);
+    }
+    for (const n of [0, -1, 0.5, 1, NaN, Infinity]) {
+      assert.equal(phaseSamples(1 / 16, 1, n), null);
+      assert.equal(phaseSamples(n, 1, 1 / 16), null);
+    }
+    assert.equal(phaseSamples(1 / 16, 0, 1 / 16), null);
+  });
+
+  const graph = () => container.findAll(e => e.getAttribute("class") === "gyro-delay")[0];
+  const slider = () => byTag("INPUT").find(e => e.getAttribute("aria-label") === "Signal frequency");
+  await test("local frequency cursor changes only the gyro LPF readout, never settings or requests", async () => {
+    const t = await rig("ok");
+    assert.ok(await waitFor(() => !!slider()));
+    const before = t.ops.slice();
+    assert.match(visibleText(graph()), /Estimated gyro LPF phase delay/);
+    assert.match(visibleText(graph()), /Total controller response delay Unavailable/);
+    assert.ok(isDisabled(button("Save")));
+    await type(slider()!, "125");
+    assert.match(slider()!.getAttribute("aria-valuetext")!, /^125 Hz/);
+    assert.ok(isDisabled(button("Save")));
+    await type(input("gyro_lpf_hz"), "240");
+    assert.match(visibleText(graph()), /Local draft · 240 Hz/);
+    assert.match(visibleText(graph()), /Last reported · 320 Hz/);
+    await type(input("gyro_lpf_hz"), "");
+    assert.match(visibleText(graph()), /Draft estimate unavailable/);
+    assert.doesNotMatch(visibleText(graph()), /Local draft ·/);
+    assert.deepEqual(t.ops, before);
+    await t.done();
+  });
+
+  await test("gyro LPF chart withholds estimates on unusable inputs and inconsistent reports", async () => {
+    const valid = report({ hz: "8000" });
+    const cases: RigOpts[] = [
+      { gyroLpf: null }, { gyroLpf: "" }, { gyroLpf: "0" }, { gyroLpf: "5" },
+      { filters: report({ hz: "0" }) }, { filters: report({ hz: "4OOO" }) },
+      { filters: report({ hz: "4000" }) }, // conflicts with the independent 8000 Hz RPM mock
+      { filters: valid.replace("filters_sample_hz: 8000", "") },
+      { filters: valid.replace("filters_end", "filters_sample_hz: 8000\r\nfilters_end") },
+      { filters: valid.replace("filters_end", "filters_sample_hz: ??? ???\r\nfilters_end") },
+    ];
+    for (const fixture of cases) {
+      const t = await rig("ok", fixture);
+      assert.ok(await waitFor(() => t.ops.includes("rpm_filter")));
+      assert.equal(slider(), undefined);
+      assert.match(visibleText(graph()), /Estimate unavailable/);
+      assert.equal(t.ops.filter(op => op === "filters").length, 1);
+      await t.done();
+    }
+  });
+
+  await test("missing LPF is unavailable until edited, then an empty draft gets a validation hint", async () => {
+    const t = await rig("ok", { gyroLpf: null });
+    const field = input("gyro_lpf_hz");
+    const before = t.ops.slice();
+    assert.equal(field.value, "");
+    assert.ok(!isDisabled(field));
+    assert.equal(field.getAttribute("aria-describedby"), "gyro_lpf_hz-read");
+    assert.notEqual(field.getAttribute("aria-invalid"), "true");
+    assert.match(visibleText(container), /Controller value unavailable/);
+    assert.doesNotMatch(visibleText(container), /enter a number/);
+    assert.ok(isDisabled(button("Save")));
+    await type(field, "125");
+    assert.match(visibleText(container), /Controller value unavailable · Local edit/);
+    await type(field, "");
+    assert.match(visibleText(container), /enter a number/);
+    assert.equal(field.getAttribute("aria-invalid"), "true");
+    assert.ok(isDisabled(button("Save")));
+    assert.deepEqual(t.ops, before);
+    await click(button("Reload"));
+    await t.rereadAfter(before.length - 1, "reload");
+    assert.doesNotMatch(visibleText(container), /enter a number/);
+    assert.notEqual(input("gyro_lpf_hz").getAttribute("aria-invalid"), "true");
+    await t.done();
+  });
+
+  await test("explicit zero is configured off, local edits do not overwrite the last LPF read", async () => {
+    const t = await rig("ok", { gyroLpf: "0" });
+    const before = t.ops.slice();
+    const field = input("gyro_lpf_hz");
+    assert.equal(field.value, "0");
+    assert.match(visibleText(container), /Last read · 0 Hz \(configured off\)/);
+    assert.match(visibleText(container), /Effective cutoffs are not reported/);
+    await type(field, "150");
+    assert.match(visibleText(container), /Last read · 0 Hz \(configured off\) · Local edit/);
+    await type(field, "0");
+    assert.doesNotMatch(visibleText(container), /configured off\) · Local edit/);
+    assert.deepEqual(t.ops, before);
+    await t.done();
+  });
+
+  await test("manual sample rate is its own report field, with unknown and partial on missing or malformed values", async () => {
+    const valid = report({ hz: "4000", a1: "yes", r1: "ok" });
+    for (const filters of [valid, valid.replace("filters_sample_hz: 4000", ""), valid.replace("4000", "4OOO")]) {
+      const t = await rig("ok", { filters });
+      const text = visibleText(container);
+      if (filters === valid) assert.match(text, /Reported sample rate · 4000 Hz/);
+      else {
+        assert.match(text, /Reported sample rate · unknown/);
+        assert.match(text, /Partial report/);
+        assert.doesNotMatch(text, /Settings loaded/);
+      }
+      assert.equal(cell(1, "Active"), "yes");
+      assert.equal(cell(1, "Reason"), "ok");
+      assert.equal(t.ops.filter(op => op === "filters").length, 1);
+      await t.done();
+    }
+  });
+
   await test("each notch mock: visible Active/Reason cells in tr[data-notch] are the FC tokens (C1/C2)", async () => {
     const expected: Record<GyroNotchMockScenario, { a: string; r: string; center: string }> = {
       off: { a: "no", r: "off", center: "" }, ok: { a: "yes", r: "ok", center: "200" }, "above-nyquist": { a: "no", r: "above-nyquist", center: "600" },
@@ -384,6 +506,7 @@ async function main() {
     assert.ok(byTag("INPUT").every(isDisabled));
     const text = visibleText(container);
     assert.doesNotMatch(text, /Settings loaded|No local edits|Unsaved edits/);
+    assert.doesNotMatch(text, /Last read ·|Reported sample rate ·|Last requested harmonics ·|Controller value unavailable/);
     assert.match(text, /Disconnected\. Filter settings are not loaded/);
     assert.doesNotMatch(text, /using local mockSettingsApi fallback/);
     assert.doesNotMatch(text, /demo memory/);
