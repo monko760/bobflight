@@ -271,8 +271,10 @@ async function main() {
     assert.match(setup, /<div className="k">Applied at boot<\/div>\s*<div className="v">\{connected \? loopSelector\.bootDisplay : LOOP_RATE_SETTING_UNKNOWN\}<\/div>/);
     assert.match(source("../../protocol/src/loop-rate-setting.ts"), /const boot = report\?\.bootSettingHz \?\? null;/, "boot row sourced from loop_rate_boot_setting_hz");
     assert.match(source("../src/pages/SetupPage.tsx"), /^\/\* Copyright 2026 Robert Leclercq — SPDX-License-Identifier: Apache-2\.0 \*\//, "N8: SPDX header");
-    for (const action of ["selectLoopRate(host, loopSetting, value)", "saveLoopRate(host, loopSetting)", "readLoopRateSetting(host)"])
-      assert.ok(setup.includes(`runLoopRateAction(() => ${action})`), action);
+    for (const action of ["selectLoopRate(host, loopSetting, value)", "saveLoopRate(host, loopSetting)"])
+      assert.ok(setup.includes(`runLoopRateAction(() => ${action}, true)`), action);
+    assert.match(setup, /onClick=\{\(\) => void runLoopRateAction\(\(\) => readLoopRateSetting\(host\)\)\}\s*>\s*Re-read loop rate\s*<\/button>/,
+      "manual Re-read loop rate must stay read-only");
     const run = setup.slice(setup.indexOf("async function runLoopRateAction"), setup.indexOf("useEffect(", setup.indexOf("async function runLoopRateAction")));
     assert.match(run, /setBusy\(true\);[\s\S]*await pauseLoopPoll\(\);[\s\S]*setBusy\(false\)/, "selector actions pause the poll and hold busy");
     assert.match(ctl, /await host\.saveSettings\(\)/, "persists through the existing verified save flow");
