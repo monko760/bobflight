@@ -55,9 +55,13 @@ export function NorReport() {
   return (
     <details>
       <summary>Inspect a saved NOR flash report</summary>
-      <p>Offline copy only. Source and age unknown. This does not check the connected board or enable recording.</p>
+      <p>
+        Use one complete reply saved or copied from the Configurator CLI for the read-only <code>flash_info</code> command.
+        The console can show lines from earlier sessions after reconnecting. The report’s source and age are unverified.
+      </p>
+      <p>Offline copy only. This does not check the connected board or enable recording.</p>
       <label>
-        Paste one flash_info reply from flash_probe_api through flash_info_end
+        Paste all lines from <code>flash_probe_api: 1</code> through <code>flash_info_end: 1</code>
         <textarea data-testid="nor-input" rows={5} style={{ width: '100%' }} spellCheck={false}
           value={input} onChange={e => setInput(e.currentTarget.value)} />
       </label>

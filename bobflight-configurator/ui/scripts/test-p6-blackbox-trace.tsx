@@ -594,6 +594,10 @@ async function main() {
 
   await test("pasted NOR reports stay offline and clear stale identity on invalid input", async () => {
     const page = await mountDisconnected();
+    const guidance = container.textContent ?? "";
+    assert.match(guidance, /complete reply saved or copied from the Configurator CLI.*read-only flash_info/);
+    assert.match(guidance, /earlier sessions after reconnecting.*source and age are unverified/);
+    assert.match(guidance, /flash_probe_api: 1 through flash_info_end: 1/);
     const paste = (value: string) => {
       flushSync(() => reactProps(byTestId("nor-input")!).onChange({ currentTarget: { value } }));
       return shown("nor-result") ?? "";
