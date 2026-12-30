@@ -18,7 +18,7 @@ import { MockBobFlightHost } from "../src/protocol/mockHost";
 import { parseStatus, shouldDisableArm, statusArmRefusal } from "../src/protocol/parseStatus";
 import type { CliCommand } from "../src/protocol/types";
 
-const BANNER = "Saved settings failed to load at boot. The controller is running defaults and arming is blocked (settings-not-loaded). Check Storage for last_error and Save verified settings, or update firmware if settings were written by newer firmware.";
+const BANNER = "Settings are unverified and arming is blocked (settings-not-loaded). Check the storage report before deciding how to recover.";
 const REFUSAL_TEXT = "Saved settings failed to load at boot; controller is running defaults. Check Storage and Save (or update firmware) before arming.";
 
 const { container } = installFakeDom();

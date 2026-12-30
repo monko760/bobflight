@@ -205,6 +205,13 @@ try {
   // A failed save is never retried automatically. Simulate a separate connection.
   await host.disconnect();
   await connect();
+  await until(()=>!!get('storage-hold'),'unresolved error on reconnect');
+  assert.ok(blocked(save()));
+  assert.equal(fw.count('save'),1);
+  await host.disconnect();
+  fw.state='dirty';
+  fw.lastError='none';
+  await connect();
   await until(()=>!blocked(save()) && value('active-0')==='0°','after failed save');
   assert.equal(fw.count('save'),1);
   fire(save(),'onClick');

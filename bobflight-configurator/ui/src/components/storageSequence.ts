@@ -24,6 +24,7 @@
  * - Errors keep the controller's own line verbatim; the busy case gets plain
  *   wording plus the raw refusal as a visible detail.
  */
+import { storageHeld, STORAGE_HOLD_NOTE } from "@bobflight/protocol";
 import { parseStorage, parseConfigurationExport, canSaveStorage, isVerifiedFlashSave, StorageReplyError, type StorageSnapshot,
   isGateBusy, isGateNotSent, gateErrorCode, type GatePriority } from "../protocol";
 import type { CliCommand, HostCallOptions, StorageSequenceCommand } from "../protocol/types";
@@ -89,11 +90,15 @@ export async function readStorage(send: StorageSend): Promise<StorageResult> {
 /** `storage` (save allowed?) -> `save` (verified?) -> `storage` (saved, clean?). */
 export async function saveSequence(send: StorageSend, requiredScope?: string): Promise<StorageResult> {
   const before = await loadSequence(send);
+  if (storageHeld(before.lastError, before.state)) throw Error(before.lastError + ". " + STORAGE_HOLD_NOTE);
   if (!canSaveStorage(before, true, false) || (requiredScope && !before.scope.split(",").includes(requiredScope)))
     throw Error("Flash save unavailable: disarm, stop motors and calibration, and connect firmware that reports controller flash storage. Nothing was saved.");
   const reply = await send("save");
+  const reason = /^save failed: ([a-z_]+)$/.exec(reply.trim())?.[1];
+  if (storageHeld(reason)) throw new StorageControllerError(STORAGE_HOLD_NOTE, reply.trim());
   if (!isVerifiedFlashSave(reply)) throw new StorageControllerError("The controller did not confirm the save. Your settings may not be stored.", reply.trim());
   const read = await readStorage(send), after = read.snapshot;
+  if (storageHeld(after.lastError, after.state)) throw new StorageControllerError(STORAGE_HOLD_NOTE, after.lastError);
   if (after.backend !== "flash" || after.state !== "saved" || after.dirty)
     throw new StorageControllerError("The controller replied “saved” but its storage status does not read back as saved.", `state: ${after.state} · dirty: ${after.dirty ? 1 : 0} · backend: ${after.backend}`);
   return read;

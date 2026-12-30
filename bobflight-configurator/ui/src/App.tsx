@@ -68,7 +68,7 @@ const GATED_TABS: ReadonlySet<Tab> = new Set([
 
 /** F2 (Audit 2) banner, frozen by the Config Lead: shown on every tab. */
 export const SETTINGS_NOT_LOADED_BANNER =
-  "Saved settings failed to load at boot. The controller is running defaults and arming is blocked (settings-not-loaded). Check Storage for last_error and Save verified settings, or update firmware if settings were written by newer firmware.";
+  "Settings are unverified and arming is blocked (settings-not-loaded). Check the storage report before deciding how to recover.";
 
 export function Shell() {
   const dock = useActionDock();

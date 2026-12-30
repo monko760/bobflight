@@ -4,10 +4,10 @@ const {loadUiTs}=require('./load-ui-ts.cjs');
 function storage(schema=14,scope=p.STORAGE_SCOPE_V14,stored='14'){return `storage_api: 1\nbackend: flash\nschema: ${schema}\nstate: saved\ndirty: 0\ngeneration: 2\nlast_error: none\nscope: ${scope}\narmed: 0\nbench_active: 0\ncalibration_active: 0\nflight_enabled: 0\naccel_cal_saved: no\nstored_schema: ${stored}\nstorage_end: 1\n`;}
 const current=p.parseStorage(storage());assert.equal(current.schema,14);assert.equal(current.storedSchema,'14');assert.equal(p.STORAGE_PAYLOAD_BYTES_V13,256);assert(p.canSaveStorage(current,true,false));
 for(let v=1;v<13;v++)assert.throws(()=>p.parseStorage(storage(v)),/Fresh install/);
-// N3: schema 13 firmware is a firmware update (settings carry over after the update), never 'Fresh install required'.
+// N3: schema 13 firmware is a firmware update (only compatible settings may carry over), never 'Fresh install required'.
 {let err;try{p.parseStorage(storage(13,p.STORAGE_SCOPE_V13));}catch(e){err=e;}assert(err instanceof p.StorageFirmwareUpdateError,String(err));assert.doesNotMatch(err.message,/Fresh install/i);
- assert.equal(p.STORAGE_FIRMWARE_UPDATE_TEXT,'After the firmware update, saved schema 13 settings carry over and the next Save rewrites them as schema 14.');
- assert.equal(err.message,'Firmware update needed: the controller reports storage schema 13; this Configurator needs storage schema 14. After the firmware update, saved schema 13 settings carry over and the next Save rewrites them as schema 14.');}
+ assert.equal(p.STORAGE_FIRMWARE_UPDATE_TEXT,'Only compatible schema 13 settings can carry over. Corrected PX firmware does not migrate legacy records.');
+ assert.equal(err.message,'Firmware update needed: the controller reports storage schema 13; this Configurator needs storage schema 14. Only compatible schema 13 settings can carry over. Corrected PX firmware does not migrate legacy records.');}
 // N3 stored_schema 13 (migrated, not yet rewritten) is a normal saved snapshot; Save stays available.
 {const migrated=p.parseStorage(storage(14,p.STORAGE_SCOPE_V14,'13'));assert.equal(migrated.storedSchema,'13');assert(p.canSaveStorage(migrated,true,false));}
 // newer_settings: error state over a schema 14 record, Save refused; any other pairing is contradictory.
@@ -19,8 +19,8 @@ for(let v=1;v<13;v++)assert.throws(()=>p.parseStorage(storage(v)),/Fresh install
  assert.equal(p.parseStorage(storage(14,p.STORAGE_SCOPE_V14,'none').replace('state: saved','state: defaults').replace('dirty: 0','dirty: 1')).storedSchema,'none');
  for(const v of ['12','15','','14 ','NONE'])assert.throws(()=>p.parseStorage(storage(14,p.STORAGE_SCOPE_V14,v)),/stored_schema/);
  assert.throws(()=>p.parseStorage(storage().replace('stored_schema: 14\n','')),/missing stored_schema/);}
-assert.equal(p.STORAGE_DOWNGRADE_NOTE,'After this Save, older (schema 13) firmware would load the previous saved copy; after a second Save it would start from defaults. Back up with diff all first.');
-assert.equal(p.STORAGE_NEWER_SETTINGS_TEXT,'Settings were written by newer firmware. Update firmware to change them; Save is refused so nothing is lost.');
+assert.equal(p.STORAGE_DOWNGRADE_NOTE,'Downgrade is unsupported. A schema number does not establish frame compatibility or authorize erasure.');
+assert.equal(p.STORAGE_NEWER_SETTINGS_TEXT,'The controller reports a newer settings format. Compatibility is unverified. Save is unavailable.');
 // F5: a newer schema or a scope/parse mismatch is an unreadable reply (raw kept), never 'Fresh install required'.
 for(const bad of [storage(15),storage(14,'pid_rates'),storage(14).replace('backend: flash','backend: eeprom'),storage(14).replace('storage_end: 1\n',''),'garbage\n']){let err;try{p.parseStorage(bad);}catch(e){err=e;}assert(err instanceof p.StorageReplyError,String(err));assert.match(err.message,/^Storage reply could not be read: /);assert.doesNotMatch(err.message,/Fresh install/i);assert.equal(err.raw,bad);}
 for(const flag of ['armed','benchActive','calibrationActive'])assert(!p.canSaveStorage({...current,[flag]:true},true,false));
