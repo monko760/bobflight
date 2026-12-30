@@ -11,14 +11,26 @@ uint32_t loop_rate_setting_default_hz(void)
     return loop_rate_board_fast(board_get()) ? LOOP_RATE_SETTING_4K : LOOP_RATE_SETTING_1K;
 }
 
+/* Only these requests have a lossless legacy encoding. Never infer a pair
+ * from an arbitrary integer divider or include the guard-only 4000/2000. */
+static uint32_t requested_gyro_hz(uint32_t hz)
+{
+    switch (hz) {
+    case LOOP_RATE_SETTING_1K: return LOOP_RATE_LEGACY_GYRO_HZ;
+    case LOOP_RATE_SETTING_4K:
+    case LOOP_RATE_SETTING_8K: return LOOP_RATE_FAST_GYRO_HZ;
+    default: return 0u;
+    }
+}
+
 bool loop_rate_setting_allowed(uint32_t hz)
 {
-    return hz == LOOP_RATE_SETTING_1K || hz == LOOP_RATE_SETTING_4K || hz == LOOP_RATE_SETTING_8K;
+    return requested_gyro_hz(hz) != 0u;
 }
 
 bool loop_rate_setting_wants_8k_gyro(uint32_t hz)
 {
-    return hz == LOOP_RATE_SETTING_4K || hz == LOOP_RATE_SETTING_8K;
+    return requested_gyro_hz(hz) == LOOP_RATE_FAST_GYRO_HZ;
 }
 
 const char *loop_rate_setting_unsupported_reason(uint32_t hz)
@@ -27,6 +39,22 @@ const char *loop_rate_setting_unsupported_reason(uint32_t hz)
     if (loop_rate_setting_wants_8k_gyro(hz) && !loop_rate_board_fast(board_get()))
         return "board-has-no-8k-gyro-path";
     return NULL;
+}
+
+bool loop_rate_request_decode(uint32_t setting_hz, loop_rate_request_t *out)
+{
+    if (!out || loop_rate_setting_unsupported_reason(setting_hz)) return false;
+    *out = (loop_rate_request_t){requested_gyro_hz(setting_hz), setting_hz};
+    return true;
+}
+
+bool loop_rate_request_encode(loop_rate_request_t request, uint32_t *setting_hz)
+{
+    loop_rate_request_t canonical;
+    if (!setting_hz || !loop_rate_request_decode(request.pid_hz, &canonical) ||
+        canonical.gyro_task_hz != request.gyro_task_hz) return false;
+    *setting_hz = canonical.pid_hz;
+    return true;
 }
 
 bool loop_rate_setting_parse(const char *text, uint32_t *out)

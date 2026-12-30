@@ -56,7 +56,40 @@ static void fast_board(void){
  high_res=true;bidir=false;cap_failed=false;kbps=300;gyro_ok=true;arm=ARM_DISARMED;gyro_cost=pid_cost=0;
  loop_rate_setting_defaults();
 }
+static int request_roundtrips(void)
+{
+ const uint32_t rates[]={1000,4000,8000};
+ for(unsigned fast=0;fast<2;fast++){
+  fast_board();
+  if(!fast){
+   strcpy(board.board_id,"matek_f722_px");strcpy(board.mcu_family,"STM32F722");board.gyro_spi_bus=1;
+  }
+  for(unsigned i=0;i<3;i++)for(unsigned j=0;j<3;j++){
+   loop_rate_request_t pair={rates[i],rates[j]},decoded={11,22};
+   uint32_t word=33;
+   bool expected=(i==0&&j==0)||(fast&&i==2&&j!=0);
+   CHECK(loop_rate_request_encode(pair,&word)==expected);
+   if(!expected){CHECK(word==33);continue;}
+   CHECK(word==pair.pid_hz&&loop_rate_request_decode(word,&decoded));
+   CHECK(decoded.gyro_task_hz==pair.gyro_task_hz&&decoded.pid_hz==pair.pid_hz);
+   loop_rate_t ladder[LOOP_RATE_LADDER_MAX];
+   CHECK(loop_rate_ladder(word,ladder)>0);
+   CHECK(ladder[0].gyro_hz==pair.gyro_task_hz&&ladder[0].pid_denom*pair.pid_hz==pair.gyro_task_hz);
+  }
+  const uint32_t invalid[]={0,2000,UINT32_MAX,4000,8000};
+  for(unsigned i=0;i<(fast?3u:5u);i++){
+   loop_rate_request_t out={11,22};
+   CHECK(!loop_rate_request_decode(invalid[i],&out)&&out.gyro_task_hz==11&&out.pid_hz==22);
+  }
+  uint32_t word=33;
+  CHECK(!loop_rate_request_encode((loop_rate_request_t){4000,2000},&word)&&word==33);
+  CHECK(!loop_rate_request_decode(1000,NULL)&&!loop_rate_request_encode((loop_rate_request_t){1000,1000},NULL));
+  CHECK(loop_rate_setting_get()==(fast?4000u:1000u));
+ }
+ return 0;
+}
 int main(void){
+ CHECK(request_roundtrips()==0);
  const scheduler_stats_t *s=scheduler_stats();
  /* --- Setting parse / board support (loop_rate_hz: exactly 1000|4000|8000). --- */
  {uint32_t v=0;const char *bad[]={"2000","4000.0"," 4000","+4000","04000","4e3","","8000 ","16000","0","1000x"};
@@ -215,7 +248,7 @@ int main(void){
  fast_board();loop_rate_init();out[0]=0;cmd_loop_rate();
  CHECK(strstr(out,"loop_rate_api: 1\r\nloop_rate_setting_hz: 4000\r\nloop_rate_boot_setting_hz: 4000\r\nloop_rate_pending_reboot: 0\r\n"));
  CHECK(strstr(out,"loop_rate_profile: 8000/2\r\nloop_rate_active: 8000/2\r\nloop_rate_reason: setting\r\n"));
- CHECK(strstr(out,"loop_rate_gyro_odr_hz: 8000\r\nloop_rate_gyro_spi_hz: 13500000\r\nloop_rate_end: 1\r\n"));
+ CHECK(strstr(out,"loop_rate_gyro_odr_hz: 8000\r\nloop_rate_gyro_spi_hz: 13500000\r\nloop_rate_pairs: 1000:1000,8000:4000,8000:8000\r\nloop_rate_end: 1\r\n"));
  /* uint64 overruns print in full. */
  {scheduler_stats_t *w=(scheduler_stats_t*)s;w->overruns=18446744073709551615ull;}
  CHECK(strstr(status_lines(),"loop_overruns: 18446744073709551615\r\n"));

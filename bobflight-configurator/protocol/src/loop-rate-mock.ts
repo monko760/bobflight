@@ -151,7 +151,11 @@ export class MockLoopRateSetting {
         `loop_rate_guard_level: ${policy.guard}`,
         // tmotor_f7_v2 host build reports no gyro ODR/SPI clock (0); Kakute models the hardware path.
         `loop_rate_gyro_odr_hz: ${!board.has8k ? 0 : fast ? 8000 : 1000}`,
-        `loop_rate_gyro_spi_hz: ${!board.has8k ? 0 : fast ? 13500000 : 843750}`, "loop_rate_end: 1",
+        `loop_rate_gyro_spi_hz: ${!board.has8k ? 0 : fast ? 13500000 : 843750}`,
+        ...(this.scenario() === "bidir-older-fc" ? [] : [
+          board.has8k ? "loop_rate_pairs: 1000:1000,8000:4000,8000:8000" : "loop_rate_pairs: 1000:1000",
+        ]),
+        "loop_rate_end: 1",
       ].join("\r\n") + "\r\n";
     }
     return null;

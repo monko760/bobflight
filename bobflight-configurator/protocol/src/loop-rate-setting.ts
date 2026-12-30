@@ -82,6 +82,8 @@ export function parseLoopRateSetReply(raw: string, requested: LoopRateOption): L
 
 /** Framed `loop_rate` report. Any field that is absent, duplicated or malformed is null (unknown). */
 export interface LoopRateReport {
+  /** Optional API 1 capability, keyed by PID request with its linked gyro task rate. */
+  gyroByPid?: Partial<Record<LoopRateOption, LoopRateOption>>;
   settingHz: LoopRateOption | null;
   bootSettingHz: LoopRateOption | null;
   pendingReboot: boolean | null;
@@ -103,9 +105,22 @@ export function parseLoopRateReport(raw: string): LoopRateReport | null {
   const get = (k: string, re: RegExp): string | null => { const v = seen.get(k); return v === undefined || dup.has(k) || !re.test(v) ? null : v; };
   const option = (k: string): LoopRateOption | null => { const v = get(k, /^\d+$/); return isLoopRateOption(v) ? v : null; };
   const pending = get("loop_rate_pending_reboot", /^[01]$/);
+  // Legacy and incomplete reports stay readable. Never infer capability from a
+  // running rate, sensor ODR, board name or successful setting read.
+  const pairs = get("loop_rate_pairs", /^1000:1000(?:,8000:4000)?(?:,8000:8000)?$/);
+  const setting = option("loop_rate_setting_hz");
+  const boot = option("loop_rate_boot_setting_hz");
+  const gyroByPid: Partial<Record<LoopRateOption, LoopRateOption>> = { "1000": "1000" };
+  if (pairs?.includes("8000:4000")) gyroByPid["4000"] = "8000";
+  if (pairs?.includes("8000:8000")) gyroByPid["8000"] = "8000";
+  const consistent = pairs && ls[0] === "loop_rate_api: 1" &&
+    ["api", "pairs", "end", "setting_hz", "boot_setting_hz", "pending_reboot"].every(
+      key => ls.filter(line => line.startsWith("loop_rate_" + key + ":")).length === 1) &&
+    setting && boot && gyroByPid[setting] && gyroByPid[boot] && pending === (setting === boot ? "0" : "1");
   return {
-    settingHz: option("loop_rate_setting_hz"),
-    bootSettingHz: option("loop_rate_boot_setting_hz"),
+    ...(consistent ? { gyroByPid } : {}),
+    settingHz: setting,
+    bootSettingHz: boot,
     pendingReboot: pending === null ? null : pending === "1",
     profile: get("loop_rate_profile", /^[1-9]\d*\/[1-9]\d*$/),
     active: get("loop_rate_active", /^[1-9]\d*\/[1-9]\d*$/),
