@@ -168,9 +168,9 @@ async function main() {
 
   await test("Clockwork distinguishes status age, scheduler counts and unknown measurements", async () => {
     const root = createRoot(container as never);
-    function show(actual: string, paused = false, connected = true) {
+    function show(actual: string, stale = false, connected = true) {
       const raw = `loop_target_hz: 1000\r\nloop_actual_hz: ${actual}\r\nloop_overruns: 0\r\n`;
-      flushSync(() => root.render(<Clockwork connected={connected} paused={paused} poll={{ raw, error: "" }}
+      flushSync(() => root.render(<Clockwork connected={connected} stale={stale} poll={{ raw, error: "" }}
         loop={loopRateView(parseLoopStatus(raw))} report={null} settingError={false} />));
       return card("Scheduler cascades (Hz)");
     }
@@ -189,6 +189,97 @@ async function main() {
       root.unmount();
     }
   });
+  for (const failSetting of [false, true]) {
+    await test("Setup waits for the initial setting read before polling, including failure=" + failSetting, async () => {
+      const { sent, mock, context } = await rig();
+      const root = createRoot(container as never);
+      if (failSetting) {
+        const send = mock.sendCommand.bind(mock);
+        mock.sendCommand = async cmd => {
+          if (cmd === "get loop_rate_hz") throw Error("synthetic setting failure");
+          return send(cmd);
+        };
+      }
+      try {
+        context.postFlashGate = true;
+        openSetup(root);
+        assert.deepEqual(sent, []);
+        context.postFlashGate = false;
+        openSetup(root);
+        assert.ok(await waitFor(() => card(LOOP_LABELS.target) === "4000", 2500));
+        // One readiness snapshot, then the setting reads and one usable periodic reply.
+        assert.deepEqual(sent.filter(c => ["status", "get loop_rate_hz", "loop_rate"].includes(c)),
+          ["status", "get loop_rate_hz", ...(failSetting ? [] : ["loop_rate"]), "status"]);
+        assert.equal(container.textContent.includes("synthetic setting failure"), failSetting);
+      } finally {
+        root.unmount();
+        await mock.disconnect();
+      }
+    });
+  }
+  await test("gyro cards and fallback use the same paused or expired reply as Clockwork", async () => {
+    const { sent, mock, context } = await rig("bidir-older-fc");
+    mock.setMockGates({ gyroHealthScenario: "ok" });
+    const root = createRoot(container as never);
+    const held = deferred(), resumed = deferred();
+    const send = mock.sendCommand.bind(mock);
+    const note = () => container.findAll(e => e.hasAttribute("data-gyro-health-note"))[0]?.textContent ?? "";
+    const running = () => container.textContent.includes("Firmware is running 1000 Hz");
+    const checkStale = () => {
+      assert.ok(container.textContent.includes("Stale status"));
+      assert.match(note(), /Stale.*last report/);
+      assert.equal(container.findAll(e => e.tagName === "SMALL" && e.textContent === "Stale · last report").length, 2);
+      assert.doesNotMatch(note(), /live 1 s/);
+      assert.equal(running(), false);
+      assert.equal(card("gyro_health"), "ok");
+      assert.equal(card("gyro_sat_count"), "0");
+    };
+    try {
+      openSetup(root);
+      assert.ok(await waitFor(running, 2500));
+      assert.equal(card("gyro_health"), "ok");
+      const before = sent.length;
+      mock.sendCommand = async cmd => {
+        if (cmd === "get loop_rate_hz") await held.promise;
+        if (cmd === "status") await resumed.promise;
+        return send(cmd);
+      };
+      const button = container.findAll(e => e.tagName === "BUTTON" && e.textContent === "Re-read loop rate")[0];
+      assert.ok(button && !button.disabled && !button.hasAttribute("disabled"));
+      const key = Object.keys(button).find(k => k.startsWith("__reactProps$"))!;
+      flushSync(() => Reflect.get(button, key).onClick());
+      checkStale();
+      held.resolve();
+      assert.ok(await waitFor(() => sent.slice(before).includes("status"), 1500));
+      checkStale(); // Resuming polling does not refresh an old reply.
+      resumed.resolve();
+      assert.ok(await waitFor(running, 1500));
+      assert.deepEqual(sent.slice(before), ["get loop_rate_hz", "loop_rate", "status"]);
+      assert.doesNotMatch(note(), /Stale/);
+      const stalled = deferred();
+      try {
+        mock.sendCommand = async cmd => {
+          if (cmd === "status") await stalled.promise;
+          return send(cmd);
+        };
+        assert.ok(await waitFor(() => container.textContent.includes("Stale status"), 4500));
+        checkStale();
+        assert.deepEqual(sent.slice(before), ["get loop_rate_hz", "loop_rate", "status", "status"]);
+      } finally { stalled.resolve(); }
+      assert.ok(await waitFor(running, 1500));
+      assert.doesNotMatch(note(), /Stale/);
+      context.connectionStatus = "disconnected";
+      openSetup(root);
+      assert.equal(card("gyro_health"), "unknown");
+      assert.equal(card("gyro_sat_count"), "unknown");
+      assert.equal(running(), false);
+    } finally {
+      held.resolve();
+      resumed.resolve();
+      root.unmount();
+      await mock.disconnect();
+    }
+  });
   await test("Setup replaces the connection banner as the link and board status change", async () => {
     const { mock, context } = await rig();
     const root = createRoot(container as never);
@@ -203,6 +294,7 @@ async function main() {
       check("connecting", "Connecting…");
       check("connected", "Connected — board status unavailable.");
       check("connected", "Connected.", { board: "Mock" });
+      assert.equal(container.textContent.split("Last shared status snapshot · age unknown.").length - 1, 2);
       check("reconnecting", "Reconnecting…", { board: "Mock" });
       check("error", "Connection error — see the Connect page for details.");
       check("connected", "Connected — board status unavailable.");
