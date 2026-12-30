@@ -9,6 +9,11 @@ await build({
   format:"esm", packages:"external", jsx:"automatic", define:{"import.meta.env":"{}"},
   alias:{"@bobflight/protocol":path.resolve(here,"../../protocol/src/index.ts")},
   plugins:[{name:"mock-host-only",setup(b){
+    // The shell keeps two unrelated pages mounted even on the Sensors tab.
+    b.onResolve({filter:/\/pages\/(Flasher|Blackbox)Page$/},args=>
+      ({path:path.basename(args.path),namespace:"inactive-page"}));
+    b.onLoad({filter:/.*/,namespace:"inactive-page"},args=>
+      ({contents:`export const ${args.path} = () => null;`}));
     b.onResolve({filter:/\/useHost$/},()=>({path:path.join(here,"fixtures/useHostStub.ts")}));
   }}]
 });

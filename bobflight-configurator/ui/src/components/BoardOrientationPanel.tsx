@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: Apache-2.0 */
-import {useEffect, useRef, useState} from 'react';
+import {useEffect, useLayoutEffect, useRef, useState} from 'react';
 import type {SensorSnapshot, ActionGateResult} from '../sensors/telemetry';
 
 type Props = {
@@ -7,12 +7,13 @@ type Props = {
   fresh: boolean;
   gate: ActionGateResult;
   command: (cmd: string) => Promise<string | undefined>;
+  dirtyRef?: {current: boolean};
   onDirty: (dirty: boolean) => void;
 };
 
 const axes = ['Roll', 'Pitch', 'Yaw'] as const;
 
-export function BoardOrientationPanel({snapshot, fresh, gate, command, onDirty}: Props) {
+export function BoardOrientationPanel({snapshot, fresh, gate, command, onDirty, dirtyRef}: Props) {
   const [draft, setDraft] = useState<string[] | null>(null);
   const [busy, setBusy] = useState(false);
   const [waiting, setWaiting] = useState<SensorSnapshot | null>(null);
@@ -27,7 +28,13 @@ export function BoardOrientationPanel({snapshot, fresh, gate, command, onDirty}:
   const valid = shown.length === 3 && shown.every(s => /^-?\d+$/.test(s) && Math.abs(Number(s)) <= 180);
   const locked = !fresh || !configured || !active || !gate.allowed || busy || !!waiting;
   const dirty = !!draft || busy;
-  useEffect(() => {
+  // Keep navigation and the parent Save guard in sync before the next click.
+  useLayoutEffect(() => {
+    if (!dirtyRef) return;
+    dirtyRef.current = dirty;
+    return () => { dirtyRef.current = false; };
+  }, [dirty, dirtyRef]);
+  useLayoutEffect(() => {
     onDirty(dirty);
     return () => onDirty(false);
   }, [dirty, onDirty]);
