@@ -124,7 +124,7 @@ async function main() {
     assert.equal(LOOP_LABELS.actual, "Loop actual (Hz, last ~1 s)"); assert.doesNotMatch(LOOP_LABELS.actual, /since boot/);
     assert.match(setup, /loopRateView\(loopPoll\.raw === null \? null : parseLoopStatus\(loopPoll\.raw\)\)/);
     assert.match(setup, /new LoopRatePoller\(\(\) => host\.sendCommand\("status"\), setLoopPoll\)/);
-    assert.match(setup, /loopPoller\.setEnabled\(connected && !busy && !postFlashGate\)/);
+    assert.match(setup, /loopPoller\.setEnabled\(connected && !busy && !postFlashGate && loopSettingRead\)/);
     // D1: Setup no longer has a full Restore defaults action (per-tab defaults only).
     assert.equal((setup.match(/await pauseLoopPoll\(\);/g) ?? []).length, 2, "Refresh and every loop-rate selector action pause the poll first");
   });
@@ -261,7 +261,7 @@ async function main() {
     const ctl = code(source("../src/setup/loopRateSetting.ts"));
     assert.match(setup, /LOOP_RATE_OPTIONS\.map\(/, "selector options come from protocol LOOP_RATE_OPTIONS");
     assert.match(setup, /isLoopRateOption\(value\)/);
-    assert.match(setup, /loopRateSettingView\(loopSetting\.get, loopSetting\.report, loopTarget\)/);
+    assert.match(setup, /loopRateSettingView\(loopSetting\.get, loopSetting\.report, stale \? null : loopTarget\)/);
     assert.match(setup, /const loopTarget = loopPoll\.raw === null \? null : parseLoopStatus\(loopPoll\.raw\)\.targetHz;/, "applied rate only from status loop_target_hz");
     assert.match(setup, /loopSelector\.supported === true/, "selector disabled unless the FC reports the setting");
     assert.match(setup, /LOOP_RATE_SETTING_UNKNOWN/);

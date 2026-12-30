@@ -13,7 +13,7 @@ import {
   parseLoopStatus,
   shouldDisableArm,
 } from "../protocol";
-import { LoopRatePoller, type LoopRatePollState } from "../setup/loopRatePoller";
+import { LOOP_RATE_MAX_SKIPS, LOOP_RATE_POLL_MS, LoopRatePoller, type LoopRatePollState } from "../setup/loopRatePoller";
 import { PreflightReadinessPanel } from "../components/PreflightReadinessPanel";
 import { TimingSnapshot } from "../setup/TimingSnapshot";
 import { Clockwork } from "../setup/Clockwork";
@@ -86,18 +86,32 @@ function SetupOverview({openStorage}: {openStorage: () => void}) {
     () => new LoopRatePoller(() => host.sendCommand("status"), setLoopPoll),
     [host],
   );
+  const [loopSettingRead, setLoopSettingRead] = useState(false);
   // Bumped after every action: pauseLoopPoll() disables the poller directly, and
   // busy true->false can batch into one render when the action fails instantly.
   const [loopPollKick, setLoopPollKick] = useState(0);
   useEffect(() => {
-    loopPoller.setEnabled(connected && !busy && !postFlashGate);
+    // The initial setting read pauses polling and discards any in-flight reply.
+    // Start after it settles (including failure), so the first poll can be displayed.
+    loopPoller.setEnabled(connected && !busy && !postFlashGate && loopSettingRead);
     if (!connected) loopPoller.reset();
-  }, [loopPoller, connected, busy, postFlashGate, loopPollKick]);
+  }, [loopPoller, connected, busy, postFlashGate, loopSettingRead, loopPollKick]);
   useEffect(() => () => loopPoller.setEnabled(false), [loopPoller]);
   const loop = loopRateView(loopPoll.raw === null ? null : parseLoopStatus(loopPoll.raw));
 
+  // Age one reply across all displays. Identical text in a new reply is still new evidence.
+  const [expired, setExpired] = useState<LoopRatePollState | null>(null);
+  useEffect(() => {
+    if (!connected || loopPoll.raw === null) return;
+    if (postFlashGate) { setExpired(loopPoll); return; }
+    const timer = setTimeout(() => setExpired(loopPoll), LOOP_RATE_MAX_SKIPS * LOOP_RATE_POLL_MS);
+    return () => clearTimeout(timer);
+  }, [connected, loopPoll, postFlashGate]);
+  const stale = connected && loopPoll.raw !== null && (busy || postFlashGate || expired === loopPoll);
+
   /** Stop the loop-rate poll and let an in-flight read finish before an action. */
   async function pauseLoopPoll() {
+    setExpired(loopPoll); // Resuming alone cannot make an old reply current.
     loopPoller.setEnabled(false);
     await loopPoller.idle();
   }
@@ -105,9 +119,8 @@ function SetupOverview({openStorage}: {openStorage: () => void}) {
   // Loop-rate setting (FW `loop_rate_hz`): read once per connection, written
   // only by the selector, persisted by the existing verified save flow.
   const [loopSetting, setLoopSetting] = useState<LoopRateSettingState>(LOOP_RATE_SETTING_EMPTY);
-  const [loopSettingRead, setLoopSettingRead] = useState(false);
   const loopTarget = loopPoll.raw === null ? null : parseLoopStatus(loopPoll.raw).targetHz;
-  const loopSelector = loopRateSettingView(loopSetting.get, loopSetting.report, loopTarget);
+  const loopSelector = loopRateSettingView(loopSetting.get, loopSetting.report, stale ? null : loopTarget);
   const loopSelectorEnabled = connected && !busy && !postFlashGate && loopSelector.supported === true;
 
   // One firmware setting. A gyro choice only narrows the PID list locally.
@@ -273,7 +286,8 @@ function SetupOverview({openStorage}: {openStorage: () => void}) {
       <section style={{ marginTop: "1.25rem" }}>
         <h3>Status</h3>
         <p className="muted">
-          Fields from CLI <code>status</code> (Setup subset).
+          {connected && status ? "Last shared status snapshot · age unknown." : "No shared status snapshot."}{" "}
+          Only gyro_health and gyro_sat_count in this grid use periodic status replies.
         </p>
         <div className="status-grid">
           {SETUP_STATUS_FIELDS.map((key) => {
@@ -286,19 +300,19 @@ function SetupOverview({openStorage}: {openStorage: () => void}) {
                   <div className="v">{val}</div>
                 </div>
                 {/* Gyro sanity readout next to the gyro rows (live Setup poll). */}
-                {key === "gyro_bind" && <GyroHealthCards raw={connected ? loopPoll.raw : null} />}
+                {key === "gyro_bind" && <GyroHealthCards raw={connected ? loopPoll.raw : null} stale={stale} />}
               </Fragment>
             );
           })}
         </div>
-        {connected && <GyroHealthNote raw={loopPoll.raw} />}
+        {connected && <GyroHealthNote raw={loopPoll.raw} stale={stale} />}
       </section>
 
       {/* Loop rate — frozen status keys loop_target_hz / loop_actual_hz / loop_overruns */}
       <section style={{ marginTop: "1.25rem" }}>
         <Clockwork
           connected={connected}
-          paused={busy || !!postFlashGate}
+          stale={stale}
           poll={loopPoll}
           loop={loop}
           report={loopSetting.report}
@@ -406,6 +420,7 @@ function SetupOverview({openStorage}: {openStorage: () => void}) {
       <section style={{ marginTop: "1.25rem" }}>
         <h3>Arming blockers</h3>
         <p className="muted">
+          {connected && status && "Last shared status snapshot · age unknown. "}
           Fail-closed (gyro_ok:no, failsafe:ACTIVE or settings_ok:no) via{" "}
           <code>shouldDisableArm</code> / <code>failClosedReasons</code> —
           shown even when not arming.
