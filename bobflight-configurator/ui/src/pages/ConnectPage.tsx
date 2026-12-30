@@ -74,6 +74,7 @@ export function ConnectPage() {
   const checkingPorts = listing === "pending" || action === "refresh";
 
   const portSelected = ports.find(port => port.path === path);
+  const previousDemo = !useMock && portSelected?.path.startsWith("mock");
   const promptForPort = !connected && !connecting && !reconnecting && !busy
     && !checkingPorts && (listing === "failed" || !portSelected);
 
@@ -253,7 +254,10 @@ export function ConnectPage() {
               </option>
             ))}
           </select>
-          {!useMock && portSelected && (
+          {previousDemo && (
+            <small className="selected-port muted">Previous Demo selection. Choose a USB port before connecting.</small>
+          )}
+          {!useMock && !previousDemo && portSelected && (
             <small className="selected-port muted">Selected port: {portSelected.friendlyName ? `${portSelected.friendlyName} (${path})` : path}</small>
           )}
           {hint && <p role="status" className="muted" style={{ marginTop: "0.35rem" }}>{hint}</p>}
@@ -279,7 +283,7 @@ export function ConnectPage() {
         {!connected ? (
           <button
             type="button"
-            className={reconnecting || !path ? "ghost" : "primary"}
+            className={reconnecting || previousDemo || !path ? "ghost" : "primary"}
             disabled={busy || connecting || !path}
             onClick={() => void onConnect()}
           >

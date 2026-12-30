@@ -236,4 +236,41 @@ test("Connect keeps port selection separate from connection and preserves diagno
     assert.doesNotMatch(text, /USB mode|Demo mode/);
   }
   assert.match(container.textContent, /Form selectionwebserial/);
+
+  // Returning from Demo to USB can leave the previous selection in the form.
+  await act(async () => click(1));
+  render("disconnected");
+  const start = calls.length;
+  act(() => props(checkbox()).onChange({ target: { checked: true } }));
+  await act(async () => list([{ path: "mock:example" }]));
+  act(() => props(checkbox()).onChange({ target: { checked: false } }));
+  record("switchPending", []);
+  assert.doesNotMatch(snapshots.switchPending, /Selected port: mock:/);
+  assert.match(snapshots.switchPending, /Previous Demo selection/);
+  assert.equal(buttons()[1].getAttribute("class"), "ghost");
+  await act(async () => list([port]));
+  record("switchListed", []);
+  assert.match(snapshots.switchListed, /Selected port: Example/);
+  assert.doesNotMatch(snapshots.switchListed, /Previous Demo selection/);
+  assert.deepEqual(calls.slice(start), ["list", "list"]);
+
+  // A rejecting host stub also exercises the page's defensive failure path.
+  act(() => props(checkbox()).onChange({ target: { checked: true } }));
+  await act(async () => list([{ path: "mock:example" }]));
+  act(() => props(checkbox()).onChange({ target: { checked: false } }));
+  await act(async () => list(Promise.reject(new Error("mock list failed"))));
+  record("switchFailed", []);
+  assert.doesNotMatch(snapshots.switchFailed, /Selected port: mock:/);
+  assert.match(snapshots.switchFailed, /Previous Demo selection/);
+  assert.match(snapshots.switchFailed, /Could not list USB ports/);
+  assert.ok(buttons()[0].getAttribute("class").includes("primary"));
+  assert.equal(buttons()[1].getAttribute("class"), "ghost");
+  click(0);
+  await act(async () => choose(port));
+  await act(async () => list([port]));
+  record("switchRecovered", []);
+  assert.match(snapshots.switchRecovered, /Selected port: Example/);
+  assert.doesNotMatch(snapshots.switchRecovered, /Previous Demo selection/);
+  assert.equal(buttons()[1].getAttribute("class"), "primary");
+  assert.deepEqual(calls.slice(start), ["list", "list", "list", "list", "choose", "list"]);
 });
