@@ -777,6 +777,9 @@ async function main() {
     const before = r.mark();
     click("Download BFL00001.BBL");
     assert.ok(await waitFor(() => !!shown("bb-download-open-trace") && pageText().includes("Open in Trace Viewer"), 10000), pageText().slice(-600));
+    assert.match(shown("bb-download-message") ?? "", /^Assembled BFL00001\.BBL: .*sectors CRC-verified\. Browser download requested\. Saving to disk is unconfirmed\./);
+    assert.match(shown("bb-download-open-trace") ?? "", /BFL00001\.BBL is available in memory/);
+    assert.doesNotMatch(pageText(), /Saved BFL00001|A file is saved/i);
     const afterDownload = r.fw.log.slice(before);
     click("Open in Trace Viewer");
     assert.ok(await waitFor(() => /16 \(I 1 \/ P 15\)/.test(shown("bb-trace-stat-frames") ?? "")), shown("bb-trace-error") ?? pageText().slice(-400));

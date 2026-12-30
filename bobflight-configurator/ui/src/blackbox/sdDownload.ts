@@ -530,7 +530,7 @@ export class SdDownloadController {
       if (blob.size !== entry.size) throw new Abort(`Assembled ${blob.size} bytes but the directory entry says ${entry.size}. ${NOTHING_SAVED}`);
       this.opts.save(name, blob);
       this.lastDownload = { name, bytes: data.slice() };
-      this.message = { tone: 'ok', text: `Saved ${name}: ${entry.size.toLocaleString('en-US')} bytes, ${lbas.length} sectors CRC-verified.${note}`, fwLine: null };
+      this.message = { tone: 'ok', text: `Assembled ${name}: ${entry.size.toLocaleString('en-US')} bytes, ${lbas.length} sectors CRC-verified. Browser download requested. Saving to disk is unconfirmed.${note}`, fwLine: null };
       return true;
     } catch (e) {
       data = null;

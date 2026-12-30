@@ -194,7 +194,7 @@ async function main() {
     assert.ok(await waitFor(() => /^\d[\d,]* of 40,116 bytes · \d+ of 79 sectors$/.test(shown("bb-download-progress") ?? "")), `progress visible: ${shown("bb-download-progress")}`);
     assert.ok(!/\/s\b|KiB|rate/i.test(shown("bb-download-progress") ?? ""), "no transfer rate shown");
     assert.ok(isDisabled(button("Probe card and list logs")) && !isDisabled(button("Cancel download")), "List locked and Cancel available while downloading");
-    await expectMessage(/^Saved BFL00001\.BBL: 40,116 bytes, 79 sectors CRC-verified\. Sent sd cancel\.$/);
+    await expectMessage(/^Assembled BFL00001\.BBL: 40,116 bytes, 79 sectors CRC-verified\. Browser download requested\. Saving to disk is unconfirmed\. Sent sd cancel\.$/);
     sd = r.sdSince(m);
     assert.equal(sd[0], "sd probe", "download re-probes even though the list just probed");
     assert.equal(sd.at(-1), "sd cancel");
@@ -210,7 +210,7 @@ async function main() {
 
     m = r.mark();
     click("Download BFL00003.BBL");
-    await expectMessage(/^Saved BFL00003\.BBL: 20,000 bytes, 40 sectors CRC-verified\. Sent sd cancel\.$/);
+    await expectMessage(/^Assembled BFL00003\.BBL: 20,000 bytes, 40 sectors CRC-verified\. Browser download requested\. Saving to disk is unconfirmed\. Sent sd cancel\.$/);
     assert.deepEqual(Buffer.from(await savedBytes(1)), Buffer.from(r.card.payload("BFL00003.BBL")), "fragmented chain 10 -> 7");
     assert.equal(r.sdSince(m)[0], "sd probe");
     assert.equal(r.hostReads.max, 1, "the page never requests a second sd read while one is outstanding");
@@ -228,7 +228,7 @@ async function main() {
     r.fw.addFault(lba, { type: "crc" });
     const m = r.mark();
     click("Download BFL00001.BBL");
-    await expectMessage(/^Saved BFL00001\.BBL: 40,116 bytes/);
+    await expectMessage(/^Assembled BFL00001\.BBL: 40,116 bytes/);
     assert.equal(readsOf(r, lba, m), 2, "the corrupted sector was retried once");
     assert.deepEqual(Buffer.from(await savedBytes()), Buffer.from(r.card.payload("BFL00001.BBL")));
     await r.done();
@@ -295,7 +295,7 @@ async function main() {
     r.fw.recordingCycle(); // a recording between list and download: the old probe still says done
     m = r.mark();
     click("Download BFL00002.BBL");
-    await expectMessage(/^Saved BFL00002\.BBL: 700 bytes, 2 sectors CRC-verified\./);
+    await expectMessage(/^Assembled BFL00002\.BBL: 700 bytes, 2 sectors CRC-verified\./);
     assert.equal(r.sdSince(m)[0], "sd probe");
     assert.ok(!pageText().includes("driver error"));
     assert.deepEqual(Buffer.from(await savedBytes()), Buffer.from(r.card.payload("BFL00002.BBL")));
@@ -519,7 +519,7 @@ async function main() {
     assert.ok(pageText().includes("Recorder state unknown"), "visible");
     m = r.mark();
     click("Download BFL00002.BBL");
-    await expectMessage(/^Saved BFL00002\.BBL: 700 bytes, 2 sectors CRC-verified\. Sent sd cancel\.$/);
+    await expectMessage(/^Assembled BFL00002\.BBL: 700 bytes, 2 sectors CRC-verified\. Browser download requested\. Saving to disk is unconfirmed\. Sent sd cancel\.$/);
     const log = r.fw.log.slice(m);
     const bb = log.indexOf("blackbox status");
     assert.ok(bb > log.indexOf("sd probe") && bb < log.findIndex((l) => l.startsWith("sd read")), `order: probe, blackbox status, reads: ${log.join(", ")}`);
@@ -823,7 +823,7 @@ async function main() {
     assert.equal(shown("bb-download-arm-note"), ARM_STATE_UNKNOWN);
     assert.ok(pageText().includes("Arm state unknown") && pageText().includes("arm lock is inactive"), "visible");
     click("Download BFL00002.BBL");
-    await expectMessage(/^Saved BFL00002\.BBL: 700 bytes/);
+    await expectMessage(/^Assembled BFL00002\.BBL: 700 bytes/);
     assert.ok(pageText().includes("Arm state unknown"));
     assert.deepEqual(Buffer.from(await savedBytes()), Buffer.from(r.card.payload("BFL00002.BBL")));
     await r.done();
@@ -837,7 +837,7 @@ async function main() {
     click("Download BFL00001.BBL");
     assert.ok(await waitFor(() => /^\d/.test(shown("bb-download-progress") ?? "")));
     assert.match(shown("bb-fc-counters-stale") ?? "", /^Last read before download/, "visible while polls are paused");
-    await expectMessage(/^Saved BFL00001\.BBL/);
+    await expectMessage(/^Assembled BFL00001\.BBL/);
     assert.match(shown("bb-fc-counters-stale") ?? "", /^Last read before download/, "still marked until a fresh poll");
     assert.ok(await waitFor(() => shown("bb-fc-counters-stale") === null, 5000), "cleared by the next successful refresh");
     const good = r.ctx.refreshStatus;
@@ -965,7 +965,7 @@ async function main() {
       await listCard(r);
       if (downloaded) {
         click("Download BFL00002.BBL");
-        await expectMessage(/^Saved BFL00002/);
+        await expectMessage(/^Assembled BFL00002/);
         assert.deepEqual(Buffer.from(await savedBytes()), Buffer.from(r.card.payload("BFL00002.BBL")));
         assert.ok(shown("bb-download-progress"));
       }
