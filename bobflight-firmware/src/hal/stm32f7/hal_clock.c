@@ -148,11 +148,13 @@ static bool clock_confirm_hsi(void)
     return true;
 }
 
-static bool clock_ready_168(bool use_hse)
+static bool clock_ready_168(bool use_hse, uint32_t expected_pll, uint32_t pll_mask)
 {
     const uint32_t ready = HAL_F7_RCC_CR_PLLRDY |
         (use_hse ? HAL_F7_RCC_CR_HSERDY : HAL_F7_RCC_CR_HSIRDY);
+    /* PLLRDY alone does not confirm the requested source or divisors. */
     return clock_no_overdrive() && (HAL_F7_RCC->CR & ready) == ready &&
+        ((HAL_F7_RCC->PLLCFGR ^ expected_pll) & pll_mask) == 0u &&
         (HAL_F7_PWR->CR1 & HAL_F7_PWR_CR1_VOS_Msk) == HAL_F7_PWR_CR1_VOS_SCALE1 &&
         (HAL_F7_PWR->CSR1 & HAL_F7_PWR_CSR1_VOSRDY) &&
         (HAL_F7_FLASH->ACR & HAL_F7_FLASH_ACR_LATENCY_Msk) == 5u &&
@@ -324,24 +326,17 @@ static bool clock_pll_lock(bool use_hse, uint32_t hse_mhz, bool target_216)
      * RM0385: PLLCFGR bits 31:28 reserved — reset keeps bit29 (0x20000000).
      * A bare field OR (cdc8) cleared that bit and can prevent PLLRDY forever.
      */
-    {
-        uint32_t want =
-            0x20000000u /* reserved bits 31:28 must match reset */
-            | (pllm & 0x3Fu)
-            | ((plln & 0x1FFu) << 6)
-            | ((pllp_enc & 0x3u) << 16)
-            | pllsrc
-            | ((pllq & 0xFu) << 24);
-        HAL_F7_RCC->PLLCFGR = want;
-        /* Readback critical fields — silent mismatch → no lock */
-        {
-            uint32_t got = HAL_F7_RCC->PLLCFGR;
-            uint32_t mask = 0x20000000u | 0x3Fu | (0x1FFu << 6) | (0x3u << 16) | (1u << 22) | (0xFu << 24);
-            if ((got & mask) != (want & mask)) {
-                return false;
-            }
-        }
-    }
+    const uint32_t want =
+        0x20000000u /* reserved bits 31:28 must match reset */
+        | (pllm & 0x3Fu)
+        | ((plln & 0x1FFu) << 6)
+        | ((pllp_enc & 0x3u) << 16)
+        | pllsrc
+        | ((pllq & 0xFu) << 24);
+    const uint32_t mask = 0x20000000u | 0x3Fu | (0x1FFu << 6) | (0x3u << 16) |
+                          (1u << 22) | (0xFu << 24);
+    HAL_F7_RCC->PLLCFGR = want;
+    if (((HAL_F7_RCC->PLLCFGR ^ want) & mask) != 0u) return false;
 
     HAL_F7_RCC->CR |= HAL_F7_RCC_CR_PLLON;
     timeout = 10000000u;
@@ -366,7 +361,7 @@ static bool clock_pll_lock(bool use_hse, uint32_t hse_mhz, bool target_216)
     while (!(HAL_F7_PWR->CSR1 & HAL_F7_PWR_CSR1_VOSRDY)) {
         if (--timeout == 0u) return false;
     }
-    if (!clock_ready_168(use_hse)) return false;
+    if (!clock_ready_168(use_hse, want, mask)) return false;
 #endif
 
     /* Switch SYSCLK to PLL */
@@ -393,7 +388,7 @@ static bool clock_pll_lock(bool use_hse, uint32_t hse_mhz, bool target_216)
     clock_settle_ms(2u);
 #else
     clock_busywait(sysclk_hz / 2000u); /* Same nominal 2 ms settle before publishing. */
-    if (!clock_ready_168(use_hse) ||
+    if (!clock_ready_168(use_hse, want, mask) ||
         (HAL_F7_RCC->CFGR & HAL_F7_RCC_CFGR_SWS_Msk) != HAL_F7_RCC_CFGR_SWS_PLL ||
         (HAL_F7_RCC->DCKCFGR2 & HAL_F7_RCC_DCKCFGR2_CK48MSEL)) return false;
     SystemCoreClock = sysclk_hz;
