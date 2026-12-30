@@ -28,13 +28,13 @@ export function BoardOrientationPanel({snapshot, fresh, gate, command, onDirty, 
   const valid = shown.length === 3 && shown.every(s => /^-?\d+$/.test(s) && Math.abs(Number(s)) <= 180);
   const locked = !fresh || !configured || !active || !gate.allowed || busy || !!waiting;
   const dirty = !!draft || busy;
-  // Navigation must see this commit before the next click, even before onDirty reaches the parent.
+  // Keep navigation and the parent Save guard in sync before the next click.
   useLayoutEffect(() => {
     if (!dirtyRef) return;
     dirtyRef.current = dirty;
     return () => { dirtyRef.current = false; };
   }, [dirty, dirtyRef]);
-  useEffect(() => {
+  useLayoutEffect(() => {
     onDirty(dirty);
     return () => onDirty(false);
   }, [dirty, onDirty]);

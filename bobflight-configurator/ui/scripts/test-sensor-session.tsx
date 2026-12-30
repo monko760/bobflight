@@ -110,7 +110,7 @@ async function checkMountNavigation() {
     assert.equal(tab(),'flasher');
     assert.equal(prompts.length,2);
 
-    // Leave on the very first edit, before the parent receives the passive dirty update.
+    // Save and navigation must both see the first committed edit.
     for (const timing of ['immediate', 'microtask']) {
       await enter();
       discard = false;
@@ -118,6 +118,7 @@ async function checkMountNavigation() {
       const requests = fw.log.slice();
       fire(roll(),'onChange',{value:'25'});
       if (timing === 'microtask') await Promise.resolve();
+      assert.ok(blocked(save()), timing + ' Save must be disabled on the first mounting edit');
       fire(button('Flasher'),'onClick');
       assert.equal(tab(),'sensors',timing + ' Cancel must keep Sensors mounted');
       assert.equal(prompts.length,count+1);
