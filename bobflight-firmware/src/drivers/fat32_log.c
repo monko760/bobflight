@@ -1009,7 +1009,11 @@ int fatlog_poll(fatlog_t *fs, uint64_t now) {
     case SUB_PREP_WRITE_TARGET_DIR_SEC: {
         uint8_t *entry = fs->sector_buf + fs->target_dir_offset;
 
-        if(entry[0]!=0 && entry[0]!=0xe5){set_error(fs,"directory-slot-changed");break;}
+        /* Only a slot still at the end permits moving the end marker. */
+        if (entry[0] != (fs->target_dir_is_end ? 0x00 : 0xE5)) {
+            set_error(fs, "directory-slot-changed");
+            break;
+        }
         memset(entry,0,32);
         /* Copy 8.3 filename: "BFLxxxxx", "BBL" */
         memcpy(entry, fs->filename, 8);
@@ -1401,7 +1405,14 @@ int fatlog_poll(fatlog_t *fs, uint64_t now) {
 
     case SUB_CLOSE_WRITE_DIR_SEC: {
         uint8_t *entry = fs->sector_buf + fs->target_dir_offset;
-        if(memcmp(entry,fs->filename,8)||memcmp(entry+8,"BBL",3)||get16(entry+26)!=(uint16_t)fs->start_cluster||get16(entry+20)!=(uint16_t)(fs->start_cluster>>16)){set_error(fs,"owned-directory-entry-changed");break;}
+        /* The provisional log stays archive-only and zero-sized until close. */
+        if (memcmp(entry, fs->filename, 8) || memcmp(entry + 8, "BBL", 3) ||
+            entry[11] != 0x20 || get32(entry + 28) != 0 ||
+            get16(entry + 26) != (uint16_t)fs->start_cluster ||
+            get16(entry + 20) != (uint16_t)(fs->start_cluster >> 16)) {
+            set_error(fs, "owned-directory-entry-changed");
+            break;
+        }
         put32(entry + 28, (uint32_t)fs->bytes_written);
 
         fs->substate = SUB_CLOSE_READ_VERIFY_DIR;
