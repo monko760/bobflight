@@ -148,6 +148,17 @@ async function main() {
   for (const scenario of ["1000/1-no8k", "bidir-older-fc", "8000/2"] as const) {
     await test("linked gyro and PID requests " + scenario, async () => {
       const { mock, sent } = await rig(scenario);
+      // The stock demo does not report storage. Supply a clean snapshot,
+      // then simulate a dirty report after the existing mock RAM edit.
+      const send = mock.sendCommand.bind(mock);
+      const reads: string[] = [];
+      if (scenario === "8000/2") mock.sendCommand = async cmd => {
+        if (cmd !== "storage") return send(cmd);
+        const dirty = sent.some(c => c.startsWith("set ")) ? "1" : "0";
+        reads.push(dirty);
+        return `storage_api: 1\r\ndirty: ${dirty}\r\nstorage_end: 1\r\n`;
+      };
+      const readiness = (id: string) => container.findAll(e => e.getAttribute("data-testid") === "preflight-" + id)[0];
       const root = createRoot(container as never);
       try {
         openSetup(root);
@@ -171,10 +182,34 @@ async function main() {
         assert.deepEqual(writes(), []);
         if (fast) {
           assert.deepEqual(enabled(pid), ["1000"]);
+          assert.ok(await waitFor(() => !!readiness("overall"), 1500));
+          assert.match(readiness("check-unsaved_changes").textContent, /No unsaved changes/);
+          assert.doesNotMatch(readiness("overall").textContent, /Historical/);
           change(pid, "1000");
           assert.ok(await waitFor(() => card("Selected (controller RAM)") === "1 kHz", 1500));
           assert.deepEqual(writes(), ["set loop_rate_hz 1000"]);
           assert.equal(card("Applied at boot"), "4 kHz");
+          assert.deepEqual(reads, ["0"]);
+          assert.match(readiness("overall").textContent, /Historical snapshot/);
+          assert.equal(readiness("overall").getAttribute("data-overall"), "fail", "preserve existing blockers");
+          assert.doesNotMatch(readiness("check-unsaved_changes").textContent, /No unsaved changes/);
+          const refresh = readiness("refresh");
+          assert.ok(!refresh.hasAttribute("disabled"));
+          const key = Object.keys(refresh).find(k => k.startsWith("__reactProps$"))!;
+          flushSync(() => Reflect.get(refresh, key).onClick());
+          assert.ok(await waitFor(() => readiness("check-unsaved_changes")?.textContent.includes("Unsaved changes in RAM"), 1500));
+          assert.doesNotMatch(readiness("overall").textContent, /Historical/);
+          assert.deepEqual(reads, ["0", "1"]);
+
+          // A refused save cannot establish clean storage. Do not auto-refresh.
+          mock.saveSettings = async () => { throw new Error("Synthetic save refusal"); };
+          const save = container.findAll(e => e.tagName === "BUTTON" && e.textContent === "Save loop rate")[0];
+          assert.ok(!save.hasAttribute("disabled"));
+          const saveKey = Object.keys(save).find(k => k.startsWith("__reactProps$"))!;
+          flushSync(() => Reflect.get(save, saveKey).onClick());
+          assert.ok(await waitFor(() => container.textContent.includes("Synthetic save refusal"), 1500));
+          assert.match(readiness("overall").textContent, /Historical snapshot/);
+          assert.deepEqual(reads, ["0", "1"]);
         }
       } finally { root.unmount(); await mock.disconnect(); }
     });
