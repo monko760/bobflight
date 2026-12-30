@@ -32,8 +32,10 @@ static inline bool hal_pin_valid(hal_pin_t pin)
 }
 
 /* ---- time / clock ---- */
+/** Returns even on startup failure. Verified F722 startup reports an
+ * unconfirmed source as 0 Hz. Stop before time or peripheral init then. */
 void hal_clock_init(uint32_t hse_mhz); /* 0 = host / HSI stub */
-/** USB/SYSCLK source tag: "hse-pll" | "hsi-pll" | "hsi-raw" | "host". */
+/** USB/SYSCLK source tag: "hse-pll" | "hsi-pll" | "hsi-raw" | "host" | "unknown". */
 const char *hal_clock_usb_src(void);
 void hal_time_init(void);
 uint32_t hal_millis(void);

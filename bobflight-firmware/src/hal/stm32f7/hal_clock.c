@@ -53,6 +53,11 @@ static void clock_busywait(volatile uint32_t n)
     }
 }
 
+#if defined(BOBFLIGHT_CLOCK_VERIFY_STARTUP) && defined(BOBFLIGHT_TARGET_MCU_STM32F722)
+#define VERIFY_168_STARTUP 1
+#endif
+
+#ifndef VERIFY_168_STARTUP
 /** Busywait ~ms using SystemCoreClock (IRQ-free; used after PLL lock). */
 static void clock_settle_ms(uint32_t ms)
 {
@@ -85,6 +90,8 @@ static void clock_pll_off(void)
     }
 }
 
+#endif
+
 static bool clock_reset_to_hsi(void)
 {
     uint32_t timeout = 1000000u;
@@ -98,6 +105,10 @@ static bool clock_reset_to_hsi(void)
     while ((HAL_F7_RCC->CFGR & HAL_F7_RCC_CFGR_SWS_Msk) != 0u) {
         if (--timeout == 0u) return false;
     }
+#ifdef VERIFY_168_STARTUP
+    if ((HAL_F7_RCC->CFGR & 3u) || !(HAL_F7_RCC->CR & HAL_F7_RCC_CR_HSIRDY))
+        return false;
+#endif
     HAL_F7_RCC->CR &= ~(HAL_F7_RCC_CR_PLLON | HAL_F7_RCC_CR_HSEON | HAL_F7_RCC_CR_HSEBYP);
     timeout = 1000000u;
     while (HAL_F7_RCC->CR & (HAL_F7_RCC_CR_PLLRDY | HAL_F7_RCC_CR_HSERDY)) {
@@ -106,6 +117,49 @@ static bool clock_reset_to_hsi(void)
     HAL_F7_RCC->CFGR &= ~0xFFFCu;
     return true;
 }
+#ifdef VERIFY_168_STARTUP
+/* RM0431 PWR_CR1/PWR_CSR1. This profile never requests overdrive.
+ * Refuse even a fully enabled inherited state. Do not attempt to unwind
+ * it or let a later sample authorize a retry during the same startup. */
+static bool clock_power_refused;
+
+static bool clock_no_overdrive(void)
+{
+    if (!(HAL_F7_RCC->APB1ENR & HAL_F7_RCC_APB1ENR_PWREN) ||
+        (HAL_F7_PWR->CR1 & (HAL_F7_PWR_CR1_ODEN | HAL_F7_PWR_CR1_ODSWEN)) ||
+        (HAL_F7_PWR->CSR1 & (HAL_F7_PWR_CSR1_ODRDY | HAL_F7_PWR_CSR1_ODSWRDY)))
+        clock_power_refused = true;
+    return !clock_power_refused;
+}
+
+/* No timebase or peripheral initialization on an unconfirmed source. */
+static bool clock_confirm_hsi(void)
+{
+    if (!clock_no_overdrive() || !clock_reset_to_hsi() ||
+        !(HAL_F7_RCC->CR & HAL_F7_RCC_CR_HSIRDY) ||
+        (HAL_F7_RCC->CR & (HAL_F7_RCC_CR_PLLON | HAL_F7_RCC_CR_PLLRDY |
+                           HAL_F7_RCC_CR_HSEON | HAL_F7_RCC_CR_HSERDY)) ||
+        (HAL_F7_RCC->CFGR & 0xFCFFu) || !clock_no_overdrive()) {
+        SystemCoreClock = 0u;
+        g_usb_clk_src = "unknown";
+        return false;
+    }
+    SystemCoreClock = 16000000u;
+    return true;
+}
+
+static bool clock_ready_168(bool use_hse)
+{
+    const uint32_t ready = HAL_F7_RCC_CR_PLLRDY |
+        (use_hse ? HAL_F7_RCC_CR_HSERDY : HAL_F7_RCC_CR_HSIRDY);
+    return clock_no_overdrive() && (HAL_F7_RCC->CR & ready) == ready &&
+        (HAL_F7_PWR->CR1 & HAL_F7_PWR_CR1_VOS_Msk) == HAL_F7_PWR_CR1_VOS_SCALE1 &&
+        (HAL_F7_PWR->CSR1 & HAL_F7_PWR_CSR1_VOSRDY) &&
+        (HAL_F7_FLASH->ACR & HAL_F7_FLASH_ACR_LATENCY_Msk) == 5u &&
+        (HAL_F7_RCC->CFGR & 0xFCF0u) == ((5u << 10) | (4u << 13));
+}
+#endif
+
 /** Clear HSEON and wait HSERDY clear so a half-started HSE cannot disturb HSI-PLL. */
 static void clock_hse_off(void)
 {
@@ -135,6 +189,10 @@ static void clock_pwr_scale1_od(bool want_od)
         cr1 = (cr1 & ~HAL_F7_PWR_CR1_VOS_Msk) | HAL_F7_PWR_CR1_VOS_SCALE1;
         HAL_F7_PWR->CR1 = cr1;
 
+#ifdef VERIFY_168_STARTUP
+        /* Verify the selected scale with PLL running, before switching SYSCLK. */
+        if (!want_od) return;
+#endif
         /* RM0431: wait VOSRDY after changing VOS before enabling OD / PLL. */
         timeout = 2000000u;
         while ((HAL_F7_PWR->CSR1 & HAL_F7_PWR_CSR1_VOSRDY) == 0u) {
@@ -214,7 +272,11 @@ static bool clock_pll_lock(bool use_hse, uint32_t hse_mhz, bool target_216)
                 timeout = 1000000u;
                 while (HAL_F7_RCC->CR & HAL_F7_RCC_CR_HSERDY) {
                     if (--timeout == 0u) {
+#ifdef VERIFY_168_STARTUP
+                        return false;
+#else
                         break;
+#endif
                     }
                 }
                 HAL_F7_RCC->CR |= HAL_F7_RCC_CR_HSEBYP;
@@ -245,8 +307,13 @@ static bool clock_pll_lock(bool use_hse, uint32_t hse_mhz, bool target_216)
         }
     }
 
+#ifdef VERIFY_168_STARTUP
+    if (HAL_F7_RCC->CR & (HAL_F7_RCC_CR_PLLON | HAL_F7_RCC_CR_PLLRDY))
+        return false;
+#else
     /* If PLL was left on from a failed path, turn it off before reconfig. */
     clock_pll_off();
+#endif
 
     /* Flash latency + prefetch. Skip ARTEN on bring-up (cdc10) — latency+PRFTEN enough. */
     HAL_F7_FLASH->ACR = (HAL_F7_FLASH->ACR & ~(HAL_F7_FLASH_ACR_LATENCY_Msk | HAL_F7_FLASH_ACR_ARTEN))
@@ -294,6 +361,14 @@ static bool clock_pll_lock(bool use_hse, uint32_t hse_mhz, bool target_216)
         HAL_F7_RCC->CFGR = cfgr;
     }
 
+#ifdef VERIFY_168_STARTUP
+    timeout = 2000000u;
+    while (!(HAL_F7_PWR->CSR1 & HAL_F7_PWR_CSR1_VOSRDY)) {
+        if (--timeout == 0u) return false;
+    }
+    if (!clock_ready_168(use_hse)) return false;
+#endif
+
     /* Switch SYSCLK to PLL */
     {
         uint32_t cfgr = HAL_F7_RCC->CFGR;
@@ -307,12 +382,22 @@ static bool clock_pll_lock(bool use_hse, uint32_t hse_mhz, bool target_216)
         }
     }
 
+#ifndef VERIFY_168_STARTUP
     SystemCoreClock = sysclk_hz;
+#endif
 
     /* USB 48 MHz mux: CK48MSEL=0 → PLLQ (RM0431 DCKCFGR2) */
     HAL_F7_RCC->DCKCFGR2 &= ~HAL_F7_RCC_DCKCFGR2_CK48MSEL;
 
+#ifndef VERIFY_168_STARTUP
     clock_settle_ms(2u);
+#else
+    clock_busywait(sysclk_hz / 2000u); /* Same nominal 2 ms settle before publishing. */
+    if (!clock_ready_168(use_hse) ||
+        (HAL_F7_RCC->CFGR & HAL_F7_RCC_CFGR_SWS_Msk) != HAL_F7_RCC_CFGR_SWS_PLL ||
+        (HAL_F7_RCC->DCKCFGR2 & HAL_F7_RCC_DCKCFGR2_CK48MSEL)) return false;
+    SystemCoreClock = sysclk_hz;
+#endif
     return true;
 }
 
@@ -362,6 +447,12 @@ void hal_clock_init(uint32_t hse_mhz)
         return;
     }
 
+#ifdef VERIFY_168_STARTUP
+    clock_power_refused = false;
+    HAL_F7_RCC->APB1ENR |= HAL_F7_RCC_APB1ENR_PWREN;
+    (void)HAL_F7_RCC->APB1ENR;
+    if (!clock_confirm_hsi()) return;
+#endif
     /*
      * Kakute's known-good Gate2 image starts from its documented 8 MHz HSE.
      * Use that path first so a cold boot follows the same clock sequence as
@@ -374,12 +465,20 @@ void hal_clock_init(uint32_t hse_mhz)
         return;
     }
 
+#ifdef VERIFY_168_STARTUP
+    if (!clock_confirm_hsi()) return;
+    if (clock_try_pll_path(false, 0u)) {
+#else
     if (clock_reset_to_hsi() && clock_try_pll_path(false, 0u)) {
+#endif
         SysTick_Config(SystemCoreClock / 1000u);
         NVIC_SetPriority(SysTick_IRQn, 0);
         return;
     }
 
+#ifdef VERIFY_168_STARTUP
+    if (!clock_confirm_hsi()) return;
+#endif
     /* Last resort: raw HSI, no 48 MHz USB clock. Still return (fail-soft). */
     g_usb_clk_src = "hsi-raw";
     SystemCoreClock = 16000000u;

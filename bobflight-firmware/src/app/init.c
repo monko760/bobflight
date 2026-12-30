@@ -198,10 +198,15 @@ bool app_init(void)
     boot_crumb_set(BOOT_CRUMB_PRE_CLOCK);
 #endif
     /* 2 clock + time — HSE from IR, else Kakute documented 8 MHz assumption.
-     * fail-soft: all PLL waits bounded; always returns -> encode + USB skip/chirp. */
+     * All PLL waits bounded. Confirmed raw HSI still allows boot without USB. */
     {
         uint32_t hse = b ? b->hse_mhz : 0u;
         hal_clock_init(hse);
+#if defined(BOBFLIGHT_CLOCK_VERIFY_STARTUP) && defined(BOBFLIGHT_TARGET_MCU_STM32F722) && !defined(BOBFLIGHT_HOST)
+        /* Preserve PRE_CLOCK and use the existing main failure exit. No
+         * timed recovery, automatic reset or USB on an unknown clock. */
+        if (hal_core_clock_hz() == 0u) return false;
+#endif
     }
     hal_time_init();
 
