@@ -264,12 +264,15 @@ async function main() {
 
   await test("manual sample rate is its own report field, with unknown and partial on missing or malformed values", async () => {
     const valid = report({ hz: "4000", a1: "yes", r1: "ok" });
-    for (const filters of [valid, valid.replace("filters_sample_hz: 4000", ""), valid.replace("4000", "4OOO")]) {
+    const ambiguous = valid.replace("4000", "8000").replace("filters_end", "filters_sample_hz: ??? ???\r\nfilters_end");
+    for (const filters of [valid, valid.replace("filters_sample_hz: 4000", ""), valid.replace("4000", "4OOO"), ambiguous]) {
       const t = await rig("ok", { filters });
       const text = visibleText(container);
       if (filters === valid) assert.match(text, /Reported sample rate · 4000 Hz/);
       else {
         assert.match(text, /Reported sample rate · unknown/);
+        assert.match(visibleText(graph()), /Estimate unavailable/);
+        assert.equal(slider(), undefined);
         assert.match(text, /Partial report/);
         assert.doesNotMatch(text, /Settings loaded/);
       }
