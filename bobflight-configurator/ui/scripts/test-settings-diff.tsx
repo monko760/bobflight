@@ -108,6 +108,50 @@ function mutating(sent: string[]): string[] {
 }
 
 async function main() {
+  for (const outcome of ["late success", "late failure", "retry"]) {
+    await test(`clipboard feedback follows the current report and attempt: ${outcome}`, async () => {
+      const r = await rig();
+      const write = navigator.clipboard.writeText;
+      try {
+        r.render();
+        assert.ok(await waitFor(() => /Controller flash/.test(pageText())));
+        const dump = await r.host.sendCommand("dump all");
+        r.sent.length = 0;
+        await pick(dump, "same.txt");
+        assert.ok(await waitFor(() => !!byTestId("settings-diff-compared")));
+        let finish!: () => void;
+        navigator.clipboard.writeText = () => new Promise<void>((resolve, reject) => {
+          finish = outcome === "late success" ? resolve : () => reject(new Error("Old copy failed"));
+        });
+        click("Copy report");
+        if (outcome === "retry") {
+          navigator.clipboard.writeText = write;
+          click("Copy report");
+          assert.ok(await waitFor(() => !!byTestId("settings-diff-copy-note")));
+          finish();
+          await sleep(50);
+          assert.ok(byTestId("settings-diff-copy-note"));
+          assert.equal(byTestId("settings-diff-error"), null);
+          assert.deepEqual(r.sent, ["dump all"]);
+          return;
+        }
+        await pick("", "same.txt");
+        assert.ok(await waitFor(() => !!byTestId("settings-diff-error")));
+        const error = visibleText(byTestId("settings-diff-error")!);
+        assert.ok(error);
+        finish();
+        await sleep(50);
+        assert.ok(!byTestId("settings-diff-copy-note"), "stale success must not annotate the replacement");
+        assert.equal(visibleText(byTestId("settings-diff-error")!), error);
+        assert.equal(byTestId("settings-diff-compared"), null);
+        assert.deepEqual(r.sent, ["dump all"]);
+      } finally {
+        navigator.clipboard.writeText = write;
+        await r.done();
+      }
+    });
+  }
+
   await test("read-only notice, 0-change empty state, and Copy report", async () => {
     const r = await rig();
     r.render();
@@ -162,12 +206,12 @@ async function main() {
     r.sent.length = 0;
     await pick(dump, "same-dump.txt");
     assert.ok(await waitFor(() => !!byTestId("settings-diff-compared"), 4000), pageText());
-    assert.match(pageText(), /Backup and controller exports match/);
+    assert.match(pageText(), /Compared settings match. This does not verify restore compatibility/);
     assert.match(pageText(), /Unchanged:/);
     assert.match(pageText(), /Calibration lines in exports are diagnostic metadata/);
     copied = "";
     click("Copy report");
-    assert.ok(await waitFor(() => copied.includes("Backup and controller exports match"), 2000), copied);
+    assert.ok(await waitFor(() => copied.includes("Compared settings match. This does not verify restore compatibility"), 2000), copied);
 
     await r.host.sendBackupCommand!("set rate_max_roll 910");
     const diff = await r.host.sendCommand("diff all");
@@ -196,6 +240,13 @@ async function main() {
     assert.match(pageText(), /mock-board/);
     assert.ok(byTestId("settings-diff-compared"));
     assert.match(pageText(), /Unchanged:|Changed:/);
+    assert.match(pageText(), /Compared settings match/);
+    assert.doesNotMatch(pageText(), /Backup and controller exports match/);
+    copied = "";
+    click("Copy report");
+    assert.ok(await waitFor(() => copied.includes("Board mismatch")));
+    assert.match(copied, /Compared settings match/);
+    assert.doesNotMatch(copied, /Backup and controller exports match/);
     await r.done();
   });
 
@@ -410,6 +461,7 @@ async function main() {
     assert.ok(await waitFor(() => !!byTestId("settings-diff-compared") && /File: B-changed.txt/.test(pageText()), 4000), pageText());
     assert.match(pageText(), /File: B-changed.txt/);
     assert.match(pageText(), /Changed: 1/);
+    assert.equal(byTestId("settings-diff-identical"), null);
     assert.doesNotMatch(pageText(), /Backup and controller exports match/);
     assert.ok(!byTestId("settings-diff-changed"), "changed-vs-defaults card must not appear with a backup comparison");
     await r.done();

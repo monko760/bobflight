@@ -47,6 +47,11 @@ async function withMock(fn) {
   assert.match(emptyReport, /Read-only comparison/);
   console.log("PASS 0-change diff all empty state");
 
+  const noRows = p.diffConfigurationExports(fixture("dump"), fixture("diff"));
+  assert.equal(p.settingsDiffSummary(noRows), "No settings to compare.");
+  assert.match(p.formatSettingsDiffReport(noRows), /No settings to compare/);
+  assert.doesNotMatch(p.formatSettingsDiffReport(noRows), /exports match|settings match/);
+
   const multi = p.parseChangedSettings(fixture("diff", [
     "set pid_roll_p 0.003",
     "set rate_max_roll 900",
@@ -155,6 +160,13 @@ async function withMock(fn) {
   assert.equal(foreign.unchangedCount, identical.unchangedCount);
   const fw = p.diffConfigurationExports(dumpBase, dumpBase.replace("# firmware: test-fw", "# firmware: other-fw"));
   assert.equal(fw.firmwareMismatch, true);
+  for (const result of [foreign, fw, identical]) {
+    const report = p.formatSettingsDiffReport(result);
+    assert.match(report, /Compared settings match/);
+    assert.doesNotMatch(report, /Backup and controller exports match/);
+    for (const notice of result.mismatchNotices) assert.ok(report.includes(notice));
+  }
+  assert.equal(p.settingsDiffSummary(changed), null);
   console.log("PASS board and firmware mismatch flagged while still returning the full read-only comparison");
 
   const schema13 = fixture("dump", "set rate_max_roll 880", "kakute_f7_hdv", "13");

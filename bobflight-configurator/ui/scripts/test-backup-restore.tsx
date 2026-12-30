@@ -126,6 +126,30 @@ function profileOneOnly(raw: string): string {
 }
 
 async function main() {
+  await test("restore history does not contradict a later verified Save", async () => {
+    const r = await rig();
+    try {
+      r.render();
+      assert.ok(await waitFor(() => /Controller flash/.test(pageText())));
+      await pick(emptyDiff.replace("# config_end: 1", "set rate_max_roll 900\n# config_end: 1"));
+      click("Apply backup to RAM");
+      assert.ok(await waitFor(() => !!byTestId("backup-restore-result") && !isDisabled(button("Save to controller"))));
+      const history = visibleText(byTestId("backup-restore-result")!);
+      assert.match(history, /Applied .* RAM only/);
+      assert.equal(r.fw.count("save"), 0);
+      const mark = r.fw.log.length;
+      click("Save to controller");
+      assert.ok(await waitFor(() => /Saved to controller flash and verified/.test(pageText())), pageText());
+      assert.deepEqual(r.fw.log.slice(mark), ["storage", "save", "storage"]);
+      assert.match(visibleText(byTestId("storage-status")!), /saved · no unsaved changes/);
+      assert.equal(visibleText(byTestId("backup-restore-result")!), history);
+      assert.doesNotMatch(visibleText(byTestId("backup-restore")!), /Nothing was saved to flash|click Save to controller/i);
+      assert.match(history, /Restore does not save to flash/);
+    } finally {
+      await r.done();
+    }
+  });
+
   await test("unsupported backup schema never advises a fresh install or triggers a controller read", async () => {
     const r = await rig();
     try {

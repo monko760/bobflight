@@ -20,7 +20,7 @@ const DIFF_NOTE =
 const REBOOT_NOTE =
   "Some restored settings (such as board alignment or loop rate) require Save to controller and a reboot to take effect.";
 const RAM_NOTE =
-  "Restoring applies settings to RAM only. Review them, then click Save to controller to persist to flash.";
+  "Restoring applies settings to RAM only. Review changes before using Save to controller, which is a separate step.";
 
 export function BackupRestoreSection({
   blocked = false,
@@ -249,7 +249,7 @@ export function BackupRestoreSection({
       if (!mounted.current) return;
       if (outcome.status === "ok") {
         setResult(
-          `Applied ${outcome.appliedCount} of ${outcome.total} commands to RAM only. Nothing was saved to flash. Click Save to controller to persist these settings.${rebootNeeded ? ` ${REBOOT_NOTE}` : ""}`,
+          `Applied ${outcome.appliedCount} of ${outcome.total} commands to RAM only during the last restore. Restore does not save to flash. Check storage status for any later save.${rebootNeeded ? ` ${REBOOT_NOTE}` : ""}`,
         );
       } else if (outcome.status === "cancelled") {
         setResult(rebootNeeded && outcome.appliedCount > 0 ? `${outcome.reason} ${REBOOT_NOTE}` : outcome.reason);
