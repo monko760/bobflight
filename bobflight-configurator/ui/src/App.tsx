@@ -1,3 +1,4 @@
+import { ActionDock, useActionDock } from "./components/ActionDock";
 import { useState } from "react";
 import { HostProvider, useHost } from "./hooks/useHost";
 import { ConnectPage } from "./pages/ConnectPage";
@@ -70,16 +71,23 @@ export const SETTINGS_NOT_LOADED_BANNER =
   "Saved settings failed to load at boot. The controller is running defaults and arming is blocked (settings-not-loaded). Check Storage for last_error and Save verified settings, or update firmware if settings were written by newer firmware.";
 
 export function Shell() {
+  const dock = useActionDock();
   const [tab, setTab] = useState<Tab>("flasher");
   const [flashBusy, setFlashBusy] = useState(false);
   const { connectionStatus, postFlashGate, status } = useHost();
 
+  const [restoreBusy, setRestoreBusy] = useState(false);
+  const stayOnSetup = tab === "setup" && restoreBusy && connectionStatus === "connected" && !postFlashGate;
+
   function selectTab(id: Tab) {
+    if (stayOnSetup && id !== "setup") return;
     if (flashBusy && id !== "flasher") return;
     if (postFlashGate && GATED_TABS.has(id)) {
       return;
     }
     setTab(id);
+    // Selecting a low sidebar item can scroll the action row off screen.
+    window.scrollTo(0, 0);
   }
 
   return (
@@ -95,12 +103,21 @@ export function Shell() {
             </small>
           </div>
         </div>
-        <div
-          className={`conn-indicator conn-${connectionStatus}`}
-          title={connectionStatus}
-        >
-          <span className="dot" />
-          {connectionStatus}
+        <div className="page-dock" data-page={tab} role="group" aria-label="Connection and page actions">
+          <div
+            className={`conn-indicator conn-${connectionStatus}`}
+            title={connectionStatus}
+          >
+            <span className="dot" />
+            {connectionStatus}
+          </div>
+          {dock.slots}
+          {stayOnSetup && (
+            <p className="dock-feedback" role="status">
+              Restore in progress. Navigation resumes after storage checks.
+              Cancel restore stops remaining changes. It cannot undo changes already in RAM.
+            </p>
+          )}
         </div>
       </header>
       {connectionStatus === "connected" && status?.settings_ok === "no" && (
@@ -134,7 +151,7 @@ export function Shell() {
               ["cli", "CLI"],
             ] as const
           ).map(([id, label]) => {
-            const gated = (postFlashGate && GATED_TABS.has(id)) || (flashBusy && id !== "flasher");
+            const gated = (stayOnSetup && id !== "setup") || (postFlashGate && GATED_TABS.has(id)) || (flashBusy && id !== "flasher");
             return (
               <button
                 key={id}
@@ -142,18 +159,22 @@ export function Shell() {
                 className={tab === id ? "active" : ""}
                 disabled={gated}
                 title={
-                  gated
+                  stayOnSetup && id !== "setup"
+                    ? "Wait for restore to finish or use Cancel restore in Setup."
+                    : gated
                     ? "Finish or cancel flashing, then reconnect the live CDC board for automatic target/version verification"
                     : undefined
                 }
                 onClick={() => selectTab(id)}
               >
                 {label}
-                {gated ? " 🔒" : ""}
+                {id === "setup" && <small aria-hidden="true" className="storage-route">Storage &amp; backups</small>}
+                {gated && !stayOnSetup ? " 🔒" : ""}
               </button>
             );
           })}
         </nav>
+        <ActionDock.Provider value={tab === "connect" || tab === "cli" ? null : dock.targets}>
         <main>
           {postFlashGate && GATED_TABS.has(tab) && (
             <div className="banner-warn" role="status">
@@ -163,7 +184,7 @@ export function Shell() {
           )}
           <div hidden={tab !== "flasher"}><FlasherPage onBusyChange={setFlashBusy} /></div>
           {tab === "connect" && <ConnectPage />}
-          {tab === "setup" && <SetupPage />}
+          {tab === "setup" && <SetupPage onRestoreBusy={setRestoreBusy} />}
           {tab === "ports" && <PortsPage />}
           {tab === "configuration" && <ConfigurationPage />}
           {tab === "power" && <PowerBatteryPage />}
@@ -181,6 +202,7 @@ export function Shell() {
           {tab === "presets" && <PresetsPage />}
           {tab === "cli" && <CliPage />}
         </main>
+        </ActionDock.Provider>
       </div>
     </div>
   );

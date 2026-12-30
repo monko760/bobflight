@@ -93,7 +93,7 @@ async function main() {
     } finally { delete g.window; }
   });
   await test("StoragePanel wires Refresh through the guard with low-emphasis styling", () => {
-    const button = source("../src/components/StoragePanel.tsx").split("\n").find(line => line.includes(">Refresh storage</button>")) ?? "";
+    const button = source("../src/components/StoragePanel.tsx").split("\n").find(line => line.includes(">{compact?'Retry status read':'Refresh storage'}</button>")) ?? "";
     assert.match(button, /className="ghost"/);
     assert.match(button, /requestRefresh\(\{dirty:storageDirty\(state\),confirm:browserConfirm,refresh:\(\)=>void run\('refresh'\)\}\)/);
     assert.doesNotMatch(button, /onClick=\{\(\)=>void run\('refresh'\)\}/);

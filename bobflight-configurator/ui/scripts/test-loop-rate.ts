@@ -131,7 +131,15 @@ async function main() {
   await test("status poll never feeds shared status or StoragePanel blocked; PR #54 Motors lock intact", () => {
     const setup = source("../src/pages/SetupPage.tsx");
     const pollerSrc = code(source("../src/setup/loopRatePoller.ts"));
-    assert.doesNotMatch(setup, /<StoragePanel|import[^;]*StoragePanel/, "Setup renders no StoragePanel");
+    const views = code(setup).split("function SetupOverview(");
+    assert.equal(views.length, 2, "Setup has a separate overview");
+    const [shell, overview] = views;
+    assert.equal(shell.split("<SetupOverview").length, 2, "only the fallback mounts the overview");
+    assert.match(shell, /if \(storage\) return <div[^>]*>[\s\S]*?<StoragePanel home\b[^>]*\/>\s*<\/div>;\s*return <SetupOverview\b/, "storage returns before the overview mounts");
+    assert.doesNotMatch(shell, /new LoopRatePoller|loopPoll|<StoragePanel\b[^>]*\bblocked\s*=/, "storage is independent of overview polling");
+    assert.doesNotMatch(overview, /StoragePanel/, "overview renders no storage panel");
+    assert.match(overview, /new LoopRatePoller\(/);
+    assert.match(overview, /useEffect\(\(\) => \(\) => loopPoller\.setEnabled\(false\)/, "unmount stops polling");
     assert.doesNotMatch(pollerSrc, /refreshStatus|setStatus|useHost|StoragePanel|blocked=/);
     assert.doesNotMatch(setup.slice(setup.indexOf("new LoopRatePoller"), setup.indexOf("async function pauseLoopPoll")), /refreshStatus|setStatus/);
     for (const f of ["../src/components/StoragePanel.tsx", "../src/motors/motorsStorage.ts", "../src/pages/MotorsPage.tsx"]) {

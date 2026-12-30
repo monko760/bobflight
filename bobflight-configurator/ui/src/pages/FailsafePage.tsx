@@ -169,11 +169,12 @@ export function FailsafePage() {
             <strong>{dirty ? "Local failsafe edits" : "No local failsafe edits"}</strong>
           )}
         </>}
-        actions={
+        actions={<>
+          {supported && draft && loaded && <button type="button" className="ghost" disabled={busy || !connected} onClick={() => void load()}>Reload controller</button>}
           <button type="button" className="ghost" disabled={!connected || busy} onClick={() => void onRefresh()}>
             Refresh status
           </button>
-        }
+        </>}
       />
       <p className="muted">
         {supported
@@ -234,7 +235,6 @@ export function FailsafePage() {
           {problems.map((p) => <p className="fail" key={p}>{p}</p>)}
           <div className="row">
             <button type="button" className="primary" disabled={!canApply} onClick={() => void apply()}>Apply failsafe settings</button>
-            <button type="button" disabled={busy || !connected} onClick={() => void load()}>Reload controller</button>
           </div>
           {message && <p className="muted">{message}</p>}
           <StoragePanel requiredScope="failsafe" revision={revision} blocked={dirty || problems.length > 0} onPending={setStoragePending} onRestored={load} />

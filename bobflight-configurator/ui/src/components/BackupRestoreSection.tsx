@@ -57,6 +57,13 @@ export function BackupRestoreSection({
   const onRunningChangeRef = useRef(onRunningChange);
   onRunningChangeRef.current = onRunningChange;
 
+  useEffect(() => {
+    if (!connected && running) {
+      setError("Restore interrupted. Changes may already be in RAM. Reconnect and review the controller before retrying or saving.");
+      setProgress("");
+    }
+  }, [connected, running]);
+
   async function refreshStorage(epoch: number) {
     if (host.getConnectionStatus() !== "connected") return;
     const next = await host.sendCommand("storage").then(parseStorage).catch(() => null);
@@ -174,7 +181,7 @@ export function BackupRestoreSection({
     abort.current = new AbortController();
     setRunning(true);
     onRunningChangeRef.current?.(true);
-    setProgress("");
+    setProgress("Checking storage and board identity. Stay in Setup or cancel before applying changes.");
     setResult("");
     setError("");
     const epoch = identityEpoch.current;
@@ -240,15 +247,24 @@ export function BackupRestoreSection({
     } catch (e) {
       if (mounted.current) setError(e instanceof Error ? e.message : String(e));
     } finally {
-      if (mounted.current) {
-        setRunning(false);
-        setProgress("");
+      // Keep navigation and Save locked while the existing readback is in flight.
+      try {
+        if (mounted.current && epoch === identityEpoch.current) {
+          if (attempted) {
+            setProgress("Reading storage after restore…");
+            await refreshStorage(epoch);
+          } else if (cancel.current) {
+            setResult("Restore cancelled before any settings were sent. Select the backup again to recheck it.");
+          }
+        }
+      } finally {
+        if (mounted.current) {
+          setRunning(false);
+          setProgress("");
+        }
+        onRunningChangeRef.current?.(false);
       }
-      onRunningChangeRef.current?.(false);
-      if (!mounted.current) return;
-      if (!attempted || epoch !== identityEpoch.current) return;
-      await refreshStorage(epoch);
-      if (epoch !== identityEpoch.current) return;
+      if (!mounted.current || !attempted || epoch !== identityEpoch.current) return;
       onStorageChanged?.();
       await onRestored?.();
     }

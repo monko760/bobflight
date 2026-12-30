@@ -550,3 +550,75 @@ main { flex: 1; padding: 1rem 1.25rem; overflow: auto; }
   .page-state-actions > button { width: 100%; padding-inline: .25rem; }
   .page-state-status .badge { border-radius: .5rem; padding-inline: .35rem; }
 }
+
+/* The connection, current page state and actions wrap together in the shell. */
+.topbar { flex-wrap: wrap; gap: .75rem; margin-bottom: 0; }
+.topbar .brand { min-width: 0; overflow-wrap: anywhere; }
+.topbar .brand-mark { flex-shrink: 0; }
+.page-dock {
+  flex: 1 1 32rem;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: .5rem .75rem;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.page-dock .conn-indicator { background: #243044; border-radius: 999px; padding: .25rem .55rem; }
+.page-dock > * { min-width: 0; max-width: 100%; }
+.page-dock > :empty, .page-dock [data-testid="defaults-result"]:empty { display: none; }
+.page-dock .page-state-status, .dock-buttons, .page-dock .page-state-actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: .5rem;
+  justify-content: flex-end;
+  margin: 0;
+}
+.page-dock .page-state-actions > button, .dock-buttons > button {
+  width: auto;
+  min-height: 2.5rem;
+  max-width: 100%;
+  padding: .5rem .85rem;
+  border-radius: .5rem;
+  border: 1px solid #43536b;
+  background: #1a2332;
+  color: inherit;
+  cursor: pointer;
+}
+.page-dock button.primary { background: #235fc5; border-color: #4681e4; color: white; }
+.page-dock button:disabled { cursor: not-allowed; }
+.page-dock button:focus-visible { outline: 2px solid #9ecbff; outline-offset: 2px; }
+.dock-summary, .dock-feedback, .storage-route { font-size: .82rem; color: #b8c8dc; }
+.dock-summary { max-width: min(100%, 26rem); }
+.dock-feedback { flex-basis: 100%; text-align: right; }
+.dock-summary p, .dock-feedback p { margin: .15rem 0; }
+.dock-feedback pre, .page-dock [data-testid="defaults-result"] pre { white-space: pre-wrap; overflow-wrap: anywhere; }
+.storage-route { display: block; font-size: .72rem; line-height: 1.5; }
+.page-storage:empty { display: none; }
+.page-storage { font-size: .9rem; overflow-wrap: anywhere; }
+@media (max-width: 640px) {
+  .topbar { padding: .75rem; }
+  .page-dock { gap: .5rem; }
+  .page-dock .page-state-actions > button, .dock-buttons > button { padding-inline: .6rem; }
+  .page-dock .badge { border-radius: .5rem; }
+  .dock-summary { text-align: right; }
+}
+
+/* These headers begin with a connection badge. The shell already displays
+   the live link state. Keep other badges, including Modes' source label. */
+.page-dock:is([data-page="sensors"], [data-page="filters"], [data-page="rates"],
+  [data-page="pid"], [data-page="beeper"], [data-page="failsafe"],
+  [data-page="receiver"], [data-page="presets"]) .page-state-status > .badge:first-child {
+  display: none;
+}
+
+/* Keep native file pickers usable inside the three nested Setup panels. */
+@media (max-width: 540px) {
+  main:has(> .setup-storage) { padding-inline: .35rem; }
+  .setup-storage, .setup-storage .panel { padding-inline: .35rem; overflow-wrap: anywhere; }
+  .setup-storage button { max-width: 100%; overflow-wrap: anywhere; }
+  .setup-storage input[type="file"] { min-width: 0; padding-inline: 0; }
+  .setup-storage input::file-selector-button { display: block; margin: 0 0 .35rem; }
+}
