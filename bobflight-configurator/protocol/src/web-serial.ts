@@ -334,7 +334,7 @@ export class WebSerialTransportFactory implements TransportFactory {
     if (!native) {
       throw new Error(
         `Web Serial port not found: ${options.path}. ` +
-          `Call requestPort() first (requires a user gesture).`
+          `In Connect, use Request USB port… to choose the port again.`
       );
     }
     const baud = options.baudRate || DEFAULT_BAUD_RATE;

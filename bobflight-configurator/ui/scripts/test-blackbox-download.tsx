@@ -660,7 +660,7 @@ async function main() {
       const msg = lr.ctl.message;
       assert.equal(msg?.tone, "error", `${cmd}: error tone (rendered as an alert)`);
       if (cmd === "blackbox status") {
-        assert.equal(msg?.text, "Listing the card timed out (no complete reply: Incomplete sensor response: terminator missing) and the USB link was reset. Reconnect, then list the card again. Nothing was saved. sd cancel was not sent (not connected).");
+        assert.equal(msg?.text, "Listing the card timed out (no complete reply: Incomplete Blackbox response: terminator missing (blackbox_end: 1). Reconnect for a fresh report. Verify any pending changes before repeating an action. No text received before timeout.) and the USB link was reset. Reconnect, then list the card again. Nothing was saved. sd cancel was not sent (not connected).");
       } else {
         assert.equal(msg?.text, "Listing the card timed out (no complete reply: CLI command timed out with empty response). Try again: list the card again. Nothing was saved. Sent sd cancel.");
       }
@@ -958,6 +958,131 @@ async function main() {
     assert.equal(fw.log.length, before, "nothing sent while storage is busy");
     await client.disconnect();
   });
+
+  for (const downloaded of [false, true]) {
+    await test(`disconnect after ${downloaded ? "download" : "listing"} clears card state until an explicit new list`, async () => {
+      const r = await rig();
+      await listCard(r);
+      if (downloaded) {
+        click("Download BFL00002.BBL");
+        await expectMessage(/^Saved BFL00002/);
+        assert.deepEqual(Buffer.from(await savedBytes()), Buffer.from(r.card.payload("BFL00002.BBL")));
+        assert.ok(shown("bb-download-progress"));
+      }
+      const mark = r.mark();
+      await r.client.disconnect();
+      r.rerender();
+      await sleep(30);
+      const stale = fileRows().length;
+      for (const id of ["open-trace", "progress", "message", "warnings"]) {
+        assert.equal(shown("bb-download-" + id), null, id);
+      }
+      await r.client.connect({ path: "sim://bobflight-sd", transport: "serial" });
+      r.rerender();
+      assert.ok(await waitFor(() => !isDisabled(button("Probe card and list logs"))));
+      assert.equal(stale, 0);
+      assert.deepEqual(fileRows(), []);
+      assert.deepEqual(r.sdSince(mark), [], "no automatic card requests");
+      await listCard(r);
+      assert.equal(fileRows().length, 3);
+      assert.equal(savedFiles().length, downloaded ? 1 : 0);
+      await r.done();
+    });
+  }
+
+  await test("cancel during final list cleanup discards the directory and sends cleanup only once", async () => {
+    const r = await rig();
+    const host = r.ctx.host as { sendCommand(cmd: CliCommand): Promise<string> };
+    const send = host.sendCommand.bind(host);
+    let release!: () => void;
+    const hold = new Promise<void>(resolve => { release = resolve; });
+    let held = false;
+    host.sendCommand = async cmd => {
+      const reply = await send(cmd);
+      if (cmd === "sd cancel") { held = true; await hold; }
+      return reply;
+    };
+    click("Probe card and list logs");
+    assert.ok(await waitFor(() => held));
+    click("Cancel download");
+    release();
+    assert.ok(await waitFor(() => shown("bb-download-phase") === IDLE));
+    assert.equal(r.fw.log.filter(cmd => cmd === "sd cancel").length, 1);
+    assert.equal(savedFiles().length, 0);
+    assert.deepEqual(fileRows(), []);
+    assert.equal(shown("bb-download-message"), "Listing cancelled. Sent sd cancel.");
+    await r.done();
+  });
+
+  for (const change of ["moved", "missing", "resized"] as const) {
+    await test(`stale selection (${change}) drops the listing before file reads or save`, async () => {
+      const r = await rig();
+      await listCard(r);
+      const name = "BFL00002.BBL";
+      const root = r.card.sector(r.card.clusterLba(r.card.rootClus));
+      // The second synthetic directory entry starts at byte 32, originally cluster 6.
+      const replacement = r.card.clusterLba(11);
+      if (change === "missing") root[32] = 0xe5;
+      else if (change === "resized") r.card.setDirEntrySize(name, 699);
+      else {
+        root[32 + 26] = 11;
+        r.card.setFat(11, 0x0fffffff);
+        r.card.sector(replacement).fill(99);
+      }
+      const mark = r.mark();
+      click("Download " + name);
+      assert.ok(await waitFor(() => shown("bb-download-phase") === IDLE && !!shown("bb-download-message")));
+      const sd = r.sdSince(mark);
+      assert.equal(sd.filter(cmd => cmd === "sd cancel").length, 1);
+      assert.equal(sd.at(-1), "sd cancel");
+      assert.equal(savedFiles().length, 0);
+      for (const sector of [dataLba(r, name, 0), dataLba(r, name, 1), replacement, replacement + 1]) {
+        assert.equal(readsOf(r, sector, mark), 0);
+      }
+      assert.deepEqual(fileRows(), []);
+      assert.match(shown("bb-download-message") ?? "", /list the card again\. Nothing was saved\./);
+      await r.done();
+    });
+  }
+
+  for (const refused of [false, true]) {
+    await test(`cancel during final download cleanup keeps the first ${refused ? "refusal" : "reply"} without repeating cleanup`, async () => {
+      const r = await rig();
+      await listCard(r);
+      const mark = r.mark();
+      const host = r.ctx.host as { sendCommand(cmd: CliCommand): Promise<string> };
+      const send = host.sendCommand.bind(host);
+      const refusal = "sd refused: synthetic cleanup refusal";
+      let release!: () => void;
+      const hold = new Promise<void>(resolve => { release = resolve; });
+      let held = false;
+      host.sendCommand = async cmd => {
+        const reply = await send(cmd);
+        if (cmd === "sd cancel" && !held) {
+          held = true;
+          await hold;
+          if (refused) return refusal + "\r\n";
+        }
+        return reply;
+      };
+      click("Download BFL00002.BBL");
+      assert.ok(await waitFor(() => held));
+      assert.equal(shown("bb-download-progress"), "700 of 700 bytes · 2 of 2 sectors");
+      const before = r.sdSince(mark);
+      assert.equal(before.at(-1), "sd cancel");
+      assert.equal(before.filter(cmd => cmd === "sd cancel").length, 1);
+      click("Cancel download");
+      release();
+      assert.ok(await waitFor(() => shown("bb-download-phase") === IDLE));
+      assert.equal(savedFiles().length, 0);
+      assert.equal(shown("bb-download-progress"), null);
+      assert.equal(shown("bb-download-open-trace"), null);
+      assert.deepEqual(r.sdSince(mark), before, "no further SD requests after final cleanup");
+      const note = refused ? "Sent sd cancel; the controller replied: " + refusal : "Sent sd cancel.";
+      assert.equal(shown("bb-download-message"), "Download cancelled. Partial data was discarded. " + note);
+      await r.done();
+    });
+  }
 
   console.log(`PASS Blackbox SD download render: ${passed} tests`);
 }

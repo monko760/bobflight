@@ -8,6 +8,18 @@
  * FW: commands ended by LF or CR; replies use CRLF; trim leading/trailing spaces.
  */
 
+// Diagnostic labels only. Never reflect arbitrary collector markers or reply text.
+const REPORT_NAMES = new Map([
+  ["sensors_end: 1", "sensors"], ["storage_end: 1", "storage"],
+  ["calibration_end: 1", "calibration"], ["barometer_end: 1", "barometer"],
+  ["ports_end: 1", "ports"], ["modes_end: 1", "modes"],
+  ["timing_end: 1", "timing"], ["timing_profile_end: 1", "timing profile"],
+  ["flash_info_end: 1", "flash information"], ["loop_rate_end: 1", "loop rate"],
+  ["pid_diag_end: 1", "PID diagnostics"], ["mixer_end: 1", "mixer"],
+  ["sd_data_end: 1", "SD data"], ["sd_end: 1", "SD"],
+  ["blackbox_end: 1", "Blackbox"], ["# config_end: 1", "configuration"],
+]);
+
 export const DEFAULT_IDLE_MS = 40;
 export const DEFAULT_TIMEOUT_MS = 2000;
 
@@ -128,13 +140,12 @@ export class ResponseCollector {
     const text = this.chunks.join("");
     if (fromTimeout && (text.length === 0 || this.endMarker)) {
       // Report the expected frame without exposing command arguments or assuming a cause.
-      const request = this.endMarker === "sensors_end: 1" ? "sensors"
-        : this.endMarker === "storage_end: 1" ? "storage"
-        : this.endMarker === "calibration_end: 1" ? "calibration" : null;
-      const message = request
-        ? "Incomplete " + request + " response: terminator missing (" + this.endMarker +
-          "). Reconnect for a fresh report. Verify any pending changes before repeating an action."
-        : this.endMarker ? "Incomplete sensor response: terminator missing"
+      const report = this.endMarker && REPORT_NAMES.get(this.endMarker);
+      const observed = text.length === 0 ? " No text received before timeout." : " Text received before timeout.";
+      const message = report
+        ? "Incomplete " + report + " response: terminator missing (" + this.endMarker +
+          "). Reconnect for a fresh report. Verify any pending changes before repeating an action." + observed
+        : this.endMarker ? "Incomplete CLI response: terminator missing." + observed
         : "CLI command timed out with empty response";
       this.reject(new Error(message));
       return;
