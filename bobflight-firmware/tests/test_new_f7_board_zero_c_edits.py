@@ -91,7 +91,9 @@ def synth_boards(boards: Path) -> dict[str, str]:
 def run(cmd: list[str], cwd: Path, env: dict) -> None:
     r = subprocess.run(cmd, cwd=cwd, env=env, capture_output=True, text=True)
     if r.returncode != 0:
-        sys.stdout.write(r.stdout[-6000:])
+        # The temporary test log disappears on exit. A failing case may be
+        # followed by many passing cases, outside the usual build output tail.
+        sys.stdout.write(r.stdout if cmd[0] == "ctest" else r.stdout[-6000:])
         sys.stderr.write(r.stderr[-6000:])
         raise SystemExit(f"FAIL command: {' '.join(cmd)}")
 
@@ -151,7 +153,7 @@ def main() -> int:
             # Tests that pin the shipped board catalog, or look up expected CLI
             # values by an existing board id, cannot apply to a board that is not
             # in that catalog. Everything else must pass unchanged.
-            run(["ctest", "--test-dir", str(host), "-j", "4", "-E", CATALOG_TESTS], tree, env)
+            run(["ctest", "--output-on-failure", "--test-dir", str(host), "-j", "4", "-E", CATALOG_TESTS], tree, env)
             print(f"PASS {bid}: host build + ctest from boards/{bid}.yaml only")
             if arm:
                 tc = "cmake/stm32f745.cmake" if bid.endswith("f745") else "cmake/stm32f722.cmake"
