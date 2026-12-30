@@ -20,7 +20,7 @@ static unsigned ticks, switches;
 enum fault { OK, NO_HSI, STUCK_PLL, NO_HSE, NO_LOCK, NO_SCALE,
              BAD_FLASH, BAD_DIV, NO_SWITCH, LOST_SCALE, LOST_HSI,
              OD_READY, OD_SWITCH_READY, OD_BEFORE, OD_AFTER, PWR_OFF,
-             DIVIDER_BEFORE, USB_AFTER, SOURCE_AFTER };
+             DIVIDER_BEFORE, USB_AFTER, SOURCE_AFTER, PENDING_HSE };
 static enum fault fault;
 
 static hal_f7_rcc_regs_t *observe(void)
@@ -31,11 +31,17 @@ static hal_f7_rcc_regs_t *observe(void)
     r.CR &= ~(HAL_F7_RCC_CR_HSIRDY | HAL_F7_RCC_CR_HSERDY | HAL_F7_RCC_CR_PLLRDY);
     if ((r.CR & HAL_F7_RCC_CR_HSION) && fault != NO_HSI &&
         !(fault == LOST_HSI && switches)) r.CR |= HAL_F7_RCC_CR_HSIRDY;
-    if (external && fault != NO_HSE) r.CR |= HAL_F7_RCC_CR_HSERDY;
+    if (external && fault != NO_HSE && fault != PENDING_HSE) r.CR |= HAL_F7_RCC_CR_HSERDY;
     if ((pll && fault != NO_LOCK) || fault == STUCK_PLL) r.CR |= HAL_F7_RCC_CR_PLLRDY;
     if (selected && !(r.CFGR & HAL_F7_RCC_CFGR_SWS_Msk)) switches++;
+    /* A pending HSE request cannot complete with HSE off. Keep the
+     * previous PLL status until startup explicitly reselects HSI. */
+    const bool pending = fault == PENDING_HSE && switches && !external && pll &&
+        (r.CFGR & HAL_F7_RCC_CFGR_SWS_Msk) == HAL_F7_RCC_CFGR_SWS_PLL &&
+        (selected || (r.CFGR & 3u) == 1u);
     r.CFGR &= ~HAL_F7_RCC_CFGR_SWS_Msk;
     if (selected && fault != NO_SWITCH) r.CFGR |= HAL_F7_RCC_CFGR_SWS_PLL;
+    if (pending) r.CFGR = (r.CFGR & ~3u) | 1u | HAL_F7_RCC_CFGR_SWS_PLL;
     /* Synthetic mismatches after the initial PLLCFGR write/readback. */
     if (pll && fault == DIVIDER_BEFORE) r.PLLCFGR |= 1u << 16;
     if (selected && fault == USB_AFTER) r.PLLCFGR |= 1u << 27;
@@ -124,5 +130,7 @@ int main(void)
     failed += check(USB_AFTER, 16000000, "hsi-raw", true);
     failed += check(SOURCE_AFTER, 16000000, "hsi-raw", true);
     if (!failed) puts("PASS three late PLL mismatches");
+    failed += check(PENDING_HSE, 16000000, "hsi-raw", true);
+    if (!failed) puts("PASS pending HSE request during HSI-PLL fallback");
     return failed;
 }
