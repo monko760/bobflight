@@ -2,6 +2,7 @@ const assert=require('node:assert/strict'),fs=require('node:fs'),path=require('n
 const mod={exports:{}};
 new Function('exports','require','module',ts.transpileModule(fs.readFileSync(path.join(__dirname,'../src/blackbox/recorder.ts'),'utf8'),{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022}}).outputText)(mod.exports,require,mod);
 const {Recorder,QUERIES,csv}=mod.exports;
+assert.deepEqual(QUERIES,['sensors','receiver','power','status','pid_diag status'],'USB bench query list changed');
 (async()=>{
  let time=0,connected=true,calls=[],resolve;
  const link={getConnectionStatus:()=>connected?'connected':'disconnected',sendCommand:cmd=>{calls.push(cmd);return new Promise(r=>resolve=r);}};

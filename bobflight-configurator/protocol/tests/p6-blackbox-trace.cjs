@@ -360,12 +360,12 @@ function compareFirmware(file, label) {
   return { fields: py.names.length, frames: py.frames.length, i: ts.iFrames, p: ts.pFrames };
 }
 
+const SKIP = Symbol('skip');
+
 test('optional real host-firmware .BBL parity against host_blackbox_decode.py', () => {
   const dir = process.env.BOBFLIGHT_BB_FIXTURE_DIR;
-  if (!dir) {
-    console.log('SKIP firmware fixture parity (set BOBFLIGHT_BB_FIXTURE_DIR)');
-    return;
-  }
+  if (dir === undefined) return SKIP;
+  assert.ok(dir.trim(), 'empty fixture directory setting');
   const files = fs.readdirSync(dir).filter((f) => f.endsWith('.bbl') || f.endsWith('.BBL'));
   assert.ok(files.length >= 2, 'expected firmware fixtures');
   for (const f of files) {
@@ -376,10 +376,17 @@ test('optional real host-firmware .BBL parity against host_blackbox_decode.py', 
 
 (async () => {
   let failed = 0;
+  let skipped = 0;
   for (const [name, fn] of tests) {
-    try { await fn(); console.log('PASS ' + name); }
-    catch (e) { failed++; console.error('FAIL ' + name); console.error(e); }
+    try {
+      if (await fn() === SKIP) {
+        skipped++;
+        console.log('SKIP ' + name + ' (BOBFLIGHT_BB_FIXTURE_DIR unset)');
+      } else {
+        console.log('PASS ' + name);
+      }
+    } catch (e) { failed++; console.error('FAIL ' + name); console.error(e); }
   }
-  console.log(`${tests.length - failed}/${tests.length} passed`);
+  console.log(`${tests.length - failed - skipped}/${tests.length - skipped} passed, ${skipped} skipped`);
   if (failed) process.exit(1);
 })();

@@ -585,7 +585,18 @@ jobs:
         run: npm --prefix ui run test:p5-motor-output-limit
 
       - name: P6 Blackbox trace parser (BBL/CSV, truncation, downsampling, summary)
-        run: npm --prefix protocol run test:p6-blackbox-trace
+        shell: bash
+        run: |
+          set -euo pipefail
+          build=../bobflight-firmware/build-contract
+          cmake --build "$build" --target bobflight_blackbox_encode_test
+          fixtures=$(mktemp -d "$RUNNER_TEMP/blackbox.XXXXXXXX")
+          trap 'rm -rf -- "$fixtures"' EXIT
+          "$build/bobflight_blackbox_encode_test" "$fixtures/fixture.bbl"
+          "$build/bobflight_blackbox_encode_test" "$fixtures/delta.bbl" delta
+          test -s "$fixtures/fixture.bbl"
+          test -s "$fixtures/delta.bbl"
+          BOBFLIGHT_BB_FIXTURE_DIR="$fixtures" npm --prefix protocol run test:p6-blackbox-trace
 
       - name: P6 Blackbox trace viewer UI (offline upload, SD handoff, zoom/pan, cursor)
         run: npm --prefix ui run test:p6-blackbox-trace
