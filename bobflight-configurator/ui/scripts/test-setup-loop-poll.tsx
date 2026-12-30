@@ -14,6 +14,8 @@ import { installFakeDom, type FakeElement } from "./fixtures/fakeDom";
 import { SetupPage } from "../src/pages/SetupPage";
 import { CommandGate } from "../src/protocol/commandGate";
 import { MockBobFlightHost } from "../src/protocol/mockHost";
+import { TimingSnapshot } from "../src/setup/TimingSnapshot";
+import { HISTORY_LIMIT, RAW_LIMIT, type History } from "../src/setup/timingHistory";
 import { Clockwork } from "../src/setup/Clockwork";
 import { LOOP_LABELS, loopRateView, parseLoopStatus } from "../../protocol/src/loop-rate";
 import type { CliCommand, ConnectionStatus } from "../src/protocol/types";
@@ -64,6 +66,106 @@ let passed = 0;
 async function test(name: string, fn: () => Promise<void>) { await fn(); passed++; console.log(`PASS ${name}`); }
 
 async function main() {
+  await test("manual timing history keeps raw replies, separates connections and never requests data", async () => {
+    const root = createRoot(container as never);
+    const raw = [
+      "timing_version: 1", "timing_available: yes", "rates_window: since-scheduler-init",
+      "timebase: synthetic", "time_high_resolution: yes", "core_clock_config_hz: 168000000",
+      "rates_elapsed_us: 2000000", "skipped_gyro_slots: 9007199254740993", "cycle_overruns: 0",
+      "gyro_config_hz: 1000", "gyro_period_us: 1000", "pid_denom: 1", "start_lateness_max_us: 0",
+      "gyro_exec_max_us: 1", "cascade_exec_max_us: 2",
+      ...["gyro", "pid"].flatMap(task => [
+        "task_runs: 2000", "task_hz: 1000.00", "interval_valid: yes",
+        "interval_last_us: 1000", "interval_min_us: 1000", "interval_max_us: 1000", "jitter_max_us: 0",
+      ].map(line => task + "_" + line)), "timing_end: 1", "",
+    ].join("\r\n");
+    let connected = true, live = false;
+    let notify!: () => void;
+    let next: () => Promise<string> = async () => raw;
+    const sent: string[] = [];
+    const host = {
+      onStatus(fn: () => void) { notify = fn; return () => {}; },
+      getConnectionStatus: () => connected ? "connected" : "disconnected",
+      isLiveConnection: () => live,
+      sendCommand(cmd: string) { sent.push(cmd); return next(); },
+    };
+    const draw = () => flushSync(() => root.render(<TimingSnapshot host={host as never} enabled={connected} />));
+    const link = () => container.findAll(e => e.getAttribute("download") === "bobflight-manual-timing.json")[0];
+    const history = (): History => JSON.parse(decodeURIComponent(link().getAttribute("href")!.split(",")[1]));
+    const click = (label: string) => {
+      const button = container.findAll(e => e.tagName === "BUTTON" && e.textContent === label)[0];
+      assert.ok(button && !button.disabled && !button.hasAttribute("disabled"));
+      const key = Object.keys(button).find(k => k.startsWith("__reactProps$"))!;
+      flushSync(() => Reflect.get(button, key).onClick());
+    };
+    let clicks = 0;
+    const start = () => { click("Read timing"); clicks++; };
+    async function read(text: string) {
+      next = async () => text;
+      start();
+      assert.ok(await waitFor(() => !container.textContent.includes("Reading timing…"), 1500));
+    }
+    const timer = globalThis.setTimeout;
+    let expire!: () => void;
+    try {
+      draw();
+      assert.ok(!link());
+      assert.deepEqual(sent, []);
+      globalThis.setTimeout = ((fn, ms, ...args) => {
+        if (ms === 30000) { expire = fn; return undefined; }
+        return timer(fn, ms, ...args);
+      }) as typeof setTimeout;
+      await read(raw);
+      globalThis.setTimeout = timer;
+      const first = history().replies[0];
+      assert.equal(first.raw, raw);
+      assert.equal(first.source, "demo or unverified");
+      assert.equal(first.display, "timing v1 rows");
+      assert.equal(new Date(first.receivedUtc).toISOString(), first.receivedUtc);
+      assert.ok(first.offsetMs >= 0);
+      assert.equal(card("Skipped gyro slots since startup"), "9007199254740993");
+      flushSync(expire);
+      assert.match(container.textContent, /Stale report/);
+      assert.deepEqual(history().replies, [first]);
+
+      next = async () => { throw Error("synthetic failure"); };
+      start();
+      assert.ok(await waitFor(() => container.textContent.includes("timing read failed"), 1500));
+      assert.deepEqual(history().replies, [first]);
+      const hold = deferred();
+      next = async () => { await hold.promise; return "late"; };
+      start();
+      connected = false; flushSync(notify); draw();
+      connected = live = true; flushSync(notify); draw();
+      hold.resolve();
+      await hold.promise;
+      await read(raw.replace("timing_version: 1", "timing_version: 2"));
+      await read(raw.replace("gyro_task_runs: 2000", "gyro_task_runs: 1"));
+      const replies = history().replies;
+      assert.equal(replies.length, 3);
+      assert.equal(replies[1].raw, raw.replace("timing_version: 1", "timing_version: 2"));
+      assert.equal(replies[2].raw, raw.replace("gyro_task_runs: 2000", "gyro_task_runs: 1"));
+      assert.notEqual(replies[1].connectionGeneration, first.connectionGeneration);
+      assert.equal(replies[1].connectionGeneration, replies[2].connectionGeneration);
+      assert.ok(replies.slice(1).every(r => r.source === "live transport" &&
+        r.display === "unsupported or incomplete" && r.offsetMs >= first.offsetMs));
+      assert.match(container.textContent, /2 local connection generations/);
+      await read("x".repeat(RAW_LIMIT + 1));
+      assert.equal(history().oversized, 1);
+      for (let i = 0; i < HISTORY_LIMIT; i++) await read("unknown " + i);
+      assert.equal(history().evicted, 3);
+      assert.deepEqual(history().replies.map(r => r.raw), Array.from({length: HISTORY_LIMIT}, (_, i) => "unknown " + i));
+      assert.match(container.textContent, /3 oldest removed. 1 over/);
+      click("Clear history");
+      assert.ok(!link());
+      assert.match(container.textContent, /0 oldest removed. 0 over/);
+      assert.deepEqual(sent, Array(clicks).fill("timing"));
+    } finally {
+      globalThis.setTimeout = timer;
+      root.unmount();
+    }
+  });
+
   await test("Clockwork distinguishes status age, scheduler counts and unknown measurements", async () => {
     const root = createRoot(container as never);
     function show(actual: string, paused = false, connected = true) {

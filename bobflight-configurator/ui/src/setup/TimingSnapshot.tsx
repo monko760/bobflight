@@ -1,7 +1,8 @@
 /* SPDX-License-Identifier: Apache-2.0 */
-import { useLayoutEffect, useRef, useState } from "react";
+import { useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { BobFlightHost } from "../protocol";
 import { isGateNotSent } from "../protocol/commandGate";
+import { appendReply, emptyHistory, HISTORY_LIMIT, historyJson, RAW_LIMIT, scopes, type Receipt } from "./timingHistory";
 
 // Display lifetime only. No retry or periodic read.
 const DISPLAY_MS = 30_000;
@@ -55,12 +56,13 @@ function timingRows(raw: string) {
   return [
     ["Configured MCU clock", clock ? clock / 1_000_000 + " MHz" : unavailable],
     ["Timebase", get("timebase") + (highRes ? " · high resolution" : " · limited resolution")],
-    ["Rate window", get("rates_elapsed_us") + " µs"],
+    ["Task average window", get("rates_elapsed_us") + " µs"],
     ["Gyro task average", rate("gyro")],
     ["PID task average", rate("pid")],
-    ["Skipped gyro slots", get("skipped_gyro_slots")],
-    ["Max gyro jitter", jitter("gyro")],
-    ["Max PID jitter", jitter("pid")],
+    ["Skipped gyro slots since startup", get("skipped_gyro_slots")],
+    ["Execution overruns since startup", get("cycle_overruns")],
+    ["Max gyro jitter in window", jitter("gyro")],
+    ["Max PID jitter in window", jitter("pid")],
   ];
 }
 
@@ -68,6 +70,10 @@ type Props = { host: BobFlightHost; enabled: boolean };
 type Snapshot = { message: string; rows?: string[][] };
 
 export function TimingSnapshot({ host, enabled }: Props) {
+  const [history, setHistory] = useState(emptyHistory);
+  const [opened] = useState(() => performance.now());
+  const generation = useRef(1);
+  const lastHost = useRef(host);
   const [state, setState] = useState<Snapshot | null>(null);
   const [pending, setPending] = useState(false);
   const [storage, setStorage] = useState(false);
@@ -86,7 +92,14 @@ export function TimingSnapshot({ host, enabled }: Props) {
     const sync = () => setStorage(!!host.storageActionPending?.());
     sync();
     const offStorage = host.onStorageActivity?.(sync);
-    const offStatus = host.onStatus?.(reset);
+    if (host !== lastHost.current) {
+      generation.current++;
+      lastHost.current = host;
+    }
+    const offStatus = host.onStatus?.(() => {
+      generation.current++;
+      reset();
+    });
     return () => {
       offStatus?.();
       offStorage?.();
@@ -106,12 +119,21 @@ export function TimingSnapshot({ host, enabled }: Props) {
     try {
       const raw = await host.sendCommand("timing", { signal: controller.signal });
       if (controller.signal.aborted || host.getConnectionStatus() !== "connected") return;
+      const received = new Date();
+      const offsetMs = performance.now() - opened;
       const rows = timingRows(raw);
+      const reply: Receipt = {
+        receivedUtc: received.toISOString(), offsetMs, raw,
+        connectionGeneration: generation.current,
+        source: host.isLiveConnection?.() === true ? "live transport" : "demo or unverified",
+        display: rows ? "timing v1 rows" : "unsupported or incomplete",
+      };
+      setHistory(previous => appendReply(previous, reply));
       if (!rows) {
         setState({ message: "Unavailable · unsupported or incomplete timing report." });
         return;
       }
-      setState({ rows, message: "Last report received at " + new Date().toLocaleTimeString() + " · expires after 30 seconds." });
+      setState({ rows, message: "Last report received at " + received.toLocaleTimeString() + " · expires after 30 seconds." });
       expiry.current = setTimeout(() => setState({ message: "Stale report · read timing again." }), DISPLAY_MS);
     } catch (error) {
       if (!controller.signal.aborted) setState({ message: isGateNotSent(error)
@@ -124,6 +146,10 @@ export function TimingSnapshot({ host, enabled }: Props) {
     }
   }
 
+  const exportUrl = useMemo(() => history.replies.length
+    ? "data:application/json;charset=utf-8," + encodeURIComponent(historyJson(history))
+    : null, [history]);
+  const generations = new Set(history.replies.map(r => r.connectionGeneration)).size;
   return (
     <section aria-label="Processor and timing" style={{ overflowWrap: "anywhere" }}>
       <h4>Processor and timing</h4>
@@ -142,10 +168,30 @@ export function TimingSnapshot({ host, enabled }: Props) {
       </div>
       <p className="muted">Firmware reports the configured clock. Measured clock speed and CPU utilization are unknown.</p>
       {state?.rows && <p className="muted">
-        Task averages count scheduler invocations since startup or the last rate change.
+        {scopes.window} Task averages count scheduler invocations.
         They cannot confirm fresh samples or successful PID updates. Rates need a full second.
-        Jitter needs valid intervals and a high-resolution timebase. Skipped slots accumulate since startup.
+        Jitter needs valid intervals and a high-resolution timebase. {scopes.cumulative}
       </p>}
+      <details>
+        <summary>Manual timing history · {history.replies.length}/{HISTORY_LIMIT} replies</summary>
+        <p>Temporary history clears when you leave Setup overview. Display expiry does not remove history.
+          Only completed reads are kept, including unrecognized text. Review before sharing.</p>
+        <p role="status">{generations} local connection {generations === 1 ? "generation" : "generations"} represented.
+          {" "}{history.evicted} oldest removed. {history.oversized} over {RAW_LIMIT} UTF-16 units omitted.</p>
+        <p>{scopes.connection} {scopes.receipt}</p>
+        <p>{scopes.evidence}</p>
+        <ol>{history.replies.map((r, i) => (
+          <li key={i}>Local generation {r.connectionGeneration} · {r.source} · {r.receivedUtc} · {r.display}</li>
+        ))}</ol>
+        {exportUrl && (
+          <a download="bobflight-manual-timing.json" href={exportUrl}>
+            Export timing evidence (JSON)
+          </a>
+        )}{" "}
+        <button type="button" className="ghost"
+          disabled={pending || !(history.replies.length || history.oversized)}
+          onClick={() => setHistory(emptyHistory())}>Clear history</button>
+      </details>
     </section>
   );
 }
