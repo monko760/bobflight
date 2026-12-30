@@ -76,7 +76,10 @@ static void make_current(void){
   CHECK(config_profile_set(n,"motor_output_limit",(float[]){66.f,40.f,25.f}[n-1]),"mol %u",n);
   CHECK(config_profile_set(n,"antigravity_gain",1.5f+(float)n),"ag %u",n);
  }
- CHECK(config_failsafe_set("failsafe_delay_ms",250.f)||1,"fs delay");
+ CHECK(config_failsafe_set("failsafe_delay_ms",250.f),"reference delay setter rejected 250 ms");
+ float delay_ms=NAN;
+ CHECK(config_failsafe_get("failsafe_delay_ms",&delay_ms)&&delay_ms==250.f,
+       "reference delay readback: expected 250 ms, got %g",(double)delay_ms);
  CHECK(persist_save(),"save current: %s",persist_last_error());
  memcpy(current,saved,sizeof current);
  CHECK(get32(current+LAYOUT_OFFSET)==700u,"current layout %u",(unsigned)get32(current+LAYOUT_OFFSET));

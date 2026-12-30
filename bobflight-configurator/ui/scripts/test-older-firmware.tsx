@@ -223,7 +223,13 @@ async function main() {
     r.render();
     assert.ok(await waitFor(() => !!banner()), pageText());
     const text = visibleText(banner()!);
-    assert.match(text, /missing: dshot, actual_rates, failsafe, beacon/);
+    const reported = byTestId("older-firmware-reported");
+    assert.ok(reported);
+    // Pin the complete list independently of the production scope detector.
+    assert.deepEqual(visibleText(reported).match(/missing: (.+)\.$/)?.[1].split(", "), [
+      "dshot", "actual_rates", "failsafe", "beacon", "modes_aux", "level_tuning",
+      "crsf_telemetry", "pid_extras", "profiles", "antigravity_dmin", "throttle_shaping", "motor_output_limit",
+    ]);
     assert.match(text, /storage schema 14/);
     r.unmount();
   });
