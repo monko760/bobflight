@@ -37,6 +37,7 @@ export const BF_EVENT_LABELS: ReadonlyArray<{ bit: number; name: string }> = [
 export type BlackboxTraceErrorCode =
   | "empty"
   | "oversized"
+  | "no-samples"
   | "malformed"
   | "usb-bench-snapshot"
   | "not-trace"
@@ -354,6 +355,38 @@ function schemaNotice(header: BlackboxHeader, count: number, samples: BlackboxSa
   return `${declared} ${recorded}`;
 }
 
+// With no frame to decode, recognize only the current session encoder's
+// schema-4 layout. Never return an empty trace to summary or plotting code.
+function isSessionHeader(header: BlackboxHeader, bytes: Uint8Array): boolean {
+  const h = header.raw;
+  if (bytes.length > 5120 || header.logSchema !== 4 || h["BobFlight log_schema"] !== "4" ||
+      h["Data version"] !== "2" || h["Firmware type"] !== "BobFlight" ||
+      h.Product !== "Blackbox flight data recorder by Nicholas Sherlock") return false;
+  // parseHeader normally keeps the last value for repeated header keys.
+  const lines = decodeText(bytes).trimEnd().split(/\r?\n/);
+  if (lines.length !== Object.keys(h).length || !lines[lines.length - 1].startsWith("H Field P encoding:")) return false;
+
+  const axes = (name: string, count = 3) => Array.from({ length: count }, (_, i) => `${name}[${i}]`);
+  const baro = header.fieldCount === 79;
+  const names = [
+    "loopIteration", "time", ...axes("gyroADC"), ...axes("gyroUnfilt"), ...axes("setpoint", 4),
+    ...axes("axisP"), ...axes("axisI"), ...axes("axisD"), ...axes("bfOutput"), ...axes("motor", 4),
+    ...axes("rcCommand", 4), ...axes("bfError"), "bfArmed", "bfMode", "bfFailsafe", "bfDtUs",
+    "bfDropped", "bfSchema", "bfPidValid", "bfGyroValid", "bfRxFresh", "bfOutputHealthy",
+    ...axes("accSmooth"), ...axes("imuQuaternion"), "bfAccelValid", "bfAttitudeValid", "rssi",
+    ...axes("bfRssiDbm", 2), "bfLinkQuality", "bfLinkSnr", "bfRxAntenna", "bfRfMode", "bfLinkAgeMs", "bfLinkValid",
+    ...(baro ? ["baroAlt", "bfBaroTempCentiC", "bfPressurePa", "bfBaroReferencePa",
+      "bfBaroAgeMs", "bfBaroValid", "bfBaroAltValid", "bfBaroSample"] : []),
+    ...axes("eRPM", 4), "bfTelemOk", "bfFilterFlags", "bfEvents", "bfLoopCode", "bfOverruns",
+  ];
+  const signed = names.map((_, i) => Number((i >= 2 && i < 35) || (i >= 45 && i < 51) ||
+    i === 54 || i === 55 || i === 57 || (baro && (i === 62 || i === 63))));
+  const zeros = names.map(() => 0).join(",");
+  return h["Field I name"] === names.join(",") && h["Field I signed"] === signed.join(",") &&
+    h["Field I predictor"] === zeros && h["Field I encoding"] === signed.map(v => 1 - v).join(",") &&
+    h["Field P predictor"] === names.map(() => 1).join(",") && h["Field P encoding"] === zeros;
+}
+
 function parseBbl(bytes: Uint8Array, fileName: string | null): BlackboxTrace {
   const { header, pos: start, schemaCount } = parseHeader(bytes);
   const samples: BlackboxSample[] = [];
@@ -379,6 +412,9 @@ function parseBbl(bytes: Uint8Array, fileName: string | null): BlackboxTrace {
           break;
         }
         fail("malformed", "This .BBL log has a damaged end-of-log marker and no complete frames.");
+      }
+      if (pos === start && end === bytes.length && isSessionHeader(header, bytes.subarray(0, start))) {
+        fail("no-samples", "Session closed without recorded samples.");
       }
       pos = end;
       if (pos < bytes.length) {

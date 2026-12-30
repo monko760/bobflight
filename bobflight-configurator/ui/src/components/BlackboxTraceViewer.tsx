@@ -24,6 +24,7 @@ const FAILSAFE_NAMES = ["idle", "hold", "procedure"] as const;
 export interface BlackboxTraceViewerProps {
   trace: BlackboxTrace | null;
   error: string | null;
+  emptySession?: string;
   loading?: boolean;
   onPickFile: (file: File) => void;
   onClear?: () => void;
@@ -141,7 +142,7 @@ function fmt(n: number, digits = 2): string {
   return Number.isFinite(n) ? n.toFixed(digits) : "—";
 }
 
-export function BlackboxTraceViewer({ trace, error, loading, onPickFile, onClear }: BlackboxTraceViewerProps) {
+export function BlackboxTraceViewer({ trace, error, emptySession, loading, onPickFile, onClear }: BlackboxTraceViewerProps) {
   const samples = trace?.samples ?? [];
   const fullStart = samples[0]?.timeS ?? 0;
   const fullEnd = samples.length ? samples[samples.length - 1].timeS : 1;
@@ -407,13 +408,18 @@ export function BlackboxTraceViewer({ trace, error, loading, onPickFile, onClear
             }}
           />
         </label>{" "}
-        {trace && onClear && (
+        {(trace || emptySession !== undefined) && onClear && (
           <button type="button" onClick={onClear}>
             Clear viewer
           </button>
         )}
         <span role="status">{loading ? " Reading file…" : null}</span>
       </p>
+      {emptySession !== undefined && (
+        <p role="status" data-testid="bb-trace-no-samples">
+          <bdi>{emptySession}</bdi> · Session closed without recorded samples. No trace to display.
+        </p>
+      )}
       {error && (
         <p role="alert" data-testid="bb-trace-error" className="banner-warn">
           Could not open this log. {error} Use “Open log file” to try another file.

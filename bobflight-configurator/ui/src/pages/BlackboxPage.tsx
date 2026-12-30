@@ -22,7 +22,7 @@ import { saveBlobFile } from '../blackbox/saveBlob';
 import { BLACKBOX_COUNTER_KEYS, STATUS_COUNTER_KEYS, verbatimCounters } from '../blackbox/fcCounters';
 import { OpenLocalLog } from '../components/OpenLocalLog';
 import { BlackboxTraceViewer } from '../components/BlackboxTraceViewer';
-import { BLACKBOX_TRACE_MAX_BYTES, parseBlackboxTrace, type BlackboxTrace } from '@bobflight/protocol';
+import { BLACKBOX_TRACE_MAX_BYTES, BlackboxTraceError, parseBlackboxTrace, type BlackboxTrace } from '@bobflight/protocol';
 
 export function BlackboxPage({ visible }: { visible: boolean }) {
   const { host, connectionStatus, postFlashGate, status, refreshStatus } = useHost();
@@ -35,7 +35,7 @@ export function BlackboxPage({ visible }: { visible: boolean }) {
   const [replace, setReplace] = useState(false);
   const [backupAck, setBackupAck] = useState(false);
   const [trace, setTrace] = useState<BlackboxTrace | null>(null);
-  const [traceError, setTraceError] = useState<string | null>(null);
+  const [traceError, setTraceError] = useState<string | { emptySession: string } | null>(null);
   const [traceLoading, setTraceLoading] = useState(false);
   const traceEpoch = useRef(0);
   // P7 (QA P6 note): bumped on every successful trace load so reloading a log with the
@@ -184,7 +184,9 @@ export function BlackboxPage({ visible }: { visible: boolean }) {
     } catch (e) {
       if (epoch !== traceEpoch.current) return;
       setTrace(null);
-      setTraceError(e instanceof Error ? e.message : String(e));
+      setTraceError(e instanceof BlackboxTraceError && e.code === 'no-samples'
+        ? { emptySession: name }
+        : e instanceof Error ? e.message : String(e));
     } finally {
       if (epoch === traceEpoch.current) setTraceLoading(false);
     }
@@ -637,9 +639,10 @@ export function BlackboxPage({ visible }: { visible: boolean }) {
       <hr />
 
       <BlackboxTraceViewer
-        key={`${traceLoadId}:${trace ? `${trace.fileName ?? "log"}:${trace.samples.length}:${trace.samples[0] ? trace.samples[0].timeUs : "none"}` : traceError ?? "idle"}`}
+        key={`${traceLoadId}:${trace ? `${trace.fileName ?? "log"}:${trace.samples.length}:${trace.samples[0] ? trace.samples[0].timeUs : "none"}` : typeof traceError === "string" ? traceError : traceError?.emptySession ?? "idle"}`}
         trace={trace}
-        error={traceError}
+        error={typeof traceError === 'string' ? traceError : null}
+        emptySession={typeof traceError === 'object' ? traceError?.emptySession : undefined}
         loading={traceLoading}
         onPickFile={onPickTraceFile}
         onClear={() => {

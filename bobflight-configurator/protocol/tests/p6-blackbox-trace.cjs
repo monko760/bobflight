@@ -189,6 +189,22 @@ test('BBL schema declarations are separate from frame layout and truncation', ()
     e => e.code === 'unsupported');
 });
 
+test('only a closed schema-4 session without frames gets the no-samples diagnostic', () => {
+  for (const baro of [false, true]) {
+    const bytes = Buffer.from(encodeLog({ frames: 0, baro, delta: true })).toString('latin1')
+      .replace('H Firmware type:', 'H Data version:2\nH Firmware type:');
+    const read = text => p.parseBlackboxTrace(Buffer.from(text, 'latin1'), 'session.bbl');
+    assert.throws(() => read(bytes), e => e.code === 'no-samples');
+    for (const bad of [
+      bytes.replace('H Data version:2\n', ''), bytes.replace('log_schema:4', 'log_schema:9'),
+      'H BobFlight log_schema:4\n' + bytes, bytes.replace('bfSchema', 'badField'),
+      bytes.replace('Field I signed:0', 'Field I signed:'), bytes.replace('Field P encoding:0', 'Field P encoding:9'),
+      bytes.replace('E\xff', 'IE\xff'), bytes.replace('E\xff', 'PE\xff'),
+      bytes.slice(0, -13), bytes.slice(0, -1), bytes + '\x00',
+    ]) assert.throws(() => read(bad), e => e.code === 'malformed');
+  }
+});
+
 test('71-field I-frame log: units, motors, events, header motor_poles', () => {
   const extras = [{ events: 1, armed: 1 }, { events: 2, armed: 0 }, { events: 4, failsafe: 1 }, { events: 8 }];
   const trace = p.parseBlackboxTrace(encodeLog({ frames: 4, extras }), 'BFL00001.BBL');

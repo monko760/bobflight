@@ -178,7 +178,7 @@ async function upload(name: string, data: Uint8Array | string) {
   await flushSync(() => reactProps(input).onChange({ target: { files: [file], value: "" }, currentTarget: { files: [file], value: "" } }));
   // Each successful load remounts the viewer. A previous summary must not satisfy this wait.
   assert.ok(await waitFor(() => byTestId("bb-trace-file") !== input &&
-    (!!shown("bb-trace-summary") || !!shown("bb-trace-error"))), `no new result for ${name}`);
+    (!!shown("bb-trace-summary") || !!shown("bb-trace-no-samples") || !!shown("bb-trace-error"))), `no new result for ${name}`);
   if (shown("bb-trace-summary")) await waitFor(() => {
     const w = shown("bb-trace-window") ?? "";
     return w.length > 0 && w !== "0.000–1.000 s";
@@ -693,6 +693,34 @@ async function main() {
     assert.match(shown("bb-trace-error") ?? "", /not a BobFlight/);
     await upload("bobflight-bench-now.csv", '"command","requested_ms","received_ms","field","value"\n"sensors","0","1","gyro","x"\n');
     assert.match(shown("bb-trace-error") ?? "", /USB-bench snapshot/);
+    assert.deepEqual(page.commands, []);
+    await page.done();
+  });
+
+  await test("closed empty sessions have no trace and cannot hide a damaged file", async () => {
+    const page = await mountDisconnected();
+    const empty = Buffer.from(Buffer.from(encodeBbl(0)).toString("latin1")
+      .replace("H Firmware type:", "H Data version:2\nH Firmware type:"), "latin1");
+    await upload("previous.bbl", encodeBbl(4));
+    await upload("empty-session.bbl", empty);
+    assert.equal(byTestId("bb-trace-no-samples")?.getAttribute("role"), "status");
+    assert.match(shown("bb-trace-no-samples") ?? "", /empty-session.bbl.*Session closed without recorded samples/);
+    for (const id of ["error", "summary", "pane-gyro", "pane-pid", "pane-motors", "cursor", "events"]) {
+      assert.equal(byTestId("bb-trace-" + id), null, id);
+    }
+    const damaged = Buffer.from(empty);
+    damaged[damaged.length - 1] = 1;
+    for (const bad of [empty.slice(0, -END_MARKER.length), empty.slice(0, -1), damaged,
+      Buffer.concat([empty, Buffer.from([0])]), encodeBbl(1).slice(0, -END_MARKER.length - 1),
+      Buffer.from(empty.toString("latin1").replace("log_schema:4", "log_schema:9"), "latin1")]) {
+      await upload("broken.bbl", bad);
+      assert.ok(byTestId("bb-trace-error"));
+      assert.equal(byTestId("bb-trace-no-samples"), null);
+    }
+    await upload("empty-session.bbl", empty);
+    await upload("retry.bbl", encodeBbl(4));
+    assert.ok(byTestId("bb-trace-summary"));
+    assert.equal(byTestId("bb-trace-no-samples"), null);
     assert.deepEqual(page.commands, []);
     await page.done();
   });
