@@ -459,7 +459,7 @@ export function BlackboxTraceViewer({ trace, error, emptySession, loading, onPic
       {summary && (
         <dl className="bb-trace-summary" data-testid="bb-trace-summary">
           <div>
-            <dt>Duration</dt>
+            <dt>{trace?.warning ? "Time span of complete frames" : "Duration"}</dt>
             <dd data-testid="bb-trace-stat-duration">{fmt(summary.durationS, 3)} s ({fmt(summary.durationMs, 1)} ms)</dd>
           </div>
           <div>
