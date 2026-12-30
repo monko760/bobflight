@@ -103,6 +103,7 @@ export interface BlackboxTrace {
   pFrames: number;
   truncatedTrailingBytes: number;
   warning: string | null;
+  schemaWarning?: string;
 }
 
 export interface BlackboxTraceSummary {
@@ -229,7 +230,8 @@ function parseIntList(value: string, what: string, n: number): number[] {
   });
 }
 
-function parseHeader(bytes: Uint8Array): { header: BlackboxHeader; pos: number } {
+function parseHeader(bytes: Uint8Array): { header: BlackboxHeader; pos: number; schemaCount: number } {
+  let schemaCount = 0;
   let pos = 0;
   const raw: Record<string, string> = {};
   while (pos < bytes.length) {
@@ -241,7 +243,9 @@ function parseHeader(bytes: Uint8Array): { header: BlackboxHeader; pos: number }
     if (line.length > 1023) fail("malformed", "This .BBL log has a header line longer than 1023 characters.");
     const colon = line.indexOf(":");
     if (colon <= 0) fail("malformed", "This .BBL log has a header line without a key.");
-    raw[line.slice(0, colon)] = line.slice(colon + 1);
+    const key = line.slice(0, colon);
+    if (key === "BobFlight log_schema") schemaCount++;
+    raw[key] = line.slice(colon + 1);
     pos = end + 1;
   }
   const names = (raw["Field I name"] ?? "").split(",").filter((s) => s.length > 0);
@@ -265,15 +269,17 @@ function parseHeader(bytes: Uint8Array): { header: BlackboxHeader; pos: number }
   }));
   const polesRaw = raw["motor_poles"] ?? raw["BobFlight motor_poles"];
   const poles = polesRaw !== undefined ? Number(polesRaw) : NaN;
-  const schemaRaw = raw["BobFlight log_schema"];
+  const schemaRaw = raw["BobFlight log_schema"]?.trim() ?? "";
+  const schema = schemaCount === 1 && /^\d+$/.test(schemaRaw) ? Number(schemaRaw) : NaN;
   return {
     pos,
+    schemaCount,
     header: {
       raw,
       fields,
       fieldCount: n,
       motorPoles: Number.isFinite(poles) ? poles : null,
-      logSchema: schemaRaw !== undefined && Number.isFinite(Number(schemaRaw)) ? Number(schemaRaw) : null,
+      logSchema: Number.isSafeInteger(schema) ? schema : null,
       firmware: raw["BobFlight fw_version"] ?? raw["Firmware revision"] ?? null,
       board: raw["BobFlight board"] ?? null,
     },
@@ -329,8 +335,27 @@ function readEndMarker(bytes: Uint8Array, pos: number): number | null {
   return pos + 1 + END_MARKER.length;
 }
 
+// Field encodings drive decoding. Schema markers describe interpretation only.
+// Even matching markers cannot authenticate the writer or validate every field.
+function schemaNotice(header: BlackboxHeader, count: number, samples: BlackboxSample[]): string | undefined {
+  const fields = header.fields.filter(f => f.name === "bfSchema").length;
+  const first = samples[0].raw.bfSchema;
+  const varies = samples.some(s => s.raw.bfSchema !== first);
+  if (header.logSchema === 4 && fields === 1 && first === 4 && !varies) return undefined;
+
+  const declared = count === 0 ? "Log schema header missing."
+    : count > 1 ? "Multiple log schema headers."
+    : header.logSchema === null ? "Invalid log schema header."
+    : `Header declares schema ${header.logSchema}.`;
+  const recorded = fields === 0 ? "Frame schema field missing."
+    : fields > 1 ? "Multiple frame schema fields."
+    : varies ? "Schema values vary across complete frames."
+    : `Complete frames report schema ${first}.`;
+  return `${declared} ${recorded}`;
+}
+
 function parseBbl(bytes: Uint8Array, fileName: string | null): BlackboxTrace {
-  const { header, pos: start } = parseHeader(bytes);
+  const { header, pos: start, schemaCount } = parseHeader(bytes);
   const samples: BlackboxSample[] = [];
   let pos = start;
   let previous: number[] | null = null;
@@ -410,7 +435,8 @@ function parseBbl(bytes: Uint8Array, fileName: string | null): BlackboxTrace {
   }
 
   if (!samples.length) fail("malformed", "This .BBL log has a header but no complete I or P frames.");
-  return { source: "bbl", fileName, header, samples, iFrames, pFrames, truncatedTrailingBytes, warning };
+  const schemaWarning = schemaNotice(header, schemaCount, samples);
+  return { source: "bbl", fileName, header, samples, iFrames, pFrames, truncatedTrailingBytes, warning, schemaWarning };
 }
 
 function splitCsvLine(line: string, timestampCol = -1): string[] {
@@ -456,10 +482,12 @@ function csvColumn(header: string[], names: string[]): number {
   return -1;
 }
 
-function parseCsvNumber(cell: string | undefined): number {
-  if (cell === undefined || cell === "") return 0;
-  const v = Number(cell);
-  return Number.isFinite(v) ? v : 0;
+// Numeric sample members retain the existing fallbacks. The CSV raw map
+// contains only supplied finite values, so consumers can distinguish zero.
+function readCsvField(raw: Record<string, number>, key: string, cell: string | undefined, scale = 1): void {
+  if (!cell) return;
+  const value = Number(cell) * scale;
+  if (Number.isFinite(value)) raw[key] = value;
 }
 
 function parseCsv(text: string, fileName: string | null): BlackboxTrace {
@@ -515,22 +543,26 @@ function parseCsv(text: string, fileName: string | null): BlackboxTrace {
     }
     const raw: Record<string, number> = { time: timeUs };
     for (let a = 0; a < 3; a++) {
-      if (hasGyroAdc) raw[`gyroADC[${a}]`] = parseCsvNumber(cells[gyroAdc[a]]);
-      else if (hasGyroNamed) raw[`gyroADC[${a}]`] = parseCsvNumber(cells[gyroNamed[a]]) * 10;
-      if (unfilt[a] >= 0) raw[`gyroUnfilt[${a}]`] = parseCsvNumber(cells[unfilt[a]]);
-      if (setpoint[a] >= 0) raw[`setpoint[${a}]`] = parseCsvNumber(cells[setpoint[a]]);
-      if (axisP[a] >= 0) raw[`axisP[${a}]`] = parseCsvNumber(cells[axisP[a]]);
-      if (axisI[a] >= 0) raw[`axisI[${a}]`] = parseCsvNumber(cells[axisI[a]]);
-      if (axisD[a] >= 0) raw[`axisD[${a}]`] = parseCsvNumber(cells[axisD[a]]);
-      if (output[a] >= 0) raw[`bfOutput[${a}]`] = parseCsvNumber(cells[output[a]]);
+      // Preserve complete-group precedence. Motor CSVs may also supply individual axes.
+      if (hasGyroAdc || (!hasGyroNamed && gyroAdc[a] >= 0)) {
+        readCsvField(raw, `gyroADC[${a}]`, cells[gyroAdc[a]]);
+      } else if (gyroNamed[a] >= 0) {
+        readCsvField(raw, `gyroADC[${a}]`, cells[gyroNamed[a]], 10);
+      }
+      if (unfilt[a] >= 0) readCsvField(raw, `gyroUnfilt[${a}]`, cells[unfilt[a]]);
+      if (setpoint[a] >= 0) readCsvField(raw, `setpoint[${a}]`, cells[setpoint[a]]);
+      if (axisP[a] >= 0) readCsvField(raw, `axisP[${a}]`, cells[axisP[a]]);
+      if (axisI[a] >= 0) readCsvField(raw, `axisI[${a}]`, cells[axisI[a]]);
+      if (axisD[a] >= 0) readCsvField(raw, `axisD[${a}]`, cells[axisD[a]]);
+      if (output[a] >= 0) readCsvField(raw, `bfOutput[${a}]`, cells[output[a]]);
     }
-    if (setpoint[3] >= 0) raw["setpoint[3]"] = parseCsvNumber(cells[setpoint[3]]);
-    for (let m = 0; m < 4; m++) if (motorCols[m] >= 0) raw[`motor[${m}]`] = parseCsvNumber(cells[motorCols[m]]);
-    if (armedCol >= 0) raw.bfArmed = parseCsvNumber(cells[armedCol]);
-    if (modeCol >= 0) raw.bfMode = parseCsvNumber(cells[modeCol]);
-    if (failsafeCol >= 0) raw.bfFailsafe = parseCsvNumber(cells[failsafeCol]);
-    if (droppedCol >= 0) raw.bfDropped = parseCsvNumber(cells[droppedCol]);
-    if (eventsCol >= 0) raw.bfEvents = parseCsvNumber(cells[eventsCol]);
+    if (setpoint[3] >= 0) readCsvField(raw, "setpoint[3]", cells[setpoint[3]]);
+    for (let m = 0; m < 4; m++) if (motorCols[m] >= 0) readCsvField(raw, `motor[${m}]`, cells[motorCols[m]]);
+    if (armedCol >= 0) readCsvField(raw, "bfArmed", cells[armedCol]);
+    if (modeCol >= 0) readCsvField(raw, "bfMode", cells[modeCol]);
+    if (failsafeCol >= 0) readCsvField(raw, "bfFailsafe", cells[failsafeCol]);
+    if (droppedCol >= 0) readCsvField(raw, "bfDropped", cells[droppedCol]);
+    if (eventsCol >= 0) readCsvField(raw, "bfEvents", cells[eventsCol]);
     samples.push(sampleFromRaw(samples.length, "csv", raw));
   }
   if (!samples.length) fail("malformed", "This CSV file has no flight-trace rows.");

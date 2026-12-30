@@ -84,6 +84,7 @@ function yRange(values: number[]): { min: number; max: number } {
 }
 
 function xOf(t: number, view: ViewWindow): number {
+  if (view.tEnd === view.tStart) return (PAD.l + TRACE_PLOT_WIDTH - PAD.r) / 2;
   return PAD.l + ((t - view.tStart) / (view.tEnd - view.tStart)) * (TRACE_PLOT_WIDTH - PAD.l - PAD.r);
 }
 
@@ -150,15 +151,27 @@ export function BlackboxTraceViewer({ trace, error, loading, onPickFile, onClear
   const [motorOn, setMotorOn] = useState({ m1: true, m2: true, m3: true, m4: true, thr: true });
   const [view, setView] = useState<ViewWindow>({ tStart: fullStart, tEnd: fullEnd });
   const [hoverT, setHoverT] = useState<number | null>(null);
-  const [pinnedT, setPinnedT] = useState<number | null>(null);
+  const [pinnedIndex, setPinnedIndex] = useState<number | null>(null);
   const drag = useRef<{ kind: "zoom" | "pan"; x0: number; t0: number; view: ViewWindow } | null>(null);
   const [dragX, setDragX] = useState<{ x0: number; x1: number } | null>(null);
   const summary = useMemo(() => (trace ? summarizeBlackboxTrace(trace) : null), [trace]);
   const events = useMemo(() => (trace ? blackboxTraceEvents(trace) : []), [trace]);
   const times = useMemo(() => seriesTimes(samples), [samples]);
-  const cursorT = pinnedT ?? hoverT;
-  const cursorIndex = cursorT === null || !samples.length ? -1 : nearestSampleIndex(samples, cursorT);
+  // A zero-filled gap would imply a reading. Only plot complete CSV channels.
+  // The cursor can still show individual values from partially populated rows.
+  const complete = useMemo(() => {
+    if (trace?.source !== "csv") return () => true;
+    const keys = new Set(Object.keys(samples[0]?.raw ?? {}));
+    for (const key of keys) {
+      if (!samples.every(s => Number.isFinite(s.raw[key]))) keys.delete(key);
+    }
+    return (key: string) => keys.has(key);
+  }, [trace, samples]);
+  const cursorIndex = pinnedIndex ?? (hoverT === null || !samples.length ? -1 : nearestSampleIndex(samples, hoverT));
   const cursor = cursorIndex >= 0 ? samples[cursorIndex] : null;
+
+  const present = (key: string) => cursor?.kind !== "csv" || Number.isFinite(cursor.raw[key]);
+  const reading = (key: string, v: number, digits: number) => present(key) ? fmt(v, digits) : "unavailable";
 
   const applyView = useCallback(
     (next: ViewWindow) => setView(clampWindow(fullStart, fullEnd, next.tStart, next.tEnd)),
@@ -226,7 +239,7 @@ export function BlackboxTraceViewer({ trace, error, loading, onPickFile, onClear
       const t1 = timeAtX(Math.max(d.x0, x), d.view);
       applyView({ tStart: t0, tEnd: t1 });
     } else {
-      setPinnedT(timeAtX(x, view));
+      setPinnedIndex(nearestSampleIndex(samples, timeAtX(x, view)));
     }
   };
 
@@ -238,40 +251,49 @@ export function BlackboxTraceViewer({ trace, error, loading, onPickFile, onClear
   const gyroSeries = useMemo(() => {
     if (!samples.length) return [];
     const rows = [
-      { key: "gyro", label: `Gyro ${AXIS_NAMES[axis]}`, color: "#60a5fa", values: seriesValues(samples, (s) => s.gyroAdc[axis]), on: true },
-      { key: "setpoint", label: `Setpoint ${AXIS_NAMES[axis]}`, color: "#fbbf24", values: seriesValues(samples, (s) => s.setpoint[axis]), on: true },
-      { key: "unfilt", label: `Unfiltered ${AXIS_NAMES[axis]}`, color: "#a78bfa", values: seriesValues(samples, (s) => s.gyroUnfilt[axis]), on: showUnfilt },
+      { key: "gyro", field: `gyroADC[${axis}]`, label: `Gyro ${AXIS_NAMES[axis]}`, color: "#60a5fa", values: seriesValues(samples, (s) => s.gyroAdc[axis]), on: true },
+      { key: "setpoint", field: `setpoint[${axis}]`, label: `Setpoint ${AXIS_NAMES[axis]}`, color: "#fbbf24", values: seriesValues(samples, (s) => s.setpoint[axis]), on: true },
+      { key: "unfilt", field: `gyroUnfilt[${axis}]`, label: `Unfiltered ${AXIS_NAMES[axis]}`, color: "#a78bfa", values: seriesValues(samples, (s) => s.gyroUnfilt[axis]), on: showUnfilt },
     ];
-    return rows.filter((r) => r.on);
-  }, [samples, axis, showUnfilt]);
+    return rows.filter((r) => r.on && complete(r.field));
+  }, [samples, axis, showUnfilt, complete]);
 
   const pidSeries = useMemo(() => {
     if (!samples.length) return [];
     return [
-      { key: "p", label: "P", color: "#f87171", values: seriesValues(samples, (s) => s.axisP[axis]), on: pidOn.p },
-      { key: "i", label: "I", color: "#34d399", values: seriesValues(samples, (s) => s.axisI[axis]), on: pidOn.i },
-      { key: "d", label: "D", color: "#38bdf8", values: seriesValues(samples, (s) => s.axisD[axis]), on: pidOn.d },
-      { key: "out", label: "Output", color: "#fbbf24", values: seriesValues(samples, (s) => s.bfOutput[axis]), on: pidOn.out },
-    ].filter((r) => r.on);
-  }, [samples, axis, pidOn]);
+      { key: "p", field: `axisP[${axis}]`, label: "P", color: "#f87171", values: seriesValues(samples, (s) => s.axisP[axis]), on: pidOn.p },
+      { key: "i", field: `axisI[${axis}]`, label: "I", color: "#34d399", values: seriesValues(samples, (s) => s.axisI[axis]), on: pidOn.i },
+      { key: "d", field: `axisD[${axis}]`, label: "D", color: "#38bdf8", values: seriesValues(samples, (s) => s.axisD[axis]), on: pidOn.d },
+      { key: "out", field: `bfOutput[${axis}]`, label: "Output", color: "#fbbf24", values: seriesValues(samples, (s) => s.bfOutput[axis]), on: pidOn.out },
+    ].filter((r) => r.on && complete(r.field));
+  }, [samples, axis, pidOn, complete]);
 
   const motorSeries = useMemo(() => {
     if (!samples.length) return [];
     return [
-      { key: "m1", label: "M1", color: "#f87171", values: seriesValues(samples, (s) => s.motorPct[0]), on: motorOn.m1 },
-      { key: "m2", label: "M2", color: "#60a5fa", values: seriesValues(samples, (s) => s.motorPct[1]), on: motorOn.m2 },
-      { key: "m3", label: "M3", color: "#34d399", values: seriesValues(samples, (s) => s.motorPct[2]), on: motorOn.m3 },
-      { key: "m4", label: "M4", color: "#fbbf24", values: seriesValues(samples, (s) => s.motorPct[3]), on: motorOn.m4 },
-      { key: "thr", label: "Throttle", color: "#e879f9", values: seriesValues(samples, (s) => s.throttlePct), on: motorOn.thr },
-    ].filter((r) => r.on);
-  }, [samples, motorOn]);
+      { key: "m1", field: "motor[0]", label: "M1", color: "#f87171", values: seriesValues(samples, (s) => s.motorPct[0]), on: motorOn.m1 },
+      { key: "m2", field: "motor[1]", label: "M2", color: "#60a5fa", values: seriesValues(samples, (s) => s.motorPct[1]), on: motorOn.m2 },
+      { key: "m3", field: "motor[2]", label: "M3", color: "#34d399", values: seriesValues(samples, (s) => s.motorPct[2]), on: motorOn.m3 },
+      { key: "m4", field: "motor[3]", label: "M4", color: "#fbbf24", values: seriesValues(samples, (s) => s.motorPct[3]), on: motorOn.m4 },
+      { key: "thr", field: "setpoint[3]", label: "Throttle", color: "#e879f9", values: seriesValues(samples, (s) => s.throttlePct), on: motorOn.thr },
+    ].filter((r) => r.on && complete(r.field));
+  }, [samples, motorOn, complete]);
 
+  // A time-based cursor cannot distinguish rows at the same instant.
+  const repeatedCsvTime = useMemo(
+    () => trace?.source === "csv" && times.some((t, i) => i > 0 && t === times[i - 1]),
+    [trace, times],
+  );
+  const timelineOnly = trace?.source === "csv" && !gyroSeries.length && !pidSeries.length && !motorSeries.length;
   const renderPane = (
     id: string,
     title: string,
     yLabel: string,
     series: Array<{ key: string; label: string; color: string; values: Float64Array }>,
   ) => {
+    if (trace?.source === "csv" && !series.length && id !== "timeline") {
+      return <p>{title} · No complete channels selected.</p>;
+    }
     const visibleVals: number[] = [];
     for (const s of series) {
       const down = downsampleMinMax(times, s.values, view.tStart, view.tEnd, TRACE_PLOT_WIDTH);
@@ -301,7 +323,7 @@ export function BlackboxTraceViewer({ trace, error, loading, onPickFile, onClear
           onPointerCancel={onPointerCancel}
           onPointerLeave={() => { if (!drag.current) setHoverT(null); }}
         >
-          {[0, 0.25, 0.5, 0.75, 1].map((f) => {
+          {id !== "timeline" && [0, 0.25, 0.5, 0.75, 1].map((f) => {
             const y = PAD.t + f * (PLOT_HEIGHT - PAD.t - PAD.b);
             const v = yr.max - f * (yr.max - yr.min);
             return (
@@ -313,7 +335,7 @@ export function BlackboxTraceViewer({ trace, error, loading, onPickFile, onClear
               </g>
             );
           })}
-          {[0, 0.5, 1].map((f) => {
+          {(view.tStart === view.tEnd ? [0] : [0, 0.5, 1]).map((f) => {
             const t = view.tStart + f * (view.tEnd - view.tStart);
             const x = xOf(t, view);
             return (
@@ -397,6 +419,11 @@ export function BlackboxTraceViewer({ trace, error, loading, onPickFile, onClear
           Could not open this log. {error} Use “Open log file” to try another file.
         </p>
       )}
+      {trace?.schemaWarning && (
+        <p role="status" data-testid="bb-trace-schema" className="banner-warn">
+          {trace.schemaWarning} This viewer assumes BobFlight log schema 4. Labels and units may be incorrect.
+        </p>
+      )}
       {trace?.warning && (
         <p role="status" data-testid="bb-trace-truncation" className="banner-warn">
           {/* The parser reports a cut end marker and an incomplete frame with the same warning. */}
@@ -415,10 +442,11 @@ export function BlackboxTraceViewer({ trace, error, loading, onPickFile, onClear
           {trace.source === "bbl" ? (
             <>
               Parsed as BBL · File header (unverified) · Board <bdi>{trace.header?.board?.trim() || "unavailable"}</bdi>
+              {" · "}Declared log schema {trace.header?.logSchema ?? "unavailable"}
               {" · "}Firmware <bdi>{trace.header?.firmware?.trim() || "unavailable"}</bdi>
             </>
           ) : (
-            "Parsed as CSV · Board and firmware unavailable from this import."
+            "Parsed as CSV · Board and firmware unavailable from this import. Plots require a value in every row. Check the cursor for individual readings."
           )}
         </p>
       )}
@@ -440,25 +468,26 @@ export function BlackboxTraceViewer({ trace, error, loading, onPickFile, onClear
           </div>
           <div>
             <dt>Peak gyro rate</dt>
-            <dd data-testid="bb-trace-stat-gyro">{fmt(summary.peakGyroDegS, 1)} deg/s</dd>
+            <dd data-testid="bb-trace-stat-gyro">{[0, 1, 2].every(i => complete(`gyroADC[${i}]`)) ? `${fmt(summary.peakGyroDegS, 1)} deg/s` : "Unavailable"}</dd>
           </div>
           <div>
             <dt>Motor output</dt>
             <dd data-testid="bb-trace-stat-motor">
-              {fmt(summary.motorMinPct, 1)}% … {fmt(summary.motorMaxPct, 1)}%
+              {[0, 1, 2, 3].every(i => complete(`motor[${i}]`))
+                ? `${fmt(summary.motorMinPct, 1)}% … ${fmt(summary.motorMaxPct, 1)}%` : "Unavailable"}
             </dd>
           </div>
           <div>
             <dt>Dropped frames</dt>
-            <dd data-testid="bb-trace-stat-dropped">{summary.droppedFrames}</dd>
+            <dd data-testid="bb-trace-stat-dropped">{complete("bfDropped") ? summary.droppedFrames : "Unavailable"}</dd>
           </div>
           <div>
             <dt>Armed time</dt>
-            <dd data-testid="bb-trace-stat-armed">{fmt(summary.armedTimeS, 3)} s</dd>
+            <dd data-testid="bb-trace-stat-armed">{complete("bfArmed") ? `${fmt(summary.armedTimeS, 3)} s` : "Unavailable"}</dd>
           </div>
           <div>
             <dt>Event count</dt>
-            <dd data-testid="bb-trace-stat-events">{summary.eventCount}</dd>
+            <dd data-testid="bb-trace-stat-events">{complete("bfEvents") ? summary.eventCount : "Unavailable"}</dd>
           </div>
         </dl>
       )}
@@ -541,6 +570,16 @@ export function BlackboxTraceViewer({ trace, error, loading, onPickFile, onClear
           {renderPane("gyro", "Gyro vs Setpoint", "deg/s", gyroSeries)}
           {renderPane("pid", "PID Terms", "normalized", pidSeries)}
           {renderPane("motors", "Motors & Throttle", "%", motorSeries)}
+          {timelineOnly && renderPane("timeline", "Sample timeline", "Time and recorded events only", [])}
+          {(timelineOnly || repeatedCsvTime) && (
+            <label>
+              Inspect CSV sample {cursorIndex < 0 ? "—" : cursorIndex + 1} of {samples.length}
+              <input type="range" min={1} max={samples.length} step={1}
+                data-testid="bb-trace-row" value={Math.max(1, cursorIndex + 1)}
+                onFocus={() => setPinnedIndex(Math.max(0, cursorIndex))}
+                onChange={e => setPinnedIndex(e.currentTarget.valueAsNumber - 1)} />
+            </label>
+          )}
           {events.length > 0 && (
             <p data-testid="bb-trace-events">
               Events:{" "}
@@ -558,26 +597,34 @@ export function BlackboxTraceViewer({ trace, error, loading, onPickFile, onClear
                   Cursor {fmt(cursor.timeS, 4)} s / {fmt(cursor.timeMs, 2)} ms
                 </strong>
                 <div>
-                  Gyro R/P/Y {fmt(cursor.gyroAdc[0], 1)} / {fmt(cursor.gyroAdc[1], 1)} / {fmt(cursor.gyroAdc[2], 1)} deg/s
+                  Gyro R/P/Y {cursor.gyroAdc.map((v, i) => reading(`gyroADC[${i}]`, v, 1)).join(" / ")} deg/s
                 </div>
                 <div>
-                  Setpoint R/P/Y {fmt(cursor.setpoint[0], 1)} / {fmt(cursor.setpoint[1], 1)} / {fmt(cursor.setpoint[2], 1)} deg/s
+                  Setpoint R/P/Y {cursor.setpoint.map((v, i) => reading(`setpoint[${i}]`, v, 1)).join(" / ")} deg/s
                 </div>
                 <div>
-                  P/I/D/Out {fmt(cursor.axisP[axis], 3)} / {fmt(cursor.axisI[axis], 3)} / {fmt(cursor.axisD[axis], 3)} / {fmt(cursor.bfOutput[axis], 3)}
+                  P/I/D/Out {reading(`axisP[${axis}]`, cursor.axisP[axis], 3)} /{" "}
+                  {reading(`axisI[${axis}]`, cursor.axisI[axis], 3)} /{" "}
+                  {reading(`axisD[${axis}]`, cursor.axisD[axis], 3)} /{" "}
+                  {reading(`bfOutput[${axis}]`, cursor.bfOutput[axis], 3)}
                 </div>
                 <div>
-                  M1–M4 {cursor.motorPct.map((p, i) => `${fmt(p, 1)}% (${cursor.motorDshot[i]})`).join(" · ")}
+                  M1–M4 {cursor.motorPct.map((p, i) => present(`motor[${i}]`) ? `${fmt(p, 1)}% (${cursor.motorDshot[i]})` : "unavailable").join(" · ")}
                 </div>
-                <div>Throttle {fmt(cursor.throttlePct, 1)}%</div>
+                <div>Throttle {present("setpoint[3]") ? `${fmt(cursor.throttlePct, 1)}%` : "unavailable"}</div>
                 <div>
-                  Armed {cursor.bfArmed ? "yes" : "no"} · Mode {MODE_NAMES[cursor.bfMode] ?? cursor.bfMode} · Failsafe{" "}
-                  {FAILSAFE_NAMES[cursor.bfFailsafe] ?? cursor.bfFailsafe}
-                  {cursor.bfEvents ? ` · Events ${decodeBfEvents(cursor.bfEvents).join(", ")}` : ""}
+                  Armed {!present("bfArmed") ? "unavailable" : cursor.bfArmed ? "yes" : "no"} · Mode{" "}
+                  {!present("bfMode") ? "unavailable" : MODE_NAMES[cursor.bfMode] ?? cursor.bfMode} · Failsafe{" "}
+                  {!present("bfFailsafe") ? "unavailable" : FAILSAFE_NAMES[cursor.bfFailsafe] ?? cursor.bfFailsafe}
+                  {cursor.bfEvents
+                    ? ` · Events ${decodeBfEvents(cursor.bfEvents).join(", ")}`
+                    : cursor.kind === "csv" ? present("bfEvents") ? " · Events none" : " · Events unavailable" : ""}
                 </div>
               </>
             ) : (
-              "Hover or click a plot to inspect a sample."
+              timelineOnly
+                ? "Hover or click the timeline, or select a sample to inspect its recorded values."
+                : "Hover or click a plot to inspect a sample."
             )}
           </div>
         </>

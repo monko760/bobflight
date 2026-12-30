@@ -123,7 +123,7 @@ function sampleValues(j, baro, extra = {}) {
   set('bfFailsafe', extra.failsafe ?? 0);
   set('bfDtUs', 1000);
   set('bfDropped', extra.dropped ?? j);
-  set('bfSchema', 4);
+  set('bfSchema', extra.schema ?? 4);
   set('bfPidValid', 1);
   set('bfGyroValid', 1);
   set('bfRxFresh', 1);
@@ -153,6 +153,41 @@ function encodeLog({ baro = false, delta = false, frames = 8, extras = [], trunc
   if (truncate > 0) buf = buf.subarray(0, buf.length - truncate);
   return new Uint8Array(buf);
 }
+
+test('BBL schema declarations are separate from frame layout and truncation', () => {
+  const line = 'H BobFlight log_schema:4\n';
+  const read = (declaration, opts = {}, edit = s => s) => {
+    const bytes = Buffer.from(encodeLog({ delta: true, ...opts })).toString('latin1');
+    return p.parseBlackboxTrace(Buffer.from(edit(bytes.replace(line, declaration)), 'latin1'), 'test.bbl');
+  };
+  for (const baro of [false, true]) {
+    const base = read('H Data version:2\n' + line, { baro });
+    assert.equal(base.header.logSchema, 4);
+    assert.equal(base.schemaWarning, undefined);
+    const other = read('H BobFlight log_schema:9\n', { baro });
+    assert.equal(other.header.logSchema, 9);
+    assert.deepEqual(other.samples, base.samples);
+    assert.equal(other.warning, null);
+    assert.match(other.schemaWarning, /header declares schema 9.*frames report schema 4/i);
+  }
+  assert.match(read('').schemaWarning, /missing/i);
+  for (const bad of ['', ' ', '4.5', '0x4', '4e0', 'bogus']) {
+    const invalid = read('H BobFlight log_schema:' + bad + '\n');
+    assert.equal(invalid.header.logSchema, null);
+    assert.match(invalid.schemaWarning, /invalid/i);
+  }
+  assert.match(read('H BobFlight log_schema:9\n' + line).schemaWarning, /multiple/i);
+  assert.match(read(line, {}, s => s.replace('bfSchema', 'external')).schemaWarning, /missing/i);
+  assert.match(read(line, {}, s => s.replace('bfDropped', 'bfSchema')).schemaWarning, /multiple/i);
+  assert.match(read(line, { extras: [{}, { schema: 9 }] }).schemaWarning, /vary/i);
+  const uniform = read('H BobFlight log_schema:9\n', { frames: 1, extras: [{ schema: 9 }] });
+  assert.match(uniform.schemaWarning, /frames report schema 9/i);
+  const cut = read('H BobFlight log_schema:9\n', { truncate: 3 });
+  assert.ok(cut.schemaWarning);
+  assert.match(cut.warning, /truncated/);
+  assert.throws(() => read(line, {}, s => s.replace(/H Field I encoding:\d/, 'H Field I encoding:99')),
+    e => e.code === 'unsupported');
+});
 
 test('71-field I-frame log: units, motors, events, header motor_poles', () => {
   const extras = [{ events: 1, armed: 1 }, { events: 2, armed: 0 }, { events: 4, failsafe: 1 }, { events: 8 }];
@@ -231,6 +266,19 @@ test('CSV flight traces: time/time_us/time_ms and named gyro columns', () => {
   assert.equal(t2.samples[0].motorDshot[0], 0);
   assert.equal(t2.samples[0].motorPct[2], 100);
   assert.equal(t2.samples[1].timeS, 0.01);
+  assert.equal(t2.samples[0].raw["motor[0]"], 0);
+  for (const key of ["bfArmed", "bfMode", "bfFailsafe", "bfDropped", "bfEvents", "setpoint[3]"]) {
+    assert.equal(Object.hasOwn(t2.samples[0].raw, key), false);
+  }
+});
+
+test('motor CSV preserves partial named and raw gyro axes with original scaling', () => {
+  const trace = p.parseBlackboxTrace('time_ms,motor0,motor1,motor2,motor3,gyro_roll,gyroADC[2]\n0,0,0,0,0,11,-20\n10,0,0,0,0,0,', 'axes.csv');
+  assert.equal(trace.samples[0].gyroAdc[0], 11);
+  assert.equal(trace.samples[0].gyroAdc[2], -2);
+  assert.equal(trace.samples[0].raw['gyroADC[1]'], undefined);
+  assert.equal(trace.samples[1].raw['gyroADC[0]'], 0);
+  assert.equal(trace.samples[1].raw['gyroADC[2]'], undefined);
 });
 
 test('CSV timestamps distinguish real zero from invalid or backward data rows', () => {

@@ -1,6 +1,7 @@
 /* Copyright 2026 Robert Leclercq. SPDX-License-Identifier: Apache-2.0 */
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useHost } from '../hooks/useHost';
+import { RecordingAvailability } from '../components/RecordingAvailability';
 import { Recorder, QUERIES, csv, type Query } from '../blackbox/recorder';
 import { SdCardController, type SdCommand } from '../blackbox/sd-card';
 import {
@@ -18,8 +19,9 @@ import {
 import { SdDownloadController, downloadBlockedReason, storageBlock } from '../blackbox/sdDownload';
 import { saveBlobFile } from '../blackbox/saveBlob';
 import { BLACKBOX_COUNTER_KEYS, STATUS_COUNTER_KEYS, verbatimCounters } from '../blackbox/fcCounters';
+import { OpenLocalLog } from '../components/OpenLocalLog';
 import { BlackboxTraceViewer } from '../components/BlackboxTraceViewer';
-import { parseBlackboxTrace, type BlackboxTrace } from '@bobflight/protocol';
+import { BLACKBOX_TRACE_MAX_BYTES, parseBlackboxTrace, type BlackboxTrace } from '@bobflight/protocol';
 
 export function BlackboxPage({ visible }: { visible: boolean }) {
   const { host, connectionStatus, postFlashGate, status, refreshStatus } = useHost();
@@ -189,6 +191,14 @@ export function BlackboxPage({ visible }: { visible: boolean }) {
 
   const onPickTraceFile = (file: File) => {
     const epoch = ++traceEpoch.current;
+    // Supersede any pending read before rejecting this selection. Keep the
+    // parser's independent byte check for buffers from every source.
+    if (file.size > BLACKBOX_TRACE_MAX_BYTES) {
+      setTrace(null);
+      setTraceError(`This file is larger than the ${BLACKBOX_TRACE_MAX_BYTES / (1024 * 1024)} MiB log limit.`);
+      setTraceLoading(false);
+      return;
+    }
     setTraceLoading(true);
     setTraceError(null);
     void file.arrayBuffer().then((buf) => {
@@ -264,6 +274,7 @@ export function BlackboxPage({ visible }: { visible: boolean }) {
   return (
     <section hidden={!visible} className="panel">
       <h2>Blackbox</h2>
+      <OpenLocalLog />
 
       <div className="banner-warn" style={{ marginBottom: '1rem' }}>
         <strong>Experimental Onboard Writer:</strong> The onboard log writer is
@@ -281,11 +292,19 @@ export function BlackboxPage({ visible }: { visible: boolean }) {
       <section aria-labelledby="onboard-blackbox-title">
         <h3 id="onboard-blackbox-title">Onboard SD blackbox recording</h3>
         <p>
-          Record high-speed flight logs directly to a FAT32-formatted SD card
-          installed on the flight controller. Each recording writes a new unique{' '}
-          <code>.bbl</code> file to the card root directory (e.g.{' '}
-          <code>BFL00001.BBL</code>).
+          Onboard recording requires firmware with SD recording support and a compatible
+          FAT32 card. Each new log uses a separate .BBL file in the card root.
+          External NOR flash diagnostics are read-only. They do not provide a recording destination.
         </p>
+        {onboardEnabled && (
+          <RecordingAvailability
+            session={onboard.snapshot}
+            stale={onboard.stale || !!onboard.error}
+            card={sd.snapshot}
+            checking={sd.busy}
+            checkFailed={!!sd.error}
+          />
+        )}
 
         <label style={{ display: 'block', marginBottom: '0.5rem' }}>
           <input
@@ -452,14 +471,6 @@ export function BlackboxPage({ visible }: { visible: boolean }) {
               <code>bobflightError</code> rather than legacy computed fields.
             </p>
           </>
-        )}
-
-        {onboard.snapshot?.unavailable && (
-          <p>
-            Onboard blackbox recording is unavailable on this connection (the default
-            demo port has no SD card). To try it without hardware, connect one of the
-            SD card demo ports marked “— SIMULATED”; they never write to a physical card.
-          </p>
         )}
 
         {onboard.snapshot && !onboard.stale && (
@@ -643,8 +654,8 @@ export function BlackboxPage({ visible }: { visible: boolean }) {
       <section aria-labelledby="sd-card-title">
         <h3 id="sd-card-title">Onboard SD card</h3>
         <p>
-          Check the card installed in the flight controller. This is a read-only
-          diagnostic: it does not format, mount, repair or write to the card.
+          SD detection depends on the controller and firmware. This read-only
+          diagnostic does not format, mount, repair or write to the card.
           Remove propellers, disarm, and stop motor tests and calibration first.
         </p>
         <p>
@@ -721,9 +732,7 @@ export function BlackboxPage({ visible }: { visible: boolean }) {
         )}
         {sd.snapshot?.unavailable && (
           <p>
-            SD diagnostics are unavailable on this connection. Demo ports do not
-            simulate SD diagnostics (the “— SIMULATED” SD card demo ports cover onboard
-            recording only); older firmware may not support the commands.
+            The SD check is unavailable. See the diagnostic reply below for the reported reason.
           </p>
         )}
         {sd.snapshot && (

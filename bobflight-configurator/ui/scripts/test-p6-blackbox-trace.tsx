@@ -11,7 +11,7 @@ import { installFakeDom, type FakeElement } from "./fixtures/fakeDom";
 import { savedFiles } from "./fixtures/saveBlobStub";
 import { BlackboxPage } from "../src/pages/BlackboxPage";
 import { CommandGate } from "../src/protocol/commandGate";
-import { parseStatus, BobFlightCliClient, SdSectorReader, type CliCommand } from "@bobflight/protocol";
+import { BLACKBOX_TRACE_MAX_BYTES, parseStatus, BobFlightCliClient, SdSectorReader, type CliCommand } from "@bobflight/protocol";
 import { SparseFat32Card, MockSdCliFirmware, SdSimTransportFactory } from "../../protocol/src/sd-read-mock";
 import { StorageActivity, isStorageCommand } from "../src/protocol/storageActivity";
 
@@ -275,6 +275,41 @@ async function mountSd(bbl: Uint8Array) {
 }
 
 async function main() {
+  await test("local size limit rejects before reading and supersedes an earlier file", async () => {
+    const page = await mountDisconnected();
+    const pick = (file: Pick<File, "name" | "size" | "arrayBuffer">) => {
+      const input = byTestId("bb-trace-file");
+      assert.ok(input);
+      flushSync(() => reactProps(input).onChange({ target: { files: [file], value: "" } }));
+    };
+    await upload("previous.csv", csvLog());
+    assert.ok(byTestId("bb-trace-summary"));
+    // Simulate file metadata and a delayed read without allocating a large buffer.
+    let finish!: (buf: ArrayBuffer) => void;
+    const pending = new Promise<ArrayBuffer>(resolve => { finish = resolve; });
+    let reads = 0;
+    pick({ name: "boundary.csv", size: BLACKBOX_TRACE_MAX_BYTES, arrayBuffer: () => { reads++; return pending; } });
+    assert.equal(reads, 1);
+    assert.match(pageText(), /Reading file/);
+    pick({ name: "large.bbl", size: BLACKBOX_TRACE_MAX_BYTES + 1, arrayBuffer: async () => { reads++; return new ArrayBuffer(0); } });
+    assert.equal(reads, 1, "oversized file must not be read");
+    const alert = shown("bb-trace-error");
+    assert.equal(byTestId("bb-trace-error")?.getAttribute("role"), "alert");
+    assert.match(alert ?? "", /64 MiB/);
+    assert.doesNotMatch(pageText(), /Reading file/);
+    finish(new TextEncoder().encode(csvLog()).buffer);
+    await sleep(20);
+    assert.equal(shown("bb-trace-error"), alert);
+    for (const id of ["file-name", "source", "summary", "pane-gyro", "events", "cursor"]) {
+      assert.equal(byTestId(`bb-trace-${id}`), null, id);
+    }
+    await upload("retry.csv", csvLog());
+    assert.equal(byTestId("bb-trace-error"), null);
+    assert.match(shown("bb-trace-file-name") ?? "", /retry\.csv/);
+    assert.deepEqual(page.commands, []);
+    await page.done();
+  });
+
   await test("offline .BBL upload shows summary, panes and events without CLI", async () => {
     const page = await mountDisconnected();
     assert.match(pageText(), /In-app Blackbox trace viewer/);
@@ -293,6 +328,30 @@ async function main() {
     await upload("flight.csv", csvLog());
     assert.match(shown("bb-trace-stat-frames") ?? "", /3 \(I 0 \/ P 0\)/);
     assert.match(shown("bb-trace-stat-duration") ?? "", /0\.004 s/);
+    assert.deepEqual(page.commands, []);
+    await page.done();
+  });
+
+  await test("BBL schema differences warn without hiding complete frames or truncation", async () => {
+    const page = await mountDisconnected();
+    const changed = Buffer.from(Buffer.from(encodeBbl(8)).toString("latin1")
+      .replace("log_schema:4", "log_schema:9"), "latin1");
+    await upload("changed.bbl", changed);
+    assert.match(shown("bb-trace-schema") ?? "", /header declares schema 9.*frames report schema 4/i);
+    assert.match(shown("bb-trace-schema") ?? "", /units/i);
+    assert.ok(byTestId("bb-trace-summary"));
+    assert.equal(byTestId("bb-trace-truncation"), null);
+    await upload("cut.bbl", changed.slice(0, -3));
+    assert.ok(byTestId("bb-trace-schema"));
+    assert.ok(byTestId("bb-trace-truncation"));
+    await upload("bad.bbl", new Uint8Array());
+    assert.ok(byTestId("bb-trace-error"));
+    assert.equal(byTestId("bb-trace-schema"), null);
+    await upload("valid.bbl", encodeBbl(8));
+    assert.equal(byTestId("bb-trace-schema"), null);
+    assert.match(shown("bb-trace-source") ?? "", /unverified.*Declared log schema 4/i);
+    await upload("plain.csv", csvLog());
+    assert.equal(byTestId("bb-trace-schema"), null);
     assert.deepEqual(page.commands, []);
     await page.done();
   });
@@ -364,6 +423,123 @@ async function main() {
       assert.equal(byTestId("bb-trace-error"), null);
       assert.match(shown("bb-trace-stat-rate") ?? "", /500\.0 Hz/);
     }
+    assert.deepEqual(page.commands, []);
+    await page.done();
+  });
+
+  await test("sparse CSV distinguishes missing fields, partial columns and recorded zeros", async () => {
+    const page = await mountDisconnected();
+    const csv = (cols = "", a = "", b = "") => [
+      "time_ms,gyro_roll,gyro_pitch,gyro_yaw,motor[0],motor[1],motor[2],motor[3]" + cols,
+      "0,25,-12.5,4,0,48,2047,447" + a,
+      "10,26,-12.5,4,0,48,2047,447" + b,
+    ].join("\n");
+    const inspect = (clientX: number) => {
+      const svg = byTestId("bb-trace-svg-gyro")!;
+      flushSync(() => reactProps(svg).onPointerMove({ clientX, currentTarget: svg }));
+      return shown("bb-trace-cursor") ?? "";
+    };
+    const count = (key: string) => container.findAll(e => e.getAttribute("data-series") === key).length;
+    await upload("sparse.csv", csv());
+    const first = inspect(48);
+    assert.match(first, /Gyro R.P.Y 25\.0/);
+    assert.match(first, /Armed unavailable · Mode unavailable · Failsafe unavailable/);
+    assert.match(first, /Throttle unavailable/);
+    assert.match(first, /Events unavailable/);
+    assert.match(first, /Setpoint R.P.Y unavailable/);
+    for (const key of ["armed", "events", "dropped"]) assert.equal(shown(`bb-trace-stat-${key}`), "Unavailable");
+    for (const key of ["p", "i", "d", "out", "setpoint", "thr"]) assert.equal(count(key), 0);
+    assert.equal(count("gyro"), 1);
+    assert.equal(count("m1"), 1);
+
+    const cols = ",armed,mode,failsafe,dropped,events,setpoint[3],axisP[0]";
+    const zero = ",0,0,0,0,0,0,0";
+    await upload("zero.csv", csv(cols, zero, zero));
+    assert.match(inspect(48), /Armed no · Mode angle · Failsafe idle/);
+    assert.match(inspect(48), /Events none/);
+    assert.match(inspect(48), /Throttle 0\.0%/);
+    assert.equal(shown("bb-trace-stat-armed"), "0.000 s");
+    for (const key of ["events", "dropped"]) assert.equal(shown(`bb-trace-stat-${key}`), "0");
+    assert.equal(count("p"), 1);
+    assert.equal(count("thr"), 1);
+
+    await upload("partial.csv", csv(cols, ",1,1,1,4,1,250,50", ",,bad,,,NaN,,"));
+    assert.match(inspect(48), /Armed yes · Mode acro · Failsafe hold/);
+    assert.match(inspect(48), /Throttle 25\.0%/);
+    assert.match(inspect(788), /Armed unavailable · Mode unavailable · Failsafe unavailable/);
+    assert.match(inspect(788), /Throttle unavailable/);
+    assert.equal(count("thr"), 0);
+    for (const key of ["events", "dropped", "armed"]) assert.equal(shown(`bb-trace-stat-${key}`), "Unavailable");
+    assert.match(shown("bb-trace-events") ?? "", /arm/);
+    await upload("gyro.csv", "time_ms,gyro_roll,gyro_pitch,gyro_yaw\n0,0,0,0\n10,0,0,0");
+    assert.equal(shown("bb-trace-stat-motor"), "Unavailable");
+    assert.equal(shown("bb-trace-stat-gyro"), "0.0 deg/s");
+    assert.equal(count("m1"), 0);
+    await upload("motors.csv", "time_ms,motor[0],motor[1],motor[2],motor[3]\n0,0,0,0,0\n10,0,0,0,0");
+    assert.equal(shown("bb-trace-stat-gyro"), "Unavailable");
+    assert.equal(count("gyro"), 0);
+    assert.equal(count("m1"), 1);
+    assert.deepEqual(page.commands, []);
+    await page.done();
+  });
+
+  await test("incomplete CSV keeps a time and event cursor without synthetic curves", async () => {
+    const page = await mountDisconnected();
+    const rows = "time_ms,gyroRoll,gyroPitch,gyroYaw,bfEvents\n0,11,,,1\n10,,22,33,";
+    await upload("incomplete.csv", rows);
+    const svg = byTestId("bb-trace-svg-timeline");
+    assert.ok(svg, "missing timeline for incomplete CSV");
+    assert.ok(byTestId("bb-trace-event"));
+    assert.equal(container.findAll(e => e.getAttribute("data-series") != null).length, 0);
+    assert.match(shown("bb-trace-cursor") ?? "", /timeline/);
+    flushSync(() => reactProps(svg!).onPointerMove({ clientX: 48, currentTarget: svg }));
+    assert.match(shown("bb-trace-cursor") ?? "", /11\.0 \/ unavailable \/ unavailable/);
+    assert.match(shown("bb-trace-cursor") ?? "", /Events arm/);
+    flushSync(() => reactProps(svg!).onPointerMove({ clientX: 788, currentTarget: svg }));
+    assert.match(shown("bb-trace-cursor") ?? "", /unavailable \/ 22\.0 \/ 33\.0/);
+    assert.match(shown("bb-trace-cursor") ?? "", /Events unavailable/);
+    await upload("equal.csv", rows.replace("10,,22", "0,,0"));
+    const slider = byTestId("bb-trace-row")!;
+    assert.ok(Number.isFinite(Number.parseFloat(byTestId("bb-trace-event")!.getAttribute("x1") ?? "")));
+    flushSync(() => reactProps(slider).onFocus());
+    assert.match(shown("bb-trace-cursor") ?? "", /11\.0 \/ unavailable \/ unavailable/);
+    flushSync(() => reactProps(slider).onChange({ currentTarget: { valueAsNumber: 2 } }));
+    assert.match(shown("bb-trace-cursor") ?? "", /unavailable \/ 0\.0 \/ 33\.0/);
+    assert.deepEqual(page.commands, []);
+    await page.done();
+  });
+
+  await test("motor CSV retains a single named gyro axis", async () => {
+    const page = await mountDisconnected();
+    await upload("single.csv", "time_ms,motor0,motor1,motor2,motor3,gyro_roll\n0,0,0,0,0,11\n10,0,0,0,0,0");
+    assert.ok(byTestId("bb-trace-svg-gyro"), "single supplied axis missing");
+    assert.equal(byTestId("bb-trace-svg-timeline"), null);
+    assert.equal(shown("bb-trace-stat-gyro"), "Unavailable");
+    const svg = byTestId("bb-trace-svg-motors")!;
+    flushSync(() => reactProps(svg).onPointerMove({ clientX: 48, currentTarget: svg }));
+    assert.match(shown("bb-trace-cursor") ?? "", /11\.0 \/ unavailable \/ unavailable/);
+    assert.deepEqual(page.commands, []);
+    await page.done();
+  });
+
+  await test("equal CSV times allow choosing every sample alongside complete motor charts", async () => {
+    const page = await mountDisconnected();
+    const rows = "time_ms,motor0,motor1,motor2,motor3,gyro_roll,bfEvents\n0,0,0,0,0,,\n0,0,0,0,0,11,1";
+    await upload("equal-motors.csv", rows);
+    assert.ok(byTestId("bb-trace-svg-motors"));
+    assert.equal(byTestId("bb-trace-svg-timeline"), null);
+    const slider = byTestId("bb-trace-row");
+    assert.ok(slider, "missing duplicate-time selector alongside complete chart");
+    const choose = (valueAsNumber: number) => {
+      flushSync(() => reactProps(slider!).onChange({ currentTarget: { valueAsNumber } }));
+      return shown("bb-trace-cursor") ?? "";
+    };
+    assert.match(choose(2), /Gyro R.P.Y 11\.0 \/ unavailable \/ unavailable.*Events arm/);
+    assert.match(choose(1), /Gyro R.P.Y unavailable \/ unavailable \/ unavailable.*Events unavailable/);
+    await upload("mixed-times.csv", rows + "\n10,0,0,0,0,,");
+    assert.ok(byTestId("bb-trace-row"));
+    await upload("distinct.csv", rows.replace("\n0,0,0,0,0,11", "\n10,0,0,0,0,11"));
+    assert.equal(byTestId("bb-trace-row"), null);
     assert.deepEqual(page.commands, []);
     await page.done();
   });
