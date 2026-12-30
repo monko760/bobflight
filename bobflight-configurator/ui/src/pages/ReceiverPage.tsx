@@ -127,7 +127,7 @@ export function ReceiverPage() {
     <div style={{display:"flex",gap:"1rem",flexWrap:"wrap"}}>
       <span>Applied UART: {responding?reading!.uart:"—"}</span>
       <span>Applied order: {responding?reading!.map:"—"}</span>
-      <span>Last packet age: {responding&&reading!.age_ms>=0?`${reading!.age_ms} ms`:"No frame"}</span>
+      <span>Last packet age: {!responding?"Unknown":reading!.age_ms>=0?`${reading!.age_ms} ms`:"No frame"}</span>
       <span>Valid frames: {responding?reading!.frames:"—"}</span>
       <span>Failsafe: {responding?(reading!.failsafe?"Active":"Inactive"):"Unknown"}</span>
     </div>

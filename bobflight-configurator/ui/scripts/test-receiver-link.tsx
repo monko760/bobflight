@@ -180,6 +180,7 @@ async function main() {
     assert.ok(select.options[0].selected);
     assert.ok(disabled(select));
     assert.ok(container.textContent.includes("fixed in firmware"));
+    assert.match(container.textContent, /Last packet age: Unknown/);
     assert.equal(sent.length, 0, "disconnected selector sends no commands");
   });
   context.connectionStatus = "connected";
@@ -192,6 +193,8 @@ async function main() {
       const polls = sent.filter((c) => c === "receiver").length;
       const ok = await waitFor(() => sent.filter((c) => c === "receiver").length >= polls + 2 && JSON.stringify(KEYS.map((k) => pageCells()[k])) === JSON.stringify(EXPECTED[sc]), 3000);
       assert.ok(ok, `${sc}: page cells ${JSON.stringify(pageCells())}, expected ${JSON.stringify(EXPECTED[sc])}`);
+      if (sc === "present-ok") assert.match(container.textContent, /Last packet age: 4 ms/);
+      if (sc === "no-frames") assert.match(container.textContent, /Last packet age: 2400 ms/);
       if (sc !== "old-fc") assert.equal(blockedNote(), false, `${sc}: link state must not feed StoragePanel blocked`);
     });
   }
@@ -221,6 +224,13 @@ async function main() {
       ? Promise.resolve("unknown command: receiver") : goodSend(cmd);
     assert.ok(await waitFor(() => disabled(protocolSelect()) && container.textContent.includes("No current receiver diagnostics."), 2000));
     host.sendCommand = goodSend;
+    assert.match(container.textContent, /Last packet age: Unknown/);
+  });
+  await test("a fresh negative age explicitly reports no frame, then recovers", async () => {
+    mock.setMockGates({ receiverLinkScenario: "default" });
+    assert.ok(await waitFor(() => container.textContent.includes("Last packet age: No frame"), 2000));
+    mock.setMockGates({ receiverLinkScenario: "present-ok" });
+    assert.ok(await waitFor(() => container.textContent.includes("Last packet age: 4 ms"), 2000));
   });
   await test("post-flash gate and disconnect disable the protocol selector", () => {
     context.postFlashGate = true;
