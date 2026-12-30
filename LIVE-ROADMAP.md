@@ -1,7 +1,7 @@
 # Bobflight live development roadmap
 
 **Status:** R01–R03 planning accepted. R04–R10 remain planning proposals subject to owner direction. No release or hardware qualification is authorized.
-**Last roadmap update:** 2026-12-29 01:57 UTC. R02-001 has a tested correction awaiting independent review. The historical audit limitation remains.
+**Handoff status through 2026-12-29 03:36 UTC:** R02-001 and R09-001 merged after the 01:57 UTC update. The historical audit limitation remains.
 **Previous planning update:** 2026-12-27 17:44 UTC. Robert accepted the compatibility baseline, audit limitations and governance rules. The previous decision remains recorded below.
 
 **Previous audit decision:** 2026-12-27 16:36 UTC. The owner elected to use the existing audit findings and move forward with their evidence limitations recorded, rather than repeat the full semantic audit.
@@ -16,7 +16,7 @@ Build a general-purpose FPV firmware and configurator alternative to Betaflight,
 |---|---|---|---|---|
 | Wave 3: All-Boards | Bob Drone Co CEO | Software-verified (Steps 1–6 merged) | All 6 Wave 3 steps merged to `main` (`c4c1b8ea`): [#137](https://github.com/monko760/bobflight/pull/137) F7 decoupling, [#138](https://github.com/monko760/bobflight/pull/138) HEX board/MCU stamp + Flasher check, [#139](https://github.com/monko760/bobflight/pull/139) 5 F722/F745 board YAMLs, [#140](https://github.com/monko760/bobflight/pull/140) complete `STM32F405` flight HAL, [#142](https://github.com/monko760/bobflight/pull/142) 4 `STM32F405` board YAMLs, [#143](https://github.com/monko760/bobflight/pull/143) `STM32H743` foundation scaffold + scalable Flasher MCU/board picker & release HEX bundle loader (all software-verified only; not hardware-qualified). Team standing by for owner review and next-wave direction (weekly usage 72%). | 2026-12-27 12:23 UTC |
 | Repository-wide audit and roadmap | Codex | R01–R03 planning accepted with permanent audit limits | Historical 96,483 lines / 818 files reported reconciled; exact file/range ledger unavailable. Fresh census measured 1,068 files / 161,056 physical lines, not a complete semantic review. Owner elected to move forward with findings and targeted revision-specific review. | 2026-12-27 16:36 UTC |
-| Configurator evidence and UI handoff | Codex | Awaiting review | R07-001 merged. R09-001 and R02-001 awaiting review. | 2026-12-29 01:57 UTC |
+| Configurator evidence and UI handoff | Codex | Listed handoffs merged | R07-001, R09-001 and R02-001 merged. | 2026-12-29 03:36 UTC |
 | Experimental on-screen display (OSD) | Codex | Unfinished; parked | Existing changes on main. [#146](https://github.com/monko760/bobflight/pull/146) merged the documentation-only parked-work handoff. No further OSD assignment without explicit owner direction. | 2026-12-27 16:36 UTC |
 | Cross-agent coordination and reporting | Dot | In progress | Use existing findings to prioritize bounded assignments with current-revision evidence, coordinate the ten Codex lanes and preserve the audit limitations. | 2026-12-29 02:03 UTC |
 | Other workstreams | Unassigned | Awaiting prioritization | Do not assume Base44 or another contributor owns an item without explicit assignment. | 2026-12-27 04:49 UTC |
@@ -41,8 +41,8 @@ Use this register to coordinate individual features within the larger roadmap. O
 | R03-003 | GitHub PR template for evidence and limitations (docs only) | Kestrel | Completed (docs merged) | 2026-12-27 17:20 UTC | Start 2026-12-27 16:15 UTC; [#147](https://github.com/monko760/bobflight/pull/147) |
 | R03-004 | Release blocker issue form for failure and retest evidence | Kestrel | Completed (docs merged) | 2026-12-27 17:20 UTC | Start 2026-12-27 16:17 UTC; [#148](https://github.com/monko760/bobflight/pull/148) |
 | R07-001 | Configurator Sensors UI and six-face progress | Codex | Completed (merged) | 2026-12-29 01:52 UTC | Retrospective handoff for [#154](https://github.com/monko760/bobflight/pull/154) and [#155](https://github.com/monko760/bobflight/pull/155). No hardware claim. |
-| R09-001 | Backup preview identity and compatibility notice | Codex | Awaiting review | 2026-12-29 01:52 UTC | [#156](https://github.com/monko760/bobflight/pull/156) remains a draft. |
-| R02-001 | Configurator older-firmware banner command assertion only | Codex | Awaiting review | 2026-12-29 01:57 UTC | Start 2026-12-29 01:52 UTC. [schema 13 assertion](https://github.com/monko760/bobflight/blob/a71db8f09d53b84e472c9c6e27876a3b2dca808e/bobflight-configurator/ui/scripts/test-older-firmware.tsx#L170-L181). [Test correction](https://github.com/monko760/bobflight/blob/631aa91837b408d63845e51c20690d1178950544/bobflight-configurator/ui/scripts/test-older-firmware.tsx#L160-L195). |
+| R09-001 | Backup preview identity and compatibility notice | Codex | Completed (merged) | 2026-12-29 03:36 UTC | Draft at 01:52 UTC. [#156](https://github.com/monko760/bobflight/pull/156) merged after [CI passed](https://github.com/monko760/bobflight/actions/runs/52439087764). |
+| R02-001 | Configurator older-firmware banner command assertion only | Codex | Completed (merged) | 2026-12-29 02:26 UTC | [#158](https://github.com/monko760/bobflight/pull/158) merged. Start 2026-12-29 01:52 UTC. [schema 13 assertion](https://github.com/monko760/bobflight/blob/a71db8f09d53b84e472c9c6e27876a3b2dca808e/bobflight-configurator/ui/scripts/test-older-firmware.tsx#L170-L181). [Test correction at 01:57 UTC](https://github.com/monko760/bobflight/blob/631aa91837b408d63845e51c20690d1178950544/bobflight-configurator/ui/scripts/test-older-firmware.tsx#L160-L195). |
 
 ### Current lane assignments
 
@@ -53,14 +53,14 @@ All ten started read-only triage at approximately 2026-12-29 02:01 UTC (reported
 | Lane | Active owner | Initial read-only scope |
 |---|---|---|
 | R01 | Codex R01 | Product parity against the accepted baseline |
-| R02 | Codex R02 | Evidence and tests, including the R02-001 handoff ([#158](https://github.com/monko760/bobflight/pull/158), independent review pending) |
+| R02 | Codex R02 | Evidence and tests, including the R02-001 handoff ([#158](https://github.com/monko760/bobflight/pull/158) merged) |
 | R03 | Codex R03 | Contribution and review governance consistency |
 | R04 | Codex R04 | Reference-board evidence |
 | R05 | Codex R05 | Maturity evidence documentation only |
 | R06 | Codex R06 | Connection, setup and status presentation |
 | R07 | Codex R07 | Offline log viewer and sensor evidence |
 | R08 | Codex R08 | Board-family evidence documentation |
-| R09 | Codex R09 | Configurator and backup compatibility ([#156](https://github.com/monko760/bobflight/pull/156) stays draft, Windows timeout unresolved) |
+| R09 | Codex R09 | Configurator and backup compatibility ([#156](https://github.com/monko760/bobflight/pull/156) merged) |
 | R10 | Codex R10 | Release evidence and support index |
 
 ### Claim, refresh, release, and transfer
