@@ -368,6 +368,33 @@ async function main() {
     await r.done();
   });
 
+  await test("held storage export only requests a runtime download, even with calibration metadata", async () => {
+    const r = await rig({ newerSettings: true });
+    try {
+      r.render();
+      assert.ok(await waitFor(() => !!byTestId("storage-hold")));
+      const mark = r.fw.log.length;
+      // The fake anchor click is a no-op. There is no file completion signal.
+      const legacy = emptyDiff.replace("# accel_calibrated: no", "# accel_calibrated: yes")
+        .replace("# accel_storage: not-calibrated", "# accel_storage: flash-verified");
+      assert.equal(parseBackupFile(legacy).schema, "13");
+      r.fw.replyOnce.set("diff all", [legacy.replaceAll("\n", "\r\n")]);
+      click("Export changes");
+      assert.ok(await waitFor(() => !!byTestId("storage-message")), pageText());
+      assert.deepEqual(r.fw.log.slice(mark), ["diff all", "storage"]);
+      assert.ok(byTestId("storage-hold"));
+      assert.ok(isDisabled(button("Save to controller")));
+      assert.ok(isDisabled(button("Apply backup to RAM")));
+      const message = visibleText(byTestId("storage-message")!);
+      assert.match(message, /Download requested.*runtime changes/i);
+      assert.match(message, /held records are not included/i);
+      assert.match(message, /calibration metadata cannot be replayed/i);
+      assert.match(message, /restore compatibility is unverified/i);
+    } finally {
+      await r.done();
+    }
+  });
+
   await test("mock export diff and dump restore marks unsaved changes and never auto-saves", async () => {
     const r = await rig();
     r.render();
@@ -377,9 +404,9 @@ async function main() {
     const diff = await r.host.sendCommand("diff all");
     const dump = await r.host.sendCommand("dump all");
     click("Export changes");
-    assert.ok(await waitFor(() => /Exported runtime configuration/.test(pageText()) && !isDisabled(button("Export full configuration"))), pageText());
+    assert.ok(await waitFor(() => /Download requested for runtime changes \(diff\)/.test(pageText()) && !isDisabled(button("Export full configuration"))), pageText());
     click("Export full configuration");
-    assert.ok(await waitFor(() => /Exported runtime configuration/.test(pageText()) && !isDisabled(button("Export changes"))), pageText());
+    assert.ok(await waitFor(() => /Download requested for runtime configuration \(dump\)/.test(pageText()) && !isDisabled(button("Export changes"))), pageText());
     await r.host.sendBackupCommand!("set rate_max_roll 800");
     const savesBefore = r.fw.count("save");
     await pick(diff, "round-diff.txt");

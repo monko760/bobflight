@@ -64,7 +64,7 @@ export function StoragePanel({home=false,onRestoreBusy,sensorReview=false,revisi
     const data=result.export;
     const url=URL.createObjectURL(new Blob([data.raw],{type:'text/plain'}));
     try{const a=document.createElement('a');a.href=url;a.download=`bobflight-${data.board}-${data.firmware}-${action}-config.txt`;a.click();}finally{setTimeout(()=>URL.revokeObjectURL(url),1000);}
-    setMessage('Exported runtime configuration. Calibration metadata cannot be replayed; retain controller flash or recalibrate if it is lost. Export does not save to the controller.');
+    setMessage(`Download requested for ${data.kind==='diff'?'runtime changes (diff)':'runtime configuration (dump)'}. Check your downloads. Held records are not included. Calibration metadata cannot be replayed. Restore compatibility is unverified. Export does not save to the controller.`);
    }
    if(sensorReview&&!blocked&&started===recovery.current){
     setReport('current');
