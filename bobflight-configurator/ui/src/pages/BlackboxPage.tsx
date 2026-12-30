@@ -518,7 +518,7 @@ export function BlackboxPage({ visible }: { visible: boolean }) {
           Reads <code>BFLxxxxx.BBL</code> logs from the FAT32 card root over USB, one 512-byte
           sector at a time, checking each sector&apos;s CRC-32. Read-only: nothing is written to
           the card. Every list and download starts with a fresh SD probe and, once an sd command has
-          gone out, ends with <code>sd cancel</code>. A file is saved only after every sector verified and its size
+          gone out, ends with <code>sd cancel</code>. We request a browser download only after every sector passes its CRC check and the file size
           matches the directory entry. Disarm first; recording must be stopped and done (the
           recorder and arm state are re-read with <code>blackbox status</code> and <code>status</code>{' '}
           before any sector is read; arming or recording during a download is stopped by the
@@ -587,7 +587,7 @@ export function BlackboxPage({ visible }: { visible: boolean }) {
         )}
         {sdLogs.lastDownload && (
           <p data-testid="bb-download-open-trace">
-            Saved {sdLogs.lastDownload.name} to disk.{' '}
+            {sdLogs.lastDownload.name} is available in memory.{' '}
             <button
               type="button"
               onClick={() => loadTraceBytes(sdLogs.lastDownload!.name, sdLogs.lastDownload!.bytes)}
