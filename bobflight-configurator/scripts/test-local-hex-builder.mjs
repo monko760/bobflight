@@ -7,7 +7,7 @@ for(const id of ['kakute_f7_hdv','tmotor_f7_v2','matek_f722_px','mltempf4'])asse
 assert(resolveBuildProfile(selection('custom_f405xg_usb',{customMcu:'STM32F405',customFlash:'1024',customHse:'8000000'})).diagnostic);
 // Migration equivalence (main 5bea523): the board-file-driven recipes match the former hardcoded ones.
 const mainLabels={kakute_f7_hdv:'Kakute F7 HDV development firmware; not flight-qualified.',
-  matek_f722_px:'Matek F722-PX sensor/CRSF bring-up with settings storage; no motor output, OSD or onboard blackbox logging.',
+  matek_f722_px:'Matek F722-PX development image with sensors, CRSF and settings storage. Motor output is unverified. No OSD or onboard Blackbox logging. Hardware is not qualified.',
   tmotor_f7_v2:'T-Motor F7 V2 sensor-only firmware; no motor output.',
   mltempf4:'Experimental USB-only reference image; no sensors, motors, storage or bl command.',
   custom_f405xg_usb:'Experimental USB-only reference image; no sensors, motors, storage or bl command.'};
