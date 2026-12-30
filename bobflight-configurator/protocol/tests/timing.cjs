@@ -10,6 +10,14 @@ async function main(){
   const t=new ResponseCollector(()=>reject(Error('accepted truncation')),resolve,{idleMs:1,timeoutMs:10,endMarker:'timing_end: 1'});
   t.push('timing_version: 1\r\n');
  });assert.match(truncated.message,/terminator missing/);
+ // A complete line containing the marker is not necessarily the terminator.
+ for (const line of ['timing_end: 10', 'old_timing_end: 1']) {
+  const incomplete = new Promise((resolve, reject) => {
+   const t = new ResponseCollector(resolve, reject, {idleMs:1, timeoutMs:10, endMarker:'timing_end: 1'});
+   t.push(`timing_version: 1\r\n${line}\r\n`);
+  });
+  await assert.rejects(incomplete, /Incomplete timing response: terminator missing/, line);
+ }
  let old=null;new ResponseCollector(x=>old=x,()=>{},{endMarker:'timing_end: 1'}).push('unknown — try help\r\n');assert.match(old,/unknown/);
  const client=new BobFlightCliClient(new MockTransportFactory());
  await client.connect({path:'mock://bobflight',transport:'mock'});await new Promise(r=>setTimeout(r,15));
