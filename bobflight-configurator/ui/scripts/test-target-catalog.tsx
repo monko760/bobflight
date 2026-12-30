@@ -18,6 +18,9 @@ assert.deepEqual(BOARD_OPTIONS.filter(b=>!b.imageProfile).map(b=>b.boardId).sort
 assert(catalog.mcus.filter(m=>m.family!=='F7'&&m.id!=='stm32f405').every(m=>m.status==='planned'&&!m.toolchain));
 assert.equal(catalog.mcus.find(m=>m.id==='stm32f405')?.toolchain,'cmake/stm32f405.cmake');
 const html=renderToStaticMarkup(<TargetCatalog/>);
+const pxRow=html.split('<code>matek_f722_px</code>')[1]?.split('</div>')[0] ?? '';
+assert.doesNotMatch(pxRow,/definition and build label disagree/);
+assert.match(pxRow,/Motor output listed \(hardware unverified\)/);
 assert(html.includes('informational'));assert(html.includes('not hardware or flight qualification'));
 assert(!html.includes('<button')); assert(!html.includes('href='));
 console.log('PASS target catalog: data consistency, planned/host exclusions, capability distinctions and real render');
