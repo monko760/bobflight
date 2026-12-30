@@ -152,6 +152,7 @@ async function main() {
     assert.ok(byTestId("preflight-refresh")!.hasAttribute("disabled"));
     release();
     assert.ok(await waitFor(() => !!byTestId("preflight-overall")));
+    assert.match(text("preflight-overall"), /^Demo or unverified connection/, "incomplete refresh must retain the demo source label");
     assert.match(text("preflight-overall"), /INCOMPLETE.*Missing replies.*calibration/);
     assert.equal(byTestId("preflight-overall")!.getAttribute("data-overall"), "unknown");
     assert.equal(byTestId("preflight-check-calibration")!.getAttribute("data-status"), "pass", "keep the fallback row");
