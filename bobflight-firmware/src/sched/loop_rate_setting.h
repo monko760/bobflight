@@ -24,6 +24,14 @@ extern "C" {
 #define LOOP_RATE_SETTING_4K 4000u
 #define LOOP_RATE_SETTING_8K 8000u
 
+/* A request uses task rates in Hz. It is distinct from sensor ODR and the
+ * active gyro/divider after fallback. The legacy settings word is unchanged.
+ * Both conversions check board eligibility and leave outputs intact on failure.
+ * Successful conversion does not apply a setting or guarantee runtime cadence. */
+typedef struct { uint32_t gyro_task_hz, pid_hz; } loop_rate_request_t;
+bool loop_rate_request_decode(uint32_t setting_hz, loop_rate_request_t *out);
+bool loop_rate_request_encode(loop_rate_request_t request, uint32_t *setting_hz);
+
 /* 4000 on kakute_f7_hdv (budget in docs/LOOP-RATE.md), 1000 elsewhere. */
 uint32_t loop_rate_setting_default_hz(void);
 /* Exactly 1000 | 4000 | 8000. */

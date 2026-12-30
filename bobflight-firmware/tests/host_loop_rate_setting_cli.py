@@ -61,6 +61,8 @@ want_target={'8000':'8000','1000':'1000'}[CHANGED]
 assert values(lines,'loop_target_hz')==[want_target],(values(lines,'loop_target_hz'),lines)
 assert values(lines,'loop_rate_boot_setting_hz')==[CHANGED,CHANGED],lines
 assert values(lines,'loop_rate_pending_reboot')==['0','0'],lines  # D1: defaults <group> keeps the setting, nothing pending
+pairs='1000:1000,8000:4000,8000:8000' if FAST else '1000:1000'
+assert values(lines,'loop_rate_pairs')==[pairs,pairs],lines
 prof=values(lines,'loop_rate_profile')[0]
 assert prof==('8000/1' if FAST else '1000/1'),prof
 assert values(lines,'loop_rate_reason')[0]=='setting',lines

@@ -120,6 +120,15 @@ def n9_expected_receiver(golden):
     assert not set(N9_RECEIVER_TELEMETRY_KEYS) & set(keys), 'already has N9 keys'
     return dict(golden, receiver=keys[:-1] + N9_RECEIVER_TELEMETRY_KEYS + ['receiver_end'])
 
+# Preserve the full golden ordering, with exactly one additive request list.
+def expected_loop_pairs(golden):
+    keys = golden['loop_rate']
+    if keys is None:
+        return golden
+    assert keys[-2:] == ['loop_rate_gyro_spi_hz', 'loop_rate_end'], keys
+    assert 'loop_rate_pairs' not in keys
+    return dict(golden, loop_rate=keys[:-1] + ['loop_rate_pairs', 'loop_rate_end'])
+
 def main():
     if sys.argv[1] == '--capture':
         exe, board = sys.argv[2], sys.argv[3]
@@ -128,6 +137,7 @@ def main():
     exe, board = sys.argv[1], sys.argv[2]
     golden = json.load(open(GOLDEN))['tmotor_f7_v2' if board=='matek_f722_px' else board]
     golden = n9_expected_receiver(s2_expected_receiver(golden))
+    golden = expected_loop_pairs(golden)
     got = capture(exe)
     golden = f2_expected_status(n2_expected_status(s3_expected_status(golden)))
     notes = []
@@ -136,7 +146,7 @@ def main():
             notes.append(f'{r}: absent in golden, skipped')
             continue
         assert got[r] == golden[r], f'{board} {r}: keys/order changed vs b77b845\n golden {golden[r]}\n got    {got[r]}'
-    print(f'PASS report keys ({board}): status/filters/loop_rate/receiver keys and order == b77b845, rpm_filter == #60 04769f9'
+    print(f'PASS report keys ({board}): status/filters/loop_rate/receiver keys and order == b77b845 plus documented extensions including loop_rate_pairs, rpm_filter == #60 04769f9'
           + (' (' + '; '.join(notes) + ')' if notes else ''))
 
 if __name__ == '__main__':

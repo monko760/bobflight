@@ -38,8 +38,8 @@ function card(label: string): string {
 }
 
 /** Real CommandGate (as in createHost) around the UI mock host (Kakute 8000/2 scenario). */
-async function rig() {
-  const mock = new MockBobFlightHost({ connectDelayMs: 0, loopRateScenario: "8000/2" });
+async function rig(scenario: "8000/2" | "1000/1-no8k" | "bidir-older-fc" = "8000/2") {
+  const mock = new MockBobFlightHost({ connectDelayMs: 0, loopRateScenario: scenario });
   await mock.connect({ path: "mock://bobflight", baudRate: 115200 } as never);
   const gate = new CommandGate(() => 1);
   const sent: string[] = [];
@@ -113,6 +113,48 @@ async function main() {
       `${card("Selected (controller RAM)")} / ${card("Applied at boot")}`);
     root.unmount(); await mock.disconnect();
   });
+  // The minimal DOM has no event dispatcher. Exercise the rendered React
+  // handler directly, including values a disabled option cannot normally send.
+  const select = (label: string) => container.findAll(e => e.getAttribute("aria-label") === label)[0];
+  function change(el: FakeElement, value: string) {
+    const key = Object.keys(el).find(k => k.startsWith("__reactProps$"));
+    assert.ok(key);
+    flushSync(() => Reflect.get(el, key).onChange({ target: { value } }));
+  }
+  for (const scenario of ["1000/1-no8k", "bidir-older-fc", "8000/2"] as const) {
+    await test("linked gyro and PID requests " + scenario, async () => {
+      const { mock, sent } = await rig(scenario);
+      const root = createRoot(container as never);
+      try {
+        openSetup(root);
+        const fast = scenario === "8000/2";
+        const legacy = scenario === "bidir-older-fc";
+        assert.ok(await waitFor(() => card("Selected (controller RAM)") ===
+          (scenario === "1000/1-no8k" ? "1 kHz" : "4 kHz"), 1500));
+        const gyro = select("Gyro task rate"), pid = select("PID rate");
+        const enabled = (el: FakeElement) => el.options.filter(o => !o.hasAttribute("disabled")).map(o => o.value);
+        assert.equal(pid.hasAttribute("disabled"), legacy);
+        assert.equal(gyro.hasAttribute("disabled"), legacy);
+        if (!legacy) {
+          assert.deepEqual(enabled(gyro), fast ? ["1000", "8000"] : ["1000"]);
+          assert.deepEqual(enabled(pid), fast ? ["4000", "8000"] : ["1000"]);
+        }
+        const writes = () => sent.filter(c => c.startsWith("set "));
+        change(gyro, "4000");
+        change(pid, fast ? "1000" : "8000");
+        change(gyro, fast ? "1000" : "8000");
+        await sleep(25);
+        assert.deepEqual(writes(), []);
+        if (fast) {
+          assert.deepEqual(enabled(pid), ["1000"]);
+          change(pid, "1000");
+          assert.ok(await waitFor(() => card("Selected (controller RAM)") === "1 kHz", 1500));
+          assert.deepEqual(writes(), ["set loop_rate_hz 1000"]);
+          assert.equal(card("Applied at boot"), "4 kHz");
+        }
+      } finally { root.unmount(); await mock.disconnect(); }
+    });
+  }
   await test("Setup accelerometer note points at the Sensors tab and has no calibrate control", async () => {
     const { mock } = await rig();
     const root: Root = createRoot(container as never);

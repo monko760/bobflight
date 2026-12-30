@@ -9,6 +9,16 @@ const NOTE='note: loop_rate_hz takes effect after save + reboot';
 const report=(o={})=>['loop_rate_api: 1',`loop_rate_setting_hz: ${o.setting??'4000'}`,`loop_rate_boot_setting_hz: ${o.boot??'4000'}`,`loop_rate_pending_reboot: ${o.pending??'0'}`,
   `loop_rate_profile: ${o.profile??'8000/2'}`,`loop_rate_active: ${o.active??'8000/2'}`,`loop_rate_reason: ${o.reason??'setting'}`,'loop_rate_guard_level: 0','loop_rate_gyro_odr_hz: 8000','loop_rate_gyro_spi_hz: 13500000','loop_rate_end: 1'].join('\r\n')+'\r\n';
 async function main(){
+ await test('only consistent, unambiguous API 1 requests advertise linked rates',()=>{
+  const key='loop_rate_pairs: 1000:1000,8000:4000,8000:8000';
+  const full=report().replace('loop_rate_end',key+'\r\nloop_rate_end');
+  assert.deepEqual(parseLoopRateReport(full).gyroByPid,{'1000':'1000','4000':'8000','8000':'8000'});
+  for(const raw of [report(),full.replace(key,key+'\r\n'+key),full.replace(key,'loop_rate_pairs: 1000:1000'),
+   full.replace('8000:4000','4000:4000'),full.replace('8000:8000','8000:4000'),full.replace('pending_reboot: 0','pending_reboot: 1'),
+   full.replace('api: 1','api: 2'),full.replace('loop_rate_end: 1','')]){
+   assert.equal(parseLoopRateReport(raw)?.gyroByPid,undefined,raw);
+  }
+ });
  await test('options are exactly 1000|4000|8000 with 1k/4k/8k labels',()=>{
   assert.deepEqual([...LOOP_RATE_OPTIONS],['1000','4000','8000']);assert.equal(LOOP_RATE_SETTING_KEY,'loop_rate_hz');
   assert.deepEqual(Object.values(LOOP_RATE_OPTION_LABELS),['1 kHz','4 kHz','8 kHz']);

@@ -109,9 +109,19 @@ function SetupOverview({openStorage}: {openStorage: () => void}) {
   const loopSelector = loopRateSettingView(loopSetting.get, loopSetting.report, loopTarget);
   const loopSelectorEnabled = connected && !busy && !postFlashGate && loopSelector.supported === true;
 
+  // One firmware setting. A gyro choice only narrows the PID list locally.
+  const [gyroChoice, setGyroChoice] = useState<string | null>(null);
+  const pairs = connected && loopSelector.selected === loopSetting.report?.settingHz
+    ? loopSetting.report?.gyroByPid : undefined;
+  const configuredGyro = loopSelector.selected ? pairs?.[loopSelector.selected] : undefined;
+  const gyro = gyroChoice ?? configuredGyro;
+  const choosing = gyro !== configuredGyro;
+  const editable = loopSelectorEnabled && !!pairs && !loopSetting.error;
+
   /** Selector actions: busy (poll paused), one CLI command at a time. */
   async function runLoopRateAction(action: () => Promise<LoopRateSettingState>) {
     if (!connected || busy) return;
+    setGyroChoice(null);
     setBusy(true);
     try {
       await pauseLoopPoll();
@@ -131,6 +141,7 @@ function SetupOverview({openStorage}: {openStorage: () => void}) {
   }
   useEffect(() => {
     if (!connected) {
+      setGyroChoice(null);
       setLoopSetting(LOOP_RATE_SETTING_EMPTY);
       setLoopSettingRead(false);
       return;
@@ -200,7 +211,7 @@ function SetupOverview({openStorage}: {openStorage: () => void}) {
           <button
             type="button"
             className="primary"
-            disabled={!loopSelectorEnabled}
+            disabled={!loopSelectorEnabled || choosing}
             onClick={() => void runLoopRateAction(() => saveLoopRate(host, loopSetting))}
           >
             Save loop rate
@@ -296,33 +307,53 @@ function SetupOverview({openStorage}: {openStorage: () => void}) {
         <h4 style={{ marginTop: "1rem" }}>Loop-rate setting</h4>
         <p className="muted">
           Selected is the requested PID rate in RAM. Applied at boot is the
-          startup setting. The active target can differ from both.
+          startup setting. The active target can differ from both. Actual Hz counts scheduled PID runs, including disarmed runs.
           Saving <code>loop_rate_hz</code> stores all current controller settings (flash-verified).
         </p>
         <div className="row" style={{ alignItems: "center" }}>
           <label>
-            <span className="muted">Selected</span>{" "}
-            <select
-              aria-label="Loop-rate setting"
-              value={loopSelector.selected ?? ""}
-              disabled={!loopSelectorEnabled}
+            <span className="muted">Gyro task rate</span>{" "}
+            <select aria-label="Gyro task rate" value={gyro ?? ""} disabled={!editable}
               onChange={(e) => {
                 const value = e.target.value;
-                if (isLoopRateOption(value) && value !== loopSelector.selected)
+                if (editable && isLoopRateOption(value) && pairs && Object.values(pairs).includes(value))
+                  setGyroChoice(value);
+              }}>
+              {!gyro && <option value="">{LOOP_RATE_SETTING_UNKNOWN}</option>}
+              {LOOP_RATE_OPTIONS.map((value) => (
+                <option key={value} value={value} disabled={!pairs || !Object.values(pairs).includes(value)}>
+                  {LOOP_RATE_OPTION_LABELS[value]}
+                </option>
+              ))}
+            </select>
+          </label>
+          <label>
+            <span className="muted">PID rate</span>{" "}
+            <select
+              aria-label="PID rate"
+              value={choosing ? "" : loopSelector.selected ?? ""}
+              disabled={!editable}
+              onChange={(e) => {
+                const value = e.target.value;
+                if (editable && isLoopRateOption(value) && pairs?.[value] && pairs[value] === gyro && value !== loopSelector.selected)
                   void runLoopRateAction(() => selectLoopRate(host, loopSetting, value));
               }}
             >
-              {loopSelector.selected === null && (
-                <option value="">{LOOP_RATE_SETTING_UNKNOWN}</option>
+              {(choosing || loopSelector.selected === null) && (
+                <option value="" disabled>{choosing ? "Choose PID rate" : LOOP_RATE_SETTING_UNKNOWN}</option>
               )}
               {LOOP_RATE_OPTIONS.map((value) => (
-                <option key={value} value={value}>
+                <option key={value} value={value} disabled={!gyro || pairs?.[value] !== gyro}>
                   {LOOP_RATE_OPTION_LABELS[value]}
                 </option>
               ))}
             </select>
           </label>
         </div>
+        <p className="muted">
+          {!pairs ? "Selectable pairs unavailable. Rate choices are read-only."
+            : "Choosing a gyro rate only narrows the PID list. Selecting a PID rate sets the pair in RAM. Runtime limits may lower either rate."}
+        </p>
         <div className="status-grid" style={{ marginTop: "0.5rem" }}>
           <div className="status-card">
             <div className="k">Selected (controller RAM)</div>
