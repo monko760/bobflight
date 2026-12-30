@@ -131,7 +131,7 @@ static size_t random_line(uint8_t *b, size_t cap)
     return n;
 }
 
-static unsigned lines_sent, refused_kept, accepted_changes;
+static unsigned lines_sent, refused_kept, accepted_changes, warm_starts;
 
 static char before[16384], after[16384];
 
@@ -144,7 +144,20 @@ static void run_case_checked(const uint8_t *bytes, size_t n)
     strcpy(reply, out_buf);
     bool refused = strstr(reply, "unknown") || strstr(reply, "failed") || strstr(reply, "refused") ||
                    strstr(reply, "invalid") || strstr(reply, "Invalid");
+    /* This harness omits main.c. Honor a confirmed request the way its
+     * host warm-start path does before asking the next CLI for a snapshot. */
+    bool restarting = cli_reboot_requested();
+    if (restarting) {
+        REQUIRE(!refused && strstr(reply, "reboot...\r\n") != NULL);
+        REQUIRE(in_pos == in_len);
+        feed_line("version");
+        REQUIRE(in_pos == 0 && out_len == 0); /* pending input fence */
+        REQUIRE(app_init());
+        REQUIRE(!cli_reboot_requested());
+        warm_starts++;
+    }
     snapshot(after, sizeof after);
+    if (restarting) REQUIRE(strcmp(before, after) == 0);
     if (refused) {
         if (strcmp(before, after) != 0) {
             fprintf(stderr, "FAIL refused input changed settings. input(%zu):", n);
@@ -262,6 +275,8 @@ int main(void)
     REQUIRE(strstr(out_buf, "motor_output_limit=") != NULL);
 
     REQUIRE(lines_sent >= 9000);
+    REQUIRE(warm_starts > 0);
+    printf("PASS pending input fenced and host reinitialized %u times\n", warm_starts);
     REQUIRE(accepted_changes > 0); /* the fuzzer really reached valid mutations */
     printf("PASS audit3 CLI fuzz: %u inputs (%u refused without settings change, %u accepted changes), seed 0x5EED1234\n",
            lines_sent, refused_kept, accepted_changes);
