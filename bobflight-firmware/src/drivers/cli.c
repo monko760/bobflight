@@ -516,9 +516,30 @@ static void cmd_set(const char *key, const char *valstr)
 }
 
 static volatile bool g_reboot_req;
+static uint32_t reboot_generation;
+
+/* Only the current verified persistence snapshot can authorize a restart.
+ * "saved" includes the dirty comparison. An empty load can leave an older
+ * RAM snapshot intact, so also require a successful last operation. */
+static bool reboot_storage_clean(void)
+{
+#if defined(BOBFLIGHT_USB_ONLY)
+    return false; /* diagnostic main skips persistence and has no reboot consumer */
+#else
+    return !persist_load_failed() && !strcmp(persist_last_error(), "none") &&
+           !strcmp(persist_state(), "saved");
+#endif
+}
 
 bool cli_reboot_requested(void)
 {
+    /* The scheduler and main loop can poll the CLI before this check. */
+    if (g_reboot_req && (arming_state() == ARM_ARMED || bench_motor_active() ||
+                         gyro_manual_calibration_active() || !reboot_storage_clean() ||
+                         persist_generation() != reboot_generation)) {
+        g_reboot_req = false;
+        cli_write_str("reboot cancelled: safety or settings state changed\r\n");
+    }
     return g_reboot_req;
 }
 
@@ -669,7 +690,12 @@ static void handle_line(char *line)
         /* F5 bench safety: never reset an armed aircraft from the CLI. */
         if (arming_state() == ARM_ARMED) {
             cli_write_str("reboot refused: armed\r\n");
+        } else if (bench_motor_active() || gyro_manual_calibration_active()) {
+            cli_write_str("reboot refused: bench or calibration active\r\n");
+        } else if (!reboot_storage_clean()) {
+            cli_write_str("reboot refused: settings not verified clean\r\n");
         } else {
+            reboot_generation = persist_generation();
             cli_write_str("reboot...\r\n");
             g_reboot_req = true;
         }
@@ -701,6 +727,8 @@ void cli_poll(void)
      * register at most every GYRO_HEALTH_PERIOD_MS, inside the time left before
      * the next gyro slot. */
     gyro_health_poll(scheduler_bg_budget_us(hal_micros()));
+    /* A second poll must not consume commands before main checks the request. */
+    if (g_reboot_req) return;
     uint8_t buf[32];
     size_t n = hal_usb_cdc_read(buf, sizeof(buf));
     for (size_t i = 0; i < n; i++) {
@@ -718,8 +746,11 @@ void cli_poll(void)
             else handle_line(g_line);
             g_len = 0;
             g_discard_line = false;
-            /* Never execute bytes queued behind `reboot` (the reset follows). */
-            if (g_reboot_req) break;
+            /* If main cancels, do not parse a discarded partial line's suffix. */
+            if (g_reboot_req) {
+                g_discard_line = buf[n-1] != '\n' && buf[n-1] != '\r';
+                break;
+            }
         } else if (g_discard_line) {
             /* Discard the WHOLE invalid line, never execute its suffix. */
         } else if (c == '\0') {
