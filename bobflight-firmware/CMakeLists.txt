@@ -326,6 +326,8 @@ if(BOBFLIGHT_HOST_SMOKE AND NOT CMAKE_CROSSCOMPILING)
   target_link_libraries(bobflight_reboot_bench_safety_test m)
   target_link_options(bobflight_reboot_bench_safety_test PRIVATE
     -Wl,--wrap=hal_usb_cdc_read -Wl,--wrap=hal_usb_cdc_write -Wl,--wrap=hal_bootloader_request)
+  target_link_options(bobflight_reboot_bench_safety_test PRIVATE
+    -Wl,--wrap=hal_flash_supported -Wl,--wrap=hal_flash_read)
   add_dependencies(bobflight_reboot_bench_safety_test bobflight_pins_gen)
   add_test(NAME reboot_bench_safety_disarmed COMMAND bobflight_reboot_bench_safety_test disarmed)
   add_test(NAME reboot_bench_safety_armed COMMAND bobflight_reboot_bench_safety_test armed)

@@ -4,10 +4,12 @@
 import subprocess,sys
 from pathlib import Path
 exe,root=sys.argv[1],Path(sys.argv[2])
-r=subprocess.run([exe],input='help\nBL\nbl discard\nbl extra\nreboot\n',text=True,capture_output=True,timeout=10)
+r=subprocess.run([exe],input='help\nBL\nbl discard\nbl extra\nreboot\nsave\nreboot\n',text=True,capture_output=True,timeout=10)
 assert r.returncode==0,r.stderr
 assert 'bl / BL' in r.stdout
 assert r.stdout.count('bl unavailable: unsupported board/MCU or invalid ROM vectors')==2,r.stdout
+assert r.stdout.count('reboot refused: settings not verified clean')==1,r.stdout
+assert r.stdout.count('reboot...')==1 and 'saved: host_sim verified' in r.stdout,r.stdout
 assert 'unknown' in r.stdout and 'reboot...' in r.stdout and 'host smoke: ok' in r.stdout
 cli=(root/'src/drivers/cli.c').read_text()
 assert cli.index('if (bl_pending) return;')<cli.index('if (cmd_bootloader(line)) return;')<cli.index('if (strcmp(line, "storage")')

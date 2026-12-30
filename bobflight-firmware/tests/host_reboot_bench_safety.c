@@ -7,6 +7,8 @@
  * One case per fresh process: disarmed | armed. */
 #include "app/init.h"
 #include "drivers/cli.h"
+#include "drivers/persist.h"
+#include "flight/config.h"
 #include "drivers/gyro.h"
 #include "drivers/rx_internal.h"
 #include "flight/arming.h"
@@ -59,6 +61,76 @@ static const char *cmd(const char *line)
     return out_buf;
 }
 
+/* Faults affect only reads from the process-local host HAL. */
+static bool unsupported, read_error, invalid, empty;
+bool __real_hal_flash_supported(void);
+bool __wrap_hal_flash_supported(void) { return !unsupported && __real_hal_flash_supported(); }
+bool __real_hal_flash_read(uint32_t offset, void *dst, size_t len);
+bool __wrap_hal_flash_read(uint32_t offset, void *dst, size_t len)
+{
+    if (read_error || !__real_hal_flash_read(offset, dst, len)) return false;
+    if (invalid || empty) memset(dst, empty ? 0xff : 0, len);
+    return true;
+}
+
+static void expect_refusal(const char *label)
+{
+    uint32_t generation = persist_generation();
+    const char *r = cmd("reboot");
+    bool requested = cli_reboot_requested();
+    printf("%s state=%s dirty=%u error=%s requested=%u reply=%s", label,
+           persist_state(), persist_dirty(), persist_last_error(), requested, r);
+    REQUIRE(!strcmp(r, "reboot refused: settings not verified clean\r\n"));
+    REQUIRE(!requested && !bl_requests && persist_generation() == generation);
+    REQUIRE(strstr(cmd("version"), "unknown") == NULL && out_len);
+}
+
+static void test_storage(void)
+{
+    REQUIRE(persist_dirty());
+    expect_refusal("fresh defaults");
+    REQUIRE(persist_save()); /* explicit host RAM fixture setup */
+    REQUIRE(!persist_dirty());
+    unsupported = true;
+    expect_refusal("unavailable backend");
+    unsupported = false;
+    read_error = true;
+    REQUIRE(!persist_load() && persist_load_failed() && !persist_dirty());
+    expect_refusal("failed load with prior clean RAM");
+    read_error = false;
+    invalid = true;
+    REQUIRE(!persist_load() && persist_load_failed());
+    expect_refusal("invalid record");
+    invalid = false;
+    empty = true;
+    REQUIRE(!persist_load() && !persist_load_failed() && !persist_dirty());
+    expect_refusal("empty reload after prior save");
+    empty = false;
+    REQUIRE(persist_load());
+    /* Leave a partial line behind the request at the 32-byte read boundary. */
+    REQUIRE(!strcmp(cmd("reboot\n1234567890123456789012345reboot"), "reboot...\r\n"));
+    unsupported = true;
+    REQUIRE(!cli_reboot_requested());
+    unsupported = false;
+    cli_poll();
+    REQUIRE(strstr(out_buf, "invalid CLI line refused") && !cli_reboot_requested());
+    REQUIRE(config_set_key("align_board_roll", 10));
+    expect_refusal("unsaved edit");
+    REQUIRE(persist_dirty() && persist_save());
+    REQUIRE(!strcmp(cmd("reboot"), "reboot...\r\n"));
+    REQUIRE(!*cmd("version") && in_pos == 0);
+    REQUIRE(config_set_key("align_board_roll", 20));
+    REQUIRE(!cli_reboot_requested() && persist_dirty());
+    REQUIRE(strstr(out_buf, "reboot cancelled:"));
+    REQUIRE(persist_save());
+    REQUIRE(!strcmp(cmd("reboot"), "reboot...\r\n"));
+    uint32_t generation = persist_generation();
+    REQUIRE(config_set_key("align_board_roll", 30) && persist_save());
+    REQUIRE(persist_generation() != generation && !persist_dirty());
+    REQUIRE(!cli_reboot_requested() && !bl_requests);
+    puts("PASS pending restart cancelled on dirty RAM or changed clean generation");
+}
+
 static void arm_for_test(void)
 {
     const float still[3] = {0.f, 0.f, 0.f};
@@ -79,6 +151,7 @@ int main(int argc, char **argv)
     REQUIRE(!cli_reboot_requested());
 
     if (!strcmp(which, "disarmed")) {
+        test_storage();
         const char *r = cmd("reboot");
         REQUIRE(!strcmp(r, "reboot...\r\n"));
         REQUIRE(cli_reboot_requested());
@@ -110,8 +183,10 @@ int main(int argc, char **argv)
     REQUIRE(r[0] != '\0' && strstr(r, "unknown") == NULL);
     REQUIRE(!cli_reboot_requested() && bl_requests == 0);
 
-    /* Once disarmed, reboot works again. */
+    /* Disarming alone cannot turn fresh defaults into a verified record. */
     arming_disarm();
+    expect_refusal("disarmed defaults");
+    REQUIRE(persist_save());
     r = cmd("reboot");
     REQUIRE(!strcmp(r, "reboot...\r\n"));
     REQUIRE(cli_reboot_requested());
