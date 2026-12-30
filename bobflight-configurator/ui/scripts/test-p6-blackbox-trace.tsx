@@ -615,6 +615,17 @@ async function main() {
     assert.match(paste(error), /error.*timeout.*status unavailable/);
     assert.doesNotMatch(paste(error), /12 34 56|0x00/);
     assert.match(paste(unavailable), /unavailable.*unsupported-backend/);
+    for (const bytes of ["00", "FF"]) {
+      const raw = unknown.replace("12 34 56", [bytes, bytes, bytes].join(" "))
+        .replace("status: 00", "status: " + bytes)
+        .replace("unknown-jedec", bytes === "FF" ? "flash-busy" : "unknown-jedec");
+      const result = paste(raw);
+      assert.match(result, /Chip identity and busy state unconfirmed/);
+      assert.match(result, /capacity unknown/);
+      assert.ok(result.includes("0x" + bytes));
+      assert.doesNotMatch(result, /reported valid/);
+    }
+    assert.doesNotMatch(paste(report), /unconfirmed/);
     const contradictions = {
       busyWithClearBit: report.replace("identified", "flash-busy"),
       identifiedWithBusyBit: report.replace("status: 00", "status: 01"),

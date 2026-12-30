@@ -43,7 +43,10 @@ function reportText(input: string): string {
   const reason = busy ? 'flash-busy' : known ? 'identified' : 'unknown-jedec';
   if (f.flash_geometry_known !== (known ? 'yes' : 'no') ||
       f.flash_capacity_bytes !== expectedBytes || f.flash_reason !== reason) return invalid;
-  const capacity = known ? `${f.flash_capacity_bytes} bytes` : 'unknown';
+  if (!known) {
+    return `Chip identity and busy state unconfirmed. Reported reason: ${reason}. Raw JEDEC ID ${f.flash_jedec}. Reported capacity unknown. Raw status byte 0x${f.flash_status}. ${scope}`;
+  }
+  const capacity = `${f.flash_capacity_bytes} bytes`;
   return `${outcome} Raw JEDEC ID ${f.flash_jedec}. Reported capacity ${capacity}. Status byte 0x${f.flash_status} (reported valid). ${scope}`;
 }
 
