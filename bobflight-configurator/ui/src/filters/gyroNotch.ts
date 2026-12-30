@@ -27,6 +27,8 @@ export interface NotchSnapshot {
   /** Per notch: the FC's get results (null = not read). */
   values: Record<GyroNotchIndex, { center: NotchGetResult | null; cutoff: NotchGetResult | null }>;
   report: FiltersReportResult | null;
+  /** Display-only. A malformed second rate line must not look unambiguous. */
+  delayRate?: string;
   /** `storage` schema if readable (null = unknown). */
   schema: number | null;
   /** `storage` dirty flag if readable (null = unknown). */
@@ -60,7 +62,14 @@ export async function readNotches(host: NotchHost): Promise<NotchSnapshot> {
   for (const i of GYRO_NOTCH_INDEXES) {
     snap.values[i] = { center: await readKey(host, notchCenterKey(i), snap), cutoff: await readKey(host, notchCutoffKey(i), snap) };
   }
-  try { snap.report = parseFiltersReport(await host.sendCommand("filters")); } catch (e) { snap.report = null; if (isGateNotSent(e)) snap.notRead ??= e instanceof Error ? e.message : String(e); }
+  try {
+    const raw = await host.sendCommand("filters");
+    snap.report = parseFiltersReport(raw);
+    if (snap.report.kind === "report" && snap.report.report.sampleHz &&
+        raw.split(/\r?\n/).filter(l => /^\s*filters_sample_hz\b/i.test(l)).length === 1) {
+      snap.delayRate = snap.report.report.sampleHz;
+    }
+  } catch (e) { snap.report = null; if (isGateNotSent(e)) snap.notRead ??= e instanceof Error ? e.message : String(e); }
   try {
     const raw = await host.sendCommand("storage");
     snap.storageRaw = raw;
