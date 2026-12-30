@@ -27,3 +27,4 @@ target_include_directories(bobflight_dshot_erpm_4k_test PRIVATE
 target_compile_definitions(bobflight_dshot_erpm_4k_test PRIVATE BOBFLIGHT_HOST=1)
 target_link_libraries(bobflight_dshot_erpm_4k_test m)
 add_test(NAME dshot_erpm_4k COMMAND bobflight_dshot_erpm_4k_test)
+set_tests_properties(dshot_erpm_4k PROPERTIES RUN_SERIAL TRUE)
