@@ -14,7 +14,8 @@ import { installFakeDom, type FakeElement } from "./fixtures/fakeDom";
 import { SetupPage } from "../src/pages/SetupPage";
 import { CommandGate } from "../src/protocol/commandGate";
 import { MockBobFlightHost } from "../src/protocol/mockHost";
-import { LOOP_LABELS } from "../../protocol/src/loop-rate";
+import { Clockwork } from "../src/setup/Clockwork";
+import { LOOP_LABELS, loopRateView, parseLoopStatus } from "../../protocol/src/loop-rate";
 import type { CliCommand, ConnectionStatus } from "../src/protocol/types";
 
 const { container } = installFakeDom();
@@ -63,6 +64,29 @@ let passed = 0;
 async function test(name: string, fn: () => Promise<void>) { await fn(); passed++; console.log(`PASS ${name}`); }
 
 async function main() {
+  await test("Clockwork distinguishes status age, scheduler counts and unknown measurements", async () => {
+    const root = createRoot(container as never);
+    function show(actual: string, paused = false, connected = true) {
+      const raw = `loop_target_hz: 1000\r\nloop_actual_hz: ${actual}\r\nloop_overruns: 0\r\n`;
+      flushSync(() => root.render(<Clockwork connected={connected} paused={paused} poll={{ raw, error: "" }}
+        loop={loopRateView(parseLoopStatus(raw))} report={null} settingError={false} />));
+      return card("Scheduler cascades (Hz)");
+    }
+    try {
+      assert.equal(show("unavailable"), "unknown");
+      assert.equal(card(LOOP_LABELS.target), "1000");
+      assert.equal(show("0"), "0");
+      assert.equal(show("997"), "997");
+      assert.doesNotMatch(container.textContent, /Loop actual|Reported PID runs/);
+      assert.match(container.textContent, /older window/);
+      assert.match(container.textContent, /fresh gyro samples, successful PID calculations or physical clock speed/);
+      assert.equal(show("997", true), "997");
+      assert.match(container.textContent, /Stale status/);
+      assert.equal(show("997", false, false), "unknown");
+    } finally {
+      root.unmount();
+    }
+  });
   await test("Setup replaces the connection banner as the link and board status change", async () => {
     const { mock, context } = await rig();
     const root = createRoot(container as never);
@@ -101,7 +125,7 @@ async function main() {
     const started = await waitFor(() => sent.includes("status"), 2500);
     assert.ok(started, `loop-rate status poll must start after the in-flight command completes; sent=${JSON.stringify(sent)} refused=${JSON.stringify(refused)}`);
     assert.ok(await waitFor(() => card(LOOP_LABELS.target) === "4000", 1500), `target card shows the FW value: "${card(LOOP_LABELS.target)}"`);
-    assert.equal(card(LOOP_LABELS.actual), "3998");
+    assert.equal(card("Scheduler cascades (Hz)"), "3998");
     root.unmount(); await mock.disconnect();
   });
   await test("control: Setup mounted on an idle gate polls status and reads the setting", async () => {

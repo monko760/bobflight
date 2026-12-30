@@ -14,7 +14,7 @@ interface Props {
 
 const descriptions = {
   target: "Active PID target after any fallback",
-  actual: "Reported PID runs per second",
+  actual: "Includes disarmed runs",
   overruns: "Cycles longer than the gyro period",
 };
 
@@ -43,7 +43,7 @@ export function Clockwork({ connected, paused, poll, loop, report, settingError 
       <div className="status-grid">
         {loop.items.map((item) => (
           <div key={item.key} className="status-card">
-            <div className="k">{item.label}</div>
+            <div className="k">{item.key === "actual" ? "Scheduler cascades (Hz)" : item.label}</div>
             <div className="v">{available ? item.value : "unknown"}</div>
             <small className="muted">{descriptions[item.key]}</small>
           </div>
@@ -58,7 +58,9 @@ export function Clockwork({ connected, paused, poll, loop, report, settingError 
         {" · "}PID divider <strong>{divider ?? "unknown"}</strong>
       </p>
       <p className="muted">
-        Setup reads this schedule separately from status. A scheduled task does not establish the fresh sensor sample rate.
+        Setup reads the schedule separately from status. A new status reply can repeat an older window.
+        During a stall, the average can cover a longer interval. These reports cannot verify
+        fresh gyro samples, successful PID calculations or physical clock speed.
       </p>
       {connected && settingError && (
         <p className="banner-warn">The last setting operation failed. Schedule and setting values may be stale.</p>
