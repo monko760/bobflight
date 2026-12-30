@@ -52,7 +52,9 @@ bool bb_session_start(bb_session_t *s,const fatlog_io_t *io,const blackbox_metad
 }
 void bb_session_stop(bb_session_t *s){
  if(!bb_session_busy(s))return;
- s->stop_requested=true;s->reason="user-stop";bb_capture_end();
+ /* A late stop during drain/close must not relabel the original stop cause. */
+ if(!s->stop_requested)s->reason="user-stop";
+ s->stop_requested=true;bb_capture_end();
 }
 /* Deterministic, host-testable auto-rate. Only queue-full losses count: those
  * are the card/writer failing to keep up, not invalid sensor samples. */

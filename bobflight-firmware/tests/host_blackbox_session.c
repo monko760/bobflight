@@ -24,6 +24,22 @@ bool fatlog_rewrite_first_sector(fatlog_t *f,const uint8_t s[512],uint64_t t){(v
 bool fatlog_close(fatlog_t *f,uint64_t t){(void)t;assert(f->phase==FATLOG_READY);f->phase=FATLOG_CLOSING;delay=2;return true;}
 static void poll_n(unsigned count){for(unsigned i=0;i<count;i++)bb_session_poll(&session,now);}
 static void finish(void){for(unsigned i=0;i<10000&&bb_session_busy(&session);i++)bb_session_poll(&session,now);assert(session.phase==BBS_DONE);assert(length==session.file.bytes_written);}
+/* The command path permits stop while a previous stop is still finalizing. */
+static unsigned lost_reasons;
+static void repeat_stop(const char *reason,bb_session_phase_t phase){
+ assert(session.phase==phase&&session.stop_requested&&!recorder_active());
+ assert(!strcmp(session.reason,reason));
+ unsigned frames=session.frames,dropped=recorder_stats()->total_dropped,missed=recorder_stats()->total_missed;
+ bb_session_stop(&session);
+ printf("stop during %s: %s -> %s\n",bb_session_name(&session),reason,session.reason);
+ if(strcmp(session.reason,reason))lost_reasons++;
+ assert(session.phase==phase&&session.frames==frames&&!recorder_active());
+ assert(recorder_stats()->total_dropped==dropped&&recorder_stats()->total_missed==missed);
+}
+static void await_close(void){
+ for(unsigned i=0;i<10000&&session.phase!=BBS_CLOSING;i++)poll_n(1);
+ assert(session.phase==BBS_CLOSING&&session.end_created);
+}
 int main(int argc,char **argv){
  config_init();pid_init();fatlog_io_t io={0};blackbox_metadata_t m={500,1000,300,"0.2.0-session-test",config_get(),0,NULL,NULL,1000,1};
  assert(bb_session_start(&session,&io,&m,now));assert(!bb_session_start(&session,&io,&m,now));poll_n(200);assert(session.phase==BBS_RECORDING);
@@ -45,10 +61,26 @@ int main(int argc,char **argv){
  printf("PASS session output byte-for-byte: 600 actual PID captures, %zu bytes, header + complete frames + EOF, delayed writes and exact final length\n",length);
  /* Auto finish after an observed armed-to-disarmed transition, without motor writes. */
  assert(bb_session_start(&session,&io,&m,now));poll_n(200);now+=1000;bb_capture_observe(now,raw,gyro,setpoint,&out,motor,rc,true,1,0,true,true,true);poll_n(40);
- now+=2000;pid_init();out=(pid_axis_out_t){0};bb_capture_observe(now,raw,gyro,setpoint,&out,motor,rc,false,1,0,true,true,true);finish();assert(!strcmp(session.reason,"disarmed"));
+ now+=2000;pid_init();out=(pid_axis_out_t){0};bb_capture_observe(now,raw,gyro,setpoint,&out,motor,rc,false,1,0,true,true,true);poll_n(1);
+ repeat_stop("disarmed",BBS_DRAINING);finish();
+ if(strcmp(session.reason,"disarmed"))lost_reasons++;
  /* Stop while preparing still yields a closed header/end-marker file. */
  assert(bb_session_start(&session,&io,&m,now));bb_session_stop(&session);finish();assert(session.frames==0&&!recorder_active());
  assert(bb_session_start(&session,&io,&m,now));poll_n(200);sink_fail=true;poll_n(1);assert(session.phase==BBS_ERROR&&!recorder_active());assert(!strcmp(session.reason,"injected-card-failure"));sink_fail=false;
- assert(bb_session_start(&session,&io,&m,now));poll_n(200);now+=600000001;finish();assert(!strcmp(session.reason,"session-limit"));
+ assert(bb_session_start(&session,&io,&m,now));poll_n(200);now+=600000001;await_close();
+ repeat_stop("session-limit",BBS_CLOSING);finish();
+ if(strcmp(session.reason,"session-limit"))lost_reasons++;
+ assert(bb_session_start(&session,&io,&m,now));poll_n(200);bb_capture_end();poll_n(1);
+ repeat_stop("capture-stopped",BBS_DRAINING);finish();
+ if(strcmp(session.reason,"capture-stopped"))lost_reasons++;
+ assert(bb_session_start(&session,&io,&m,now));poll_n(200);bb_session_stop(&session);await_close();
+ repeat_stop("user-stop",BBS_CLOSING);
+ /* A genuine failure must still supersede the initial reason, even with EOF queued. */
+ sink_fail=true;poll_n(1);sink_fail=false;
+ assert(session.phase==BBS_ERROR&&!strcmp(session.reason,"injected-card-failure"));
+ size_t stopped_length=length;
+ bb_session_stop(&session);poll_n(10);
+ assert(session.phase==BBS_ERROR&&!strcmp(session.reason,"injected-card-failure")&&length==stopped_length);
+ fflush(stdout);assert(!lost_reasons);
  puts("PASS session lifecycle: duplicate start refused; manual/disarm/time-limit stop; prepare cancellation; failure stops capture; no hang");
 }
