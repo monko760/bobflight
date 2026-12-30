@@ -389,7 +389,9 @@ static bool clock_pll_lock(bool use_hse, uint32_t hse_mhz, bool target_216)
 #else
     clock_busywait(sysclk_hz / 2000u); /* Same nominal 2 ms settle before publishing. */
     if (!clock_ready_168(use_hse, want, mask) ||
-        (HAL_F7_RCC->CFGR & HAL_F7_RCC_CFGR_SWS_Msk) != HAL_F7_RCC_CFGR_SWS_PLL ||
+        /* Reject a pending source change even if SWS still reports PLL. */
+        (HAL_F7_RCC->CFGR & (3u | HAL_F7_RCC_CFGR_SWS_Msk)) !=
+            (HAL_F7_RCC_CFGR_SW_PLL | HAL_F7_RCC_CFGR_SWS_PLL) ||
         (HAL_F7_RCC->DCKCFGR2 & HAL_F7_RCC_DCKCFGR2_CK48MSEL)) return false;
     SystemCoreClock = sysclk_hz;
 #endif
