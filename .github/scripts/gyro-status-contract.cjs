@@ -21,6 +21,7 @@ for(const bin of binaries){
  const at=k=>lines.findIndex(l=>l.startsWith(`${k}: `));
  const iOk=at('gyro_ok'),iH=at('gyro_health'),iS=at('gyro_sat_count');
  assert.ok(iOk>=0&&iH===iOk+1&&iS===iH+1,`gyro_ok, gyro_health, gyro_sat_count adjacent and in order: ${iOk} ${iH} ${iS}\n${r.stdout.slice(0,1500)}`);
+ assert.match(lines[iOk],/^gyro_ok: (yes|no)$/, 'gyro_ok must be a complete yes/no field');
  assert.ok(/^gyro_health: [a-z-]+\r?$/.test(lines[iH]),lines[iH]);
  assert.ok(/^gyro_sat_count: (0|[1-9][0-9]*)$/.test(lines[iS]),lines[iS]);
  const v=gyroHealthView(r.stdout);
@@ -29,6 +30,7 @@ for(const bin of binaries){
  assert.equal(v.gyro_sat_count,lines[iS].slice('gyro_sat_count: '.length),'sat count shown verbatim');
  assert.equal(v.olderFirmware,false);
  const st=parseStatus(r.stdout);
+ assert.equal(st.gyro_ok,lines[iOk].slice('gyro_ok: '.length),'gyro_ok parsed verbatim');
  if(v.gyro_health!=='ok') assert.equal(st.gyro_ok,'no','non-ok health must print gyro_ok no');
  console.log(`PASS ${path.basename(path.dirname(bin))}: ${lines[iOk]} / ${lines[iH]} / ${lines[iS]} -> Setup cards "${v.gyro_health}" / "${v.gyro_sat_count}"`);
 }
