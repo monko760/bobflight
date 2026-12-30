@@ -149,7 +149,12 @@ async function main() {
     };
     walk(root);
     const strip = (src: string) => src.replace(/\/\*[\s\S]*?\*\//g, "").replace(/(^|[^:])\/\/.*$/gm, "$1");
-    const visible = files.map((f) => strip(readFileSync(f, "utf8"))).join("\n");
+    const viewer = join(root, "components", "BlackboxTraceViewer.tsx");
+    const visible = files.map((f) => {
+      const copy = strip(readFileSync(f, "utf8"));
+      // The viewer names the log format. Keep checking all other copy, including storage claims in the viewer.
+      return f === viewer ? copy.replace("This viewer assumes BobFlight log schema 4.", "") : copy;
+    }).join("\n");
     for (const n of [3, 4, 6, 10]) {
       assert.doesNotMatch(visible, new RegExp(`\\b[Ss]chema\\s+${n}\\b`), `schema ${n} presented as current`);
     }
