@@ -38,13 +38,18 @@ test("Connect keeps port selection separate from connection and preserves diagno
   const warning = "Incomplete sensors response: terminator missing (sensors_end: 1). " +
     "Reconnect for a fresh report. Verify any pending changes before repeating an action.";
   let diagnostic = warning;
-  let list, choose, finish;
+  let list, choose, finish, finishPoll;
   const context = {
     connectionStatus: "disconnected",
     lastError: null,
     setLastError(value) { context.lastError = value; },
     clearCli() { calls.push("clear"); },
-    pollAfterConnect() { calls.push("poll"); },
+    pollAfterConnect() {
+      calls.push("poll");
+      if (calls.at(-2)?.transport === "webserial") {
+        return new Promise(resolve => { finishPoll = resolve; });
+      }
+    },
     host: {
       getLastError: () => diagnostic,
       enumeratePorts() { calls.push("list"); return new Promise(resolve => { list = resolve; }); },
@@ -102,6 +107,9 @@ test("Connect keeps port selection separate from connection and preserves diagno
   click(1);
   record("opening", all);
   await act(async () => finish());
+  render("connected");
+  record("checking", all);
+  await act(async () => finishPoll());
   diagnostic = null;
   render("connected");
   record("connected", all.slice(0, -1));
@@ -127,6 +135,14 @@ test("Connect keeps port selection separate from connection and preserves diagno
   record("lost", []);
   assert.match(snapshots.lost, /listed port may be unavailable/i);
   assert.match(snapshots.lost, /Last reported errorSynthetic port lost/);
+  render("disconnected");
+  record("lostDisconnected", []);
+  context.lastError = "Failed to execute 'open' on 'SerialPort': Failed to open serial port.";
+  render("disconnected");
+  record("openFailed", []);
+  assert.ok(snapshots.openFailed.includes(context.lastError));
+  assert.doesNotMatch(snapshots.openFailed, /Synthetic port lost/);
+  context.lastError = null;
   render("reconnecting");
   record("resuming", []);
   assert.match(snapshots.resuming, /Reconnecting… Wait/);
@@ -136,6 +152,22 @@ test("Connect keeps port selection separate from connection and preserves diagno
   record("resumed", all.slice(0, -1));
   assert.doesNotMatch(snapshots.resumed, /Reconnecting…|already selected/i);
   assert.match(snapshots.resumed, /Last reported errorSynthetic port lost/);
+
+  assert.ok(snapshots.checking.includes(warning));
+  assert.match(snapshots.checking, /Checking connection details…/);
+  assert.doesNotMatch(snapshots.checking, /Connecting…/);
+  assert.match(snapshots.openFailed, /Port availability is unconfirmed/);
+  assert.match(snapshots.lostDisconnected, /Port availability is unconfirmed/);
+  assert.match(snapshots.lostDisconnected, /Synthetic port lost/);
+  assert.match(snapshots.resumed, /Check whether the reported issue still applies/);
+  assert.doesNotMatch(snapshots.connected, /reported issue still applies/);
+  context.lastError = warning;
+  render("connected");
+  record("retained", all.slice(0, -1));
+  assert.ok(snapshots.retained.includes(warning));
+  assert.doesNotMatch(snapshots.retained, /Synthetic port lost/);
+  assert.match(snapshots.retained, /Check whether the reported issue still applies/);
+  context.lastError = null;
 
   // On the next visit the lost port is absent from the synthetic list.
   act(() => root.render(null));

@@ -1,5 +1,6 @@
 import { ActionDock, useActionDock } from "./components/ActionDock";
-import { useState } from "react";
+import { browserConfirm } from "./components/storageRefresh";
+import { useRef, useState } from "react";
 import { HostProvider, useHost } from "./hooks/useHost";
 import { ConnectPage } from "./pages/ConnectPage";
 import { StatusPage } from "./pages/StatusPage";
@@ -79,12 +80,16 @@ export function Shell() {
   const [restoreBusy, setRestoreBusy] = useState(false);
   const stayOnSetup = tab === "setup" && restoreBusy && connectionStatus === "connected" && !postFlashGate;
 
+  const filtersDirty = useRef(false);
+
   function selectTab(id: Tab) {
     if (stayOnSetup && id !== "setup") return;
     if (flashBusy && id !== "flasher") return;
     if (postFlashGate && GATED_TABS.has(id)) {
       return;
     }
+    if (tab === "filters" && id !== tab && filtersDirty.current &&
+        !browserConfirm("Discard your local Filters edits and leave this page? Cancel keeps your edits.")) return;
     setTab(id);
     // Selecting a low sidebar item can scroll the action row off screen.
     window.scrollTo(0, 0);
@@ -198,7 +203,7 @@ export function Shell() {
           {tab === "status" && <StatusPage />}
           {tab === "rates" && <RatesPage />}
           {tab === "pid" && <PidPage />}
-          {tab === "filters" && <FiltersPage />}
+          {tab === "filters" && <FiltersPage dirtyRef={filtersDirty} />}
           {tab === "presets" && <PresetsPage />}
           {tab === "cli" && <CliPage />}
         </main>

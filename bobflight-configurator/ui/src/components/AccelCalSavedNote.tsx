@@ -12,7 +12,7 @@
 import { readAccelCalSaved } from "../protocol";
 
 export const ACCEL_CAL_NOT_SAVED_NOTE =
-  "Accel calibration is not saved on the board. If you calibrated after the last alignment change, press Save; otherwise recalibrate on the Setup tab.";
+  "Accelerometer calibration is not saved on the board. Open Sensors to review calibration status and available options.";
 
 /** The text inside the line element: the exact FC line, or unknown (with the quoted line if one came). */
 export function accelCalSavedText(raw: string): string {

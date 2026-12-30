@@ -4,6 +4,8 @@ import {parseStorage,canSaveStorage,isGateNotSent,StorageFreshInstallError,Stora
 import {RATES_DEFAULTS,getRates,type RatesConfig} from '../tuning/mockTuningStore';
 import {mockSettingsApi,type RateKey} from '../tuning/mockSettingsApi';
 import {AXES,rateAtStick,rateDraftValid,rateSaveEntries,readRateSettings} from '../tuning/actualRates';
+import {browserConfirm} from '../components/storageRefresh';
+import {DISCARD_EDITS_MESSAGE} from '../filters/gyroNotch';
 import {PageStateHeader} from '../components/PageStateHeader';
 import {ScopedDefaults} from '../components/ScopedDefaults';
 import {ProfileSelector} from '../components/ProfileSelector';
@@ -29,6 +31,7 @@ export function RatesPage(){
  const epoch=useRef(0);
  /** P2: a rate profile switch is running. Saving now could write one profile's values into the other. */
  const [switching,setSwitching]=useState(false);
+ const [throttleDirty,setThrottleDirty]=useState(false);
  const [throttleSaving,setThrottleSaving]=useState(false);
  const [savedRev,setSavedRev]=useState(0),[storageRaw,setStorageRaw]=useState('');
  const loadedRef=useRef<RatesConfig|null>(null);
@@ -76,7 +79,12 @@ export function RatesPage(){
  function localPreview(){epoch.current++;setValues(getRates());setSupported(true);setPreview(true);setStorage(null);setBusy(false);setReady(true);setError('');setMessage('Local preview only. No controller reads or writes.');}
  const ceiling=Math.max(100,...AXES.map(a=>Math.max(values[`rate_center_${a}`],values[`rate_max_${a}`])));
  const colors=['#ef6464','#51b88a','#599be8'];
- const localEdits=ready&&!!loadedRef.current&&AXES.some(a=>(['rate_center_','rate_max_','rate_expo_'] as const).some(p=>values[`${p}${a}`]!==loadedRef.current![`${p}${a}`]));
+ const baseline=preview?getRates():loadedRef.current;
+ const localEdits=ready&&!!baseline&&AXES.some(a=>(['rate_center_','rate_max_','rate_expo_'] as const).some(p=>values[`${p}${a}`]!==baseline[`${p}${a}`]));
+ function reloadController(){
+  if((localEdits||throttleDirty)&&!browserConfirm(DISCARD_EDITS_MESSAGE))return;
+  void load();
+ }
  const link=connectionStatus==='connected'?'Connected':connectionStatus==='connecting'?'Connecting…':
   connectionStatus==='reconnecting'?'Reconnecting…':connectionStatus==='error'?'Connection error':'Disconnected';
  const rateState=preview?'Local preview':connectionStatus!=='connected'||postFlashGate?'Rates unavailable':
@@ -92,7 +100,7 @@ export function RatesPage(){
    </>}
   </>} actions={<>
    <button className="primary" disabled={!canSave} onClick={()=>void save()}>{preview?'Save preview':'Save to controller'}</button>
-   <button className="ghost" onClick={()=>void load()} disabled={busy||switching||throttleSaving}>Reload controller</button>
+   <button className="ghost" onClick={reloadController} disabled={busy||switching||throttleSaving}>Reload controller</button>
    {!preview&&<ScopedDefaults host={host} group="rates" onReread={load} savedRevision={savedRev} disabled={busy||switching||throttleSaving||connectionStatus!=='connected'||!!postFlashGate} pageDirty={localEdits}/>}
   </>}/>
   <p className="muted">Actual rates: independent center sensitivity, maximum rate and expo for each axis.</p>
@@ -118,7 +126,7 @@ export function RatesPage(){
   </svg><p>{AXES.map((a,i)=><span key={a} style={{color:colors[i],marginRight:20}}>{a}: {rateAtStick(values,a,1).toFixed(0)} deg/s endpoint</span>)}</p></>}
 
   {/* P4: throttle shaping and limit, per rate profile, live only when storage advertises throttle_shaping. */}
-  {!preview&&<ThrottleShapingSection storage={storage} ready={ready} locked={switching} onBusyChange={setThrottleSaving} usingFallback={preview} host={host} connectionStatus={connectionStatus} postFlashGate={postFlashGate} refreshStatus={refreshStatus}/>}
+  {!preview&&<ThrottleShapingSection storage={storage} ready={ready} locked={switching} onBusyChange={setThrottleSaving} onDraftChange={setThrottleDirty} usingFallback={preview} host={host} connectionStatus={connectionStatus} postFlashGate={postFlashGate} refreshStatus={refreshStatus}/>}
   {!preview&&storage&&<AccelCalSavedNote raw={storageRaw}/>}
   {message&&<p className="muted">{message}</p>}{error&&<p className="fail" role="alert">{error}</p>}
  </div>;

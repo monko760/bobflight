@@ -126,6 +126,28 @@ function profileOneOnly(raw: string): string {
 }
 
 async function main() {
+  await test("unsupported backup schema never advises a fresh install or triggers a controller read", async () => {
+    const r = await rig();
+    try {
+      r.render();
+      assert.ok(await waitFor(() => /Controller flash/.test(pageText())));
+      const mark = r.fw.log.length;
+      const valid = emptyDiff.replace("# config_end: 1", "set rate_center_roll 200\n# config_end: 1");
+      assert.equal(parseBackupFile(valid).schema, "13");
+      for (const schema of ["12", "15"]) {
+        await pick(valid.replace("# schema: 13", "# schema: " + schema), "unsupported.txt");
+        const message = visibleText(byTestId("backup-restore-parse-error")!);
+        assert.doesNotMatch(message, /fresh install/i);
+        assert.match(message, /Unsupported export schema.*13 or 14/);
+        assert.equal(byTestId("backup-restore-preview"), null);
+        assert.ok(isDisabled(button("Apply backup to RAM")));
+      }
+      assert.deepEqual(r.fw.log.slice(mark), []);
+    } finally {
+      await r.done();
+    }
+  });
+
   for (const scenario of ["bad replacement", "bad earlier file", "failed earlier read", "same name", "clear", "disconnect"]) {
     await test(`file selection: ${scenario} while an earlier read is pending`, async () => {
       const r = await rig();
@@ -298,6 +320,7 @@ async function main() {
     assert.match(pageText(), /Save to controller/);
     await pick(emptyDiff, "empty-diff.txt");
     assert.match(pageText(), /0 commands/);
+    assert.doesNotMatch(visibleText(byTestId("backup-restore-preview")!), /then click Save/);
     assert.ok(isDisabled(button("Apply backup to RAM")));
     await r.done();
   });
@@ -312,6 +335,12 @@ async function main() {
     assert.match(pageText(), /kakute_f7_hdv/);
     assert.match(pageText(), /mock-board/);
     assert.ok(isDisabled(button("Apply backup to RAM")));
+    const preview = visibleText(byTestId("backup-restore-preview")!);
+    assert.doesNotMatch(preview, /will be sent|then click Save/);
+    assert.match(preview, /Preview only/);
+    assert.match(pageText(), /does not match connected board/);
+    assert.ok(visibleText(byTestId("backup-restore-commands")!).includes(parseBackupFile(dump).commands[0]));
+    assert.deepEqual(r.fw.log.filter(line => !["status", "storage", "version", "dump all"].includes(line)), []);
     await r.done();
   });
 
@@ -482,6 +511,7 @@ async function main() {
         catch { await pick(emptyDiff.replace("# kind: diff", "# kind: dump").replace("# config_end: 1", "power_config 11 0 0 4 3.5 3.3 1300\n# config_end: 1"), `${c.name}.txt`); }
       }
       assert.ok(isDisabled(button("Apply backup to RAM")), `${c.name}: ${pageText()}`);
+      assert.doesNotMatch(visibleText(byTestId("backup-restore-preview")!), /will be sent|then click Save/, c.name);
       assert.ok(/Restore refused|not connected|0 commands|could not be verified|flashing|disarm|motor|calibration|unsupported|fresh_install|invalid_record|newer_settings/i.test(pageText()), `${c.name} reason: ${pageText()}`);
       await r.done();
     }

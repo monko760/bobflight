@@ -312,7 +312,9 @@ export function BackupRestoreSection({
           <p data-testid="backup-restore-count">
             {held || !liveStorage ? "Preview only. Restore is blocked." : plan!.commands.length === 0
               ? "This backup has 0 commands. There is nothing to apply."
-              : `${plan!.commands.length} command${plan!.commands.length === 1 ? "" : "s"} will be sent.`}
+              : applyDisabled
+                ? `${running ? "Restore in progress" : "Preview only"} · ${plan!.commands.length} command${plan!.commands.length === 1 ? "" : "s"} listed.`
+                : `If you apply and checks pass, ${plan!.commands.length} command${plan!.commands.length === 1 ? "" : "s"} will be sent.`}
           </p>
           <p className="muted" data-testid="backup-restore-cal-note">
             {held ? "Historical calibration is unverified." : CALIBRATION_NOTE}
@@ -321,7 +323,8 @@ export function BackupRestoreSection({
             {DIFF_NOTE}
           </p>
           <p className="muted" data-testid="backup-restore-ram-note">
-            {held ? STORAGE_HOLD_NOTE : !liveStorage ? "Current storage status is unknown." : RAM_NOTE}
+            {held ? STORAGE_HOLD_NOTE : !liveStorage ? "Current storage status is unknown."
+              : applyDisabled ? "Backup restore affects RAM only. Saving to flash is a separate action." : RAM_NOTE}
           </p>
           <pre
             data-testid="backup-restore-commands"

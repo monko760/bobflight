@@ -454,7 +454,7 @@ async function main() {
   });
 
   await test("A3: AccelCalSavedNote ships exactly QA's copy for `no`", async () => {
-    assert.equal(ACCEL_CAL_NOT_SAVED_NOTE, "Accel calibration is not saved on the board. If you calibrated after the last alignment change, press Save; otherwise recalibrate on the Setup tab.");
+    assert.equal(ACCEL_CAL_NOT_SAVED_NOTE, "Accelerometer calibration is not saved on the board. Open Sensors to review calibration status and available options.");
   });
 
   await test("ScopedDefaults passes an AbortSignal to restoreDefaultsGroup; unmount aborts it, so a `defaults pid` still queued behind a held gate is never sent", async () => {
@@ -658,7 +658,7 @@ async function main() {
     await test(`${LABEL[g]} tab: accel_cal_saved shown next to Save (verbatim no + note; exact yes after a Save; repeated -> repeated line)`, async () => {
       let r = await rig(); await r.host.setSetting("pid_roll_p", "0.009"); await openTab(r, g);
       assert.ok(await waitFor(() => shown("accel-cal-saved-line") === "accel_cal_saved: no"), `${g}: ${shown("accel-cal-saved-line")}`);
-      assert.equal(shown("accel-cal-not-saved"), "Accel calibration is not saved on the board. If you calibrated after the last alignment change, press Save; otherwise recalibrate on the Setup tab.", "exact QA copy");
+      assert.equal(shown("accel-cal-not-saved"), "Accelerometer calibration is not saved on the board. Open Sensors to review calibration status and available options.", "exact QA copy");
       await r.done();
       r = await rig(); r.accel.line = "accel_cal_saved: yes"; await openTab(r, g);
       assert.ok(await waitFor(() => shown("accel-cal-saved-line") === "accel_cal_saved: yes"));

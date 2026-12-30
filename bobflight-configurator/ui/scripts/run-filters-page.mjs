@@ -12,9 +12,13 @@ await build({
   plugins: [{
     name: "use-host-stub",
     setup(b) {
+      // The shell keeps these unrelated pages mounted even while viewing Filters.
+      b.onResolve({ filter: /\/pages\/(Flasher|Blackbox)Page$/ }, args =>
+        ({ path: path.basename(args.path), namespace: "inactive-page" }));
+      b.onLoad({ filter: /.*/, namespace: "inactive-page" }, args =>
+        ({ contents: `export const ${args.path} = () => null;` }));
       b.onResolve({ filter: /(^|\/)hooks\/useHost$/ }, (args) => {
-        if (!args.importer.endsWith(path.join("src", "pages", "FiltersPage.tsx"))) return undefined;
-        swapped++;
+        if (args.importer.endsWith(path.join("src", "pages", "FiltersPage.tsx"))) swapped++;
         return { path: path.join(here, "fixtures", "useHostStub.ts") };
       });
     },
