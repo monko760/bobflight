@@ -179,10 +179,13 @@ export class SdDownloadController {
   /** Last CRC-verified download, kept so the Blackbox tab can open it in the trace viewer without another SD read. */
   lastDownload: { name: string; bytes: Uint8Array } | null = null;
 
-  /** Drop the viewer handoff so a later failed download or a disconnect cannot reopen a previous board's log. */
-  clearLastDownload(): void {
-    if (!this.lastDownload) return;
+  /** A reconnect may reach a different card. Keep error and cancellation details visible. */
+  clearDisconnectedCard(): void {
+    this.files = null;
+    this.warnings = [];
+    this.progress = null;
     this.lastDownload = null;
+    if (this.message?.tone === 'ok') this.message = null;
     this.changed();
   }
   /** Sector reads sent in the current/last operation (tests and diagnostics). */
@@ -466,6 +469,12 @@ export class SdDownloadController {
       const files = await this.fat(() => fs.listBblFiles());
       this.check('Listing');
       const note = await this.endSession();
+      // Cancellation can arrive while the final cleanup reply is pending.
+      // Cleanup already ran, so do not call fail() and send it again.
+      if (this.cancelReason) {
+        this.message = { tone: 'info', text: this.cancelText(this.cancelReason, 'Listing') + note, fwLine: null };
+        return false;
+      }
       this.files = files;
       this.warnings = fs.bblSubdirectories.map((n) => `${n} in the card root is a subdirectory, not a log file: it is not listed and cannot be downloaded here. Check the card with an SD card reader.`);
       this.message = { tone: 'ok', text: `${files.length ? `Found ${files.length} log file${files.length === 1 ? '' : 's'}` : 'No BFLxxxxx.BBL log files'} in the card root.${note}`, fwLine: null };
@@ -488,8 +497,15 @@ export class SdDownloadController {
     try {
       const fs = await this.openVolume('Download');
       const entry = (await this.fat(() => fs.listBblFiles())).find((f) => f.name === name);
+      // The fresh root scan may describe a replacement with the same name and size.
+      // Discard a stale listing before reading any file sectors.
+      if (!entry || (listed && (listed.size !== entry.size || listed.firstCluster !== entry.firstCluster))) {
+        this.files = null;
+        this.warnings = [];
+      }
       if (!entry) throw new Abort(`${name} is no longer in the card root; list the card again. ${NOTHING_SAVED}`);
       if (listed && listed.size !== entry.size) throw new Abort(`${name} changed since it was listed (${listed.size} to ${entry.size} bytes); list the card again. ${NOTHING_SAVED}`);
+      if (listed && listed.firstCluster !== entry.firstCluster) throw new Abort(`${name} moved or was replaced since it was listed; list the card again. ${NOTHING_SAVED}`);
       const lbas = await this.fat(() => fs.fileDataSectors(entry));
       this.phase = 'downloading';
       this.progress = { file: name, bytesTotal: entry.size, bytesDone: 0, sectorsTotal: lbas.length, sectorsDone: 0 };
@@ -504,7 +520,12 @@ export class SdDownloadController {
       if (data.length !== entry.size) throw new Abort(`Read ${data.length} bytes but the directory entry says ${entry.size}. ${NOTHING_SAVED}`);
       this.check('Download');
       const note = await this.endSession();
-      if (this.cancelReason) throw new Abort(this.cancelText(this.cancelReason, 'Download'), null, 'info');
+      if (this.cancelReason) {
+        // Cleanup already ran. Keep its original result instead of sending sd cancel again via fail().
+        this.progress = null;
+        this.message = { tone: 'info', text: this.cancelText(this.cancelReason, 'Download') + ' Partial data was discarded.' + note, fwLine: null };
+        return false;
+      }
       const blob = new Blob([data], { type: 'application/octet-stream' });
       if (blob.size !== entry.size) throw new Abort(`Assembled ${blob.size} bytes but the directory entry says ${entry.size}. ${NOTHING_SAVED}`);
       this.opts.save(name, blob);

@@ -120,7 +120,7 @@ export function BlackboxPage({ visible }: { visible: boolean }) {
   }, [sdLogs, visible, connectionStatus, postFlashGate]);
   useEffect(() => () => sdLogs.cancel('left-tab'), [sdLogs]);
   useEffect(() => {
-    if (connectionStatus !== 'connected') sdLogs.clearLastDownload();
+    if (connectionStatus !== 'connected') sdLogs.clearDisconnectedCard();
   }, [sdLogs, connectionStatus]);
 
   // SD Diagnostic Controller effect

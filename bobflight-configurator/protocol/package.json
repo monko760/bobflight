@@ -19,7 +19,7 @@
     "typecheck": "tsc -p tsconfig.json --noEmit",
     "test:dfu": "tsc && node tests/dfu-descriptors.cjs && node tests/dfu.cjs",
     "smoke:settings": "tsc && node dist/smoke/smoke-settings.js",
-    "smoke:webserial": "tsc && node dist/smoke/smoke-webserial-node.js",
+    "smoke:webserial": "tsc && node dist/smoke/smoke-webserial-node.js && node --test tests/connection-diagnostics.cjs",
     "smoke:flasher": "tsc && node dist/smoke/smoke-flasher.js",
     "test:motors": "tsc && node tests/motors.cjs",
     "test:sensors": "tsc && node tests/sensors.cjs && node tests/calibration-persistence.cjs",
