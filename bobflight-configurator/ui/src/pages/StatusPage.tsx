@@ -99,7 +99,7 @@ export function StatusPage() {
     reboot: {
       title: "Confirm reboot",
       message:
-        "Send 'reboot'? The link will drop and you must reconnect (banner shown again).",
+        "Send 'reboot'? This action does not check for unsaved changes. RAM-only settings and calibration can be lost. The controller may refuse the request. If the link drops, reconnect. Reconnecting alone does not confirm a restart.",
       label: "Send reboot",
       danger: true,
     },

@@ -99,6 +99,26 @@ async function armCheck(r: Rig): Promise<string> {
 }
 
 async function main() {
+  await test("Status reboot confirmation warns about unsaved changes without promising a reset", async () => {
+    const r = await rig({ gyroHealthy: true });
+    try {
+      click("Reboot…");
+      const dialog = container.findAll(e => e.getAttribute("role") === "dialog")[0];
+      assert.ok(dialog);
+      const message = visibleText(dialog);
+      click("Cancel");
+      assert.deepEqual(r.sent, []);
+      assert.equal(container.findAll(e => e.getAttribute("role") === "dialog").length, 0);
+      assert.doesNotMatch(message, /link will drop/i);
+      assert.match(message, /does not check for unsaved changes/i);
+      assert.match(message, /RAM-only settings and calibration can be lost/i);
+      assert.match(message, /may refuse/i);
+      assert.match(message, /reconnecting alone does not confirm/i);
+    } finally {
+      r.root.unmount(); await r.mock.disconnect();
+    }
+  });
+
   await test("token contract: the Configurator list is exactly the firmware's arm refusal tokens, each explained", () => {
     const fw = ["../../../bobflight-firmware/src/sched/tasks.c", "../../../bobflight-firmware/src/flight/arming.c"]
       .map((f) => readFileSync(new URL(f, import.meta.url), "utf8")).join("\n");
