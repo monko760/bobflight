@@ -592,6 +592,65 @@ async function main() {
     await page.done();
   });
 
+  await test("pasted NOR reports stay offline and clear stale identity on invalid input", async () => {
+    const page = await mountDisconnected();
+    const paste = (value: string) => {
+      flushSync(() => reactProps(byTestId("nor-input")!).onChange({ currentTarget: { value } }));
+      return shown("nor-result") ?? "";
+    };
+    const report = [
+      "flash_probe_api: 1", "flash_backend: spi-nor", "flash_state: complete", "flash_reason: identified",
+      "flash_jedec: EF 40 18", "flash_geometry_known: yes", "flash_capacity_bytes: 16777216",
+      "flash_status_valid: yes", "flash_status: 00", "flash_read_only: yes",
+      "flash_recording_supported: no", "flash_info_end: 1",
+    ].join("\r\n");
+    const unknown = report.replace("identified", "unknown-jedec").replace("EF 40 18", "12 34 56")
+      .replace("known: yes", "known: no").replace("16777216", "unavailable");
+    const error = unknown.replace("complete", "error").replace("unknown-jedec", "timeout").replace("valid: yes", "valid: no");
+    const unavailable = "flash_probe_api: 1\nflash_state: unavailable\nflash_reason: unsupported-backend\n" +
+      "flash_read_only: yes\nflash_recording_supported: no\nflash_info_end: 1\n";
+    assert.match(paste(report), /complete.*identified.*EF 40 18.*16777216 bytes.*0x00.*valid.*Read-only.*unsupported/);
+    assert.match(paste(report.replace("identified", "flash-busy").replace("status: 00", "status: 01")), /flash-busy.*0x01/);
+    assert.match(paste(unknown), /12 34 56.*capacity unknown/);
+    assert.match(paste(error), /error.*timeout.*status unavailable/);
+    assert.doesNotMatch(paste(error), /12 34 56|0x00/);
+    assert.match(paste(unavailable), /unavailable.*unsupported-backend/);
+    const contradictions = {
+      busyWithClearBit: report.replace("identified", "flash-busy"),
+      identifiedWithBusyBit: report.replace("status: 00", "status: 01"),
+      unknownWithCapacity: report.replace("EF 40 18", "12 34 56"),
+      wrongCapacity: report.replace("16777216", "33554432"),
+      unavailableIdentified: unavailable.replace("unsupported-backend", "identified"),
+      knownAsUnknown: unknown.replace("12 34 56", "EF 40 19"),
+      errorIdentified: error.replace("timeout", "identified"),
+      unknownWithBusyBit: unknown.replace("status: 00", "status: 03"),
+    };
+    const accepted = Object.entries(contradictions).filter(([, text]) => {
+      paste(report);
+      return !paste(text).startsWith("Cannot interpret");
+    }).map(([name]) => name);
+    assert.deepEqual(accepted, []);
+    assert.match(paste(report.replace("EF 40 18", "ef 40 19").replace("16777216", "33554432")
+      .replace("status: 00", "status: 02")), /identified.*33554432 bytes.*0x02/);
+    assert.match(paste(unknown.replace("unknown-jedec", "flash-busy").replace("status: 00", "status: 03")),
+      /flash-busy.*capacity unknown.*0x03/);
+    assert.match(paste(unavailable.replace("unsupported-backend", "mock-no-physical-flash")), /unavailable.*mock/);
+    assert.match(paste(error.replace("12 34 56", "EF 40 18")), /timeout.*Identity, capacity and status unavailable/);
+    for (const bad of [report.slice(0, -1), report + "\n" + report, report.replace("api: 1", "api: 2"),
+      report.replace("valid: yes", "valid: no"), report.replace("EF", "GH"), report.replace("known: yes", "known: no"),
+      report.replace("supported: no", "supported: yes"), report.replace("only: yes", "only: no"),
+      report.replace("identified", "timeout"), report.replace("flash_reason", "flash_state"), report + "\nextra", error.replace("valid: no", "valid: yes")]) {
+      paste(report);
+      assert.match(paste(bad), /^Cannot interpret/);
+      assert.doesNotMatch(shown("nor-result") ?? "", /EF 40 18|16777216/);
+    }
+    paste(report);
+    flushSync(() => reactProps(byTestId("nor-clear")!).onClick());
+    assert.equal(shown("nor-result"), "No report supplied.");
+    assert.deepEqual(page.commands, []);
+    await page.done();
+  });
+
   await test("synchronized cursor readout shows exact sample fields", async () => {
     const page = await mountDisconnected();
     await upload("flight.bbl", encodeBbl(10, [{ time: 10000, gyro0: 250, set0: 35, thr: 250, armed: 1, events: 1 }]));

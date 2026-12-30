@@ -16,6 +16,7 @@ import {
   onboardEffectiveHz,
   type OnboardCommand,
 } from '../blackbox/onboard';
+import { NorReport } from '../components/NorReport';
 import { SdDownloadController, downloadBlockedReason, storageBlock } from '../blackbox/sdDownload';
 import { saveBlobFile } from '../blackbox/saveBlob';
 import { BLACKBOX_COUNTER_KEYS, STATUS_COUNTER_KEYS, verbatimCounters } from '../blackbox/fcCounters';
@@ -744,6 +745,8 @@ export function BlackboxPage({ visible }: { visible: boolean }) {
       </section>
 
       <hr />
+
+      <NorReport />
 
       <h3>USB bench recorder (JSON / CSV)</h3>
       <p>
