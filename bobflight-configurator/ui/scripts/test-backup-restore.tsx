@@ -372,6 +372,32 @@ async function main() {
     await r.done();
   });
 
+  await test("inactive calibration error holds preview until fresh recovery, then cancel before applying", async () => {
+    const r = await rig();
+    r.render();
+    assert.ok(await waitFor(() => /Controller flash/.test(pageText())));
+    const dump = await r.host.sendCommand("dump all");
+    r.fw.state = "error";
+    r.fw.lastError = "calibration_active";
+    assert.equal(r.fw.calibrationActive, false);
+    await pick(dump, "held.txt");
+    assert.ok(await waitFor(() => !!byTestId("storage-hold")), pageText());
+    assert.ok(isDisabled(button("Apply backup to RAM")));
+    assert.ok(isDisabled(button("Save to controller")));
+    r.fw.state = "saved";
+    r.fw.lastError = "none";
+    click("Refresh storage");
+    assert.ok(await waitFor(() => !byTestId("storage-hold")), pageText());
+    await pick(dump, "fresh.txt");
+    assert.ok(await waitFor(() => !isDisabled(button("Apply backup to RAM"))), pageText());
+    r.fw.storageMs = 120;
+    click("Apply backup to RAM");
+    click("Cancel restore");
+    assert.ok(await waitFor(() => /cancelled before any settings were sent/.test(pageText())), pageText());
+    assert.ok(!r.fw.log.some(line => /^(save|set |power_config |mode )/.test(line)));
+    await r.done();
+  });
+
   await test("cancel mid-restore shows a partial RAM notice and refreshes storage", async () => {
     const r = await rig();
     r.render();
@@ -398,6 +424,35 @@ async function main() {
     assert.match(pageText(), /Nothing was saved to flash/);
     await r.done();
   });
+
+  for (const moment of ["preview", "apply", "failed preview"] as const) {
+    await test("Held record or missing storage read at " + moment + " refuses same-board restore", async () => {
+      const r = await rig();
+      r.render();
+      assert.ok(await waitFor(() => /Controller flash/.test(pageText())));
+      const dump = await r.host.sendCommand("dump all");
+      const mark = r.fw.log.length;
+      const hold = () => { r.fw.state = "error"; r.fw.lastError = "storage_identity_mismatch"; };
+      if (moment === "preview") hold();
+      if (moment === "failed preview") r.fw.replyOnce.set("storage", [r.fw.storageReply().replace("schema: 14", "schema: 15")]);
+      await pick(dump);
+      const apply = button("Apply backup to RAM");
+      if (moment === "apply") {
+        assert.ok(!isDisabled(apply));
+        hold();
+        click("Apply backup to RAM");
+        assert.ok(await waitFor(() => !!byTestId("backup-restore-error")));
+      }
+      assert.ok(isDisabled(button("Apply backup to RAM")), pageText());
+      if (moment !== "failed preview") {
+        assert.match(pageText(), /storage_identity_mismatch/);
+        assert.ok(isDisabled(button("Save to controller")));
+        assert.doesNotMatch(pageText(), /then click Save|will be sent/);
+      }
+      assert.deepEqual(r.fw.log.slice(mark).filter(line => !["status","storage","version"].includes(line)), []);
+      await r.done();
+    });
+  }
 
   await test("disabled states: disconnected, armed, postFlashGate, bench, calibration, blocked lastError, unsupported backend", async () => {
     const cases: Array<{ name: string; sim?: StorageSimOptions; ctx?: Record<string, unknown>; lastError?: string; backend?: MockStorageFirmware["backend"] }> = [

@@ -49,7 +49,7 @@ async function test(name: string, fn: () => Promise<void> | void) {
   passed++; console.log("PASS " + name);
 }
 
-interface Fc { scope: string; armed?: boolean; values: Record<string, string>; refuse?: Record<string, string>; testReply?: string }
+interface Fc { heldAt?: number; reason?: string; scope: string; armed?: boolean; values: Record<string, string>; refuse?: Record<string, string>; testReply?: string }
 function storageReply(fc: Fc) {
   return ["storage_api: 1", "backend: flash", "schema: 14", "state: saved", "dirty: 0", "generation: 2", "last_error: none", "scope: " + fc.scope,
     "armed: " + (fc.armed ? 1 : 0), "bench_active: 0", "calibration_active: 0", "flight_enabled: 1", "accel_cal_saved: no", "stored_schema: 14", "storage_end: 1", ""].join("\r\n");
@@ -60,7 +60,9 @@ async function mount(fc: Fc) {
     getConnectionStatus: () => "connected",
     sendCommand: async (cmd: string) => {
       sent.push(cmd);
-      if (cmd === "storage") return storageReply(fc);
+      if (cmd === "storage") return fc.heldAt === sent.filter(line => line === "storage").length
+        ? storageReply(fc).replace("state: saved", "state: error").replace("last_error: none", "last_error: " + fc.reason)
+        : storageReply(fc);
       let m = /^get (dshot_beacon_\w+)$/.exec(cmd);
       if (m) return fc.scope === STORAGE_SCOPE_V14_N8 ? m[1] + "=" + fc.values[m[1]] + "\r\n" : "unknown key\r\n";
       m = /^set (dshot_beacon_\w+) (\S+)$/.exec(cmd);
@@ -87,6 +89,19 @@ const buzzerUnavailable = () => {
   assert.ok(container.findAll((e) => e.getAttribute("data-hardware-buzzer") === "unavailable").length === 1, "hardware buzzer section");
   assert.ok(text().includes("no hardware buzzer pin is defined"), text());
 };
+
+for (const reason of ["ambiguous_settings", "dshot_restore_failed", "invalid_uart", "control_mode_failed", "control_source_failed", "calibration_active"]) for (const heldAt of [1, 2]) {
+  await test(reason + " on storage read " + heldAt + " disables independent Save", async () => {
+    const r = await mount({ scope: STORAGE_SCOPE_V14_N8, values: defaults(), reason, heldAt });
+    assert.ok(await waitFor(() => !!button("Save") && /Saved scope|Storage held/.test(text())));
+    setChecked("dshot_beacon_rx_lost", true);
+    assert.ok(text().includes("Unsaved beacon edits"));
+    assert.ok(isDisabled(button("Save")!));
+    assert.ok(isDisabled(button("Save to controller")!));
+    assert.ok(r.sent.every(cmd => cmd === "storage" || cmd.startsWith("get ")));
+    flushSync(() => r.root.unmount());
+  });
+}
 
 await test("pre-N8 firmware (N4 scope without beacon): honest-disabled, no beacon reads, buzzer unavailable", async () => {
   const r = await mount({ scope: STORAGE_SCOPE_V14_N4, values: defaults() });
@@ -170,4 +185,4 @@ await test("armed controller locks Save and Test Beacon", async () => {
   flushSync(() => r.root.unmount());
 });
 
-console.log("PASS N8 Beeper page: " + passed + "/6");
+console.log("PASS N8 Beeper page: " + passed + " tests");

@@ -156,7 +156,7 @@ async function main() {
     assert.doesNotMatch(visible, /accept this migration/);
     assert.doesNotMatch(visible, /migrated_control_source_manual/);
     const storage = strip(source("../src/components/StoragePanel.tsx"));
-    assert.match(storage, /This Configurator reads storage schema 14; settings saved by schema 13 firmware carry over\./);
+    assert.match(storage, /This Configurator reads storage schema 14. Only compatible schema 13 settings can carry over. Corrected PX firmware does not migrate legacy records\./);
     assert.doesNotMatch(storage, /storage schema 13 only/);
     assert.match(storage, /Saved scope below is the list this connected firmware reports/);
     assert.doesNotMatch(storage, /Schema 3 includes/);

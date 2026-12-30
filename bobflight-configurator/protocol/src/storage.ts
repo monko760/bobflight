@@ -188,13 +188,13 @@ const importable=(v:string|undefined)=>(IMPORT_EXPORT_SCHEMAS as readonly string
 export const STORED_SCHEMA_VALUES=['14','13','none'] as const;
 export type StoredSchema=typeof STORED_SCHEMA_VALUES[number];
 /** Frozen N3 UI wording (Config Lead). Shown when stored_schema is 13. */
-export const STORAGE_CARRY_OVER_TEXT='Saved settings from schema 13 carry over; the next Save rewrites them as schema 14.';
+export const STORAGE_CARRY_OVER_TEXT='Compatible schema 13 settings can carry over. Corrected PX firmware holds legacy records for separate review.';
 /** Config Lead wording for schema 13 firmware (StorageFirmwareUpdateError). Old firmware cannot write schema 14. */
-export const STORAGE_FIRMWARE_UPDATE_TEXT='After the firmware update, saved schema 13 settings carry over and the next Save rewrites them as schema 14.';
+export const STORAGE_FIRMWARE_UPDATE_TEXT='Only compatible schema 13 settings can carry over. Corrected PX firmware does not migrate legacy records.';
 /** Frozen N3 downgrade note, shown with the carry-over line when stored_schema is 13. */
-export const STORAGE_DOWNGRADE_NOTE='After this Save, older (schema 13) firmware would load the previous saved copy; after a second Save it would start from defaults. Back up with diff all first.';
+export const STORAGE_DOWNGRADE_NOTE='Downgrade is unsupported. A schema number does not establish frame compatibility or authorize erasure.';
 /** Frozen N3 wording for last_error newer_settings. */
-export const STORAGE_NEWER_SETTINGS_TEXT='Settings were written by newer firmware. Update firmware to change them; Save is refused so nothing is lost.';
+export const STORAGE_NEWER_SETTINGS_TEXT='The controller reports a newer settings format. Compatibility is unverified. Save is unavailable.';
 export interface StorageSnapshot {backend:'flash'|'host_sim'|'unsupported';schema:14;storedSchema:StoredSchema;state:'saved'|'dirty'|'defaults'|'error'|'unsupported';dirty:boolean;generation:number;lastError:string;scope:string;armed:boolean;benchActive:boolean;calibrationActive:boolean;flightEnabled:boolean}
 /**
  * The controller's `storage` reply could not be read (F5): malformed, incomplete,
@@ -249,7 +249,18 @@ export function parseStorage(raw:string):StorageSnapshot {
  return {backend:backend as StorageSnapshot['backend'],schema:14,storedSchema:storedSchema as StoredSchema,state:state as StorageSnapshot['state'],dirty,generation:num('generation',4294967295),lastError,scope:get('scope'),armed:flag('armed'),benchActive:flag('bench_active'),calibrationActive:flag('calibration_active'),flightEnabled:flag('flight_enabled')};
 }
 export function isVerifiedFlashSave(raw:string):boolean{return raw.trim()==='saved: flash verified';}
-export function canSaveStorage(s:StorageSnapshot|null,connected:boolean,pending:boolean):boolean{return connected&&!pending&&!!s&&s.backend==='flash'&&s.lastError!=='fresh_install_required'&&s.lastError!=='invalid_record'&&s.lastError!=='newer_settings'&&!s.armed&&!s.benchActive&&!s.calibrationActive;}
+// Both Save and restore must respect the same record holds, even with a clean RAM flag.
+export const STORAGE_HOLD_ERRORS = [
+  "fresh_install_required", "invalid_record", "newer_settings", "storage_identity_mismatch",
+  "dshot_restore_failed", "invalid_uart", "control_mode_failed", "control_source_failed", "calibration_active",
+  "frame_mismatch", "ambiguous_settings", "invalid_settings", "load_required", "storage_io", "verify_failed",
+] as const;
+export function storageHeld(reason: string | undefined | null, state?: string): boolean {
+  // A cleared activity flag cannot resolve a storage error. Only a fresh report can.
+  return state === "error" || (!!reason && (STORAGE_HOLD_ERRORS as readonly string[]).includes(reason));
+}
+export const STORAGE_HOLD_NOTE = "Storage needs review. Save and restore are blocked. Historical settings and calibration are unverified. No automatic migration or erase. Recovery requires a separate decision. Downgrade is unsupported.";
+export function canSaveStorage(s:StorageSnapshot|null,connected:boolean,pending:boolean):boolean{return connected&&!pending&&!!s&&s.backend==='flash'&&!storageHeld(s.lastError,s.state)&&!s.armed&&!s.benchActive&&!s.calibrationActive;}
 export interface ConfigurationExport {raw:string;board:string;firmware:string;kind:'diff'|'dump';modeCount:2|4|8}
 export function parseConfigurationExport(raw:string,kind:'diff'|'dump'):ConfigurationExport {
  if(raw.length>CONFIG_EXPORT_MAX_BYTES)throw Error(`Configuration export is ${raw.length} bytes; the limit is ${CONFIG_EXPORT_MAX_BYTES} bytes`);
