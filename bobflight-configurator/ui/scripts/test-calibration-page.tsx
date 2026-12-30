@@ -53,6 +53,30 @@ try {
   render({yaw_reference:'gyro-relative',...overrides});assert.equal(find('data-aircraft-view','true').getAttribute('data-attitude-ready'),'false');
  }
  console.log('PASS rendered aircraft: quarter-turn yaw, body-to-world tilt order, logical M1-M4, front/back, nonoverlapping labels, legacy/stale/disconnect/invalid refusal, no commands');
+ for(const state of ['gyro','accel_level']){
+  const sample={cal_state:state,cal_manual:true,cal_samples:123,cal_required:500,cal_reason:'collecting'};
+  const cancel=state==='gyro'?'Cancel gyro calibration':'Cancel level calibration';
+  const live=state==='gyro'?'Calibrating gyro':'Collecting stationary level samples';
+  for(const fresh of [true,false,true]){
+   setConditions({fresh});render(sample);
+   assert.equal(disabled(cancel),false);
+   assert(disabled('Start 6-Face Calibration'));
+   assert(disabled('Calibrate accelerometer level'));
+   assert(disabled('Calibrate gyro'));
+   assert.ok(find('data-storage-blocked','true'));
+   assert.deepEqual(calls,[]);
+   assert.equal(container.textContent.includes(live),fresh,live+' must follow freshness');
+   assert.equal(container.textContent.includes('123/500'),fresh);
+   if(!fresh){
+    assert.match(container.textContent,/Current calibration unavailable/);
+    assert.doesNotMatch(container.textContent,/Keep still while samples accumulate/);
+    assert.match(container.textContent,/Current (gyro|level) calibration progress unknown/);
+    if(state==='gyro')assert.match(container.textContent,/Cancel preserves applied coefficients/);
+   }
+  }
+ }
+ setConditions();
+ console.log('PASS gyro and level progress follows freshness without actions or changes to Cancel');
  render();assert.equal(disabled('Calibrate accelerometer level'),false);
  const b=button('Calibrate accelerometer level');const key=Object.keys(b).find(k=>k.startsWith('__reactProps$'));assert.ok(key);(b as any)[key].onClick();assert.deepEqual(calls,['calibrate_accel level']);
  assert.equal(container.findAll(e=>e.tagName==='DETAILS')[0].hasAttribute('open'),false);

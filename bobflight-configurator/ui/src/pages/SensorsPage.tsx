@@ -343,7 +343,7 @@ export function SensorsPage() {
             Cancel gyro calibration
           </button>
         )}
-        {calState === "gyro" && (
+        {fresh && calState === "gyro" && (
           <span className="muted">
             Calibrating gyro: {calSamples}/{calRequired} samples {calReason ? `(${calReason})` : ""}
           </span>
@@ -356,14 +356,16 @@ export function SensorsPage() {
         </p>
       )}
 
-      {calState==="gyro" && <p className="muted">Keep still while samples accumulate, or use Cancel gyro calibration above. Cancel preserves applied coefficients but discards unfinished face captures.</p>}
+      {calState==="gyro" && <p className="muted">{fresh ? "Keep still while samples accumulate, or use Cancel gyro calibration above. " : "Current gyro calibration progress unknown. "}Cancel preserves applied coefficients but discards unfinished face captures.</p>}
 
       <h3 style={{marginTop:"28px"}}>Accelerometer level calibration</h3>
       <p>Place the board upright on a known level surface and keep it still. This applies a stationary offset so that level reads 0, 0, +1 g. Gravity is retained; scale is not measured by a single pose.</p>
       <p>Gyro calibration subtracts stationary rotation bias automatically. Level calibration is separate, replaces accelerometer offsets and resets scales to 1. Previous applied coefficients survive a failed or cancelled attempt.</p>
       <button disabled={!levelGate.allowed} onClick={()=>void command("calibrate_accel level")}>Calibrate accelerometer level</button>
       {calState==="accel_level" && <>
-        <span role="status"> Collecting stationary level samples: {calSamples}/{calRequired}. {calReason}</span>
+        <span role="status">{fresh
+          ? ` Collecting stationary level samples: ${calSamples}/${calRequired}. ${calReason}`
+          : "Current level calibration progress unknown."}</span>
         <button disabled={!accelCancelGate.allowed} onClick={()=>void command("calibration_cancel")}>Cancel level calibration</button>
       </>}
       {!levelGate.allowed && calState!=="accel_level" && <p className="muted">{levelGate.reasons.join("; ")}</p>}
