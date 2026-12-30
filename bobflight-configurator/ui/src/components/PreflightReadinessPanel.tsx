@@ -20,7 +20,7 @@ import {
 import { storageSnapshotFromRaw } from "../tuning/saveHonesty";
 
 export interface PreflightReadinessPanelProps {
-  host: Pick<BobFlightHost, "sendCommand">;
+  host: Pick<BobFlightHost, "sendCommand" | "isLiveConnection">;
   connected: boolean;
   postFlashGate?: boolean;
 }
@@ -48,6 +48,7 @@ function Badge({ status }: { status: PreflightStatus }) {
 export function PreflightReadinessPanel({ host, connected, postFlashGate = false }: PreflightReadinessPanelProps) {
   const [report, setReport] = useState<PreflightReadinessReport | null>(null);
   const [busy, setBusy] = useState(false);
+  const [live, setLive] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [readAt, setReadAt] = useState<string | null>(null);
   const epoch = useRef(0);
@@ -59,6 +60,7 @@ export function PreflightReadinessPanel({ host, connected, postFlashGate = false
     const token = ++epoch.current;
     setBusy(true);
     setError(null);
+    const liveAtStart = host.isLiveConnection?.() === true;
     const input: PreflightReadinessInput = {};
     const read = async (cmd: string): Promise<string | null> => {
       try { return await host.sendCommand(cmd as CliCommand); } catch { return null; }
@@ -83,9 +85,18 @@ export function PreflightReadinessPanel({ host, connected, postFlashGate = false
         input.motorOutputLimit = await read("get motor_output_limit");
         if (token !== epoch.current) return;
       }
+      setLive(liveAtStart);
       setReport(evaluatePreflightReadiness(input));
       setReadAt(new Date().toLocaleTimeString());
-      if (!input.status && !input.storage && !input.dump) setError("No readiness data could be read from the flight controller.");
+      // A row can use fallback fields even when its dedicated report failed.
+      const labels: Record<keyof PreflightReadinessInput, string> = {
+        status: "status", storage: "storage", receiver: "receiver", calibration: "calibration",
+        dump: "settings", motorDirection: "motor direction", motorOutputLimit: "motor output limit",
+      };
+      const attempted = Object.keys(input) as (keyof PreflightReadinessInput)[];
+      const missing = attempted.filter(key => !input[key]?.trim());
+      if (missing.length === attempted.length) setError("No readiness data received.");
+      else if (missing.length) setError("Missing replies for " + missing.map(key => labels[key]).join(", ") + ". Some checks use other reports.");
     } finally {
       running.current = false;
       if (token === epoch.current) setBusy(false);
@@ -103,6 +114,10 @@ export function PreflightReadinessPanel({ host, connected, postFlashGate = false
     return () => { epoch.current++; running.current = false; };
   }, [connected, postFlashGate, refresh]);
 
+  // Keep the evaluator and individual rows intact. Missing replies qualify an otherwise green summary.
+  const incomplete = !!error && report?.overall === "pass";
+  const displayedStatus = incomplete ? "unknown" : report?.overall ?? "unknown";
+  const colors = STATUS_COLOR[displayedStatus];
   return (
     <section style={{ marginTop: "1rem" }} data-testid="preflight-readiness" aria-labelledby="preflight-readiness-title">
       <div className="row" style={{ alignItems: "center" }}>
@@ -119,25 +134,29 @@ export function PreflightReadinessPanel({ host, connected, postFlashGate = false
       </div>
       <p className="muted">
         Read-only check of settings, calibration, receiver, failsafe, arming blockers, motors and beacon.
-        Nothing is changed, armed or spun.
+        Nothing is changed, armed or spun. These checks do not verify firmware build identity or authorize flight.
       </p>
       {!connected ? (
         <p className="muted" data-testid="preflight-disconnected">Disconnected — connect to run the readiness check.</p>
+      ) : postFlashGate ? (
+        <p role="status">Waiting for post-flash checks before reading readiness.</p>
       ) : (
         <>
-          {report && (
+          {report && !busy && (
             <div
               role="status"
               data-testid="preflight-overall"
-              data-overall={report.overall}
-              style={{ margin: "0.5rem 0", padding: "0.65rem 0.75rem", borderRadius: 8, background: STATUS_COLOR[report.overall].bg, border: `1px solid ${STATUS_COLOR[report.overall].border}`, color: STATUS_COLOR[report.overall].fg }}
+              data-overall={displayedStatus}
+              style={{ margin: "0.5rem 0", padding: "0.65rem 0.75rem", borderRadius: 8, background: colors.bg, border: `1px solid ${colors.border}`, color: colors.fg }}
             >
-              <strong>{STATUS_LABEL[report.overall]}</strong> — {report.headline}
+              {!live && <strong>Demo or unverified connection · </strong>}
+              <strong>{incomplete ? "INCOMPLETE" : STATUS_LABEL[report.overall]}</strong> · {report.counts.pass} pass, {report.counts.warn} warn,{" "}
+              {report.counts.fail} failed, {report.counts.unknown} unknown
+              {error && <div className="fail">{error}</div>}
               {readAt && <span className="muted"> (read {readAt})</span>}
             </div>
           )}
-          {!report && busy && <p className="muted">Reading readiness…</p>}
-          {error && <p className="fail">{error}</p>}
+          {busy && <p role="status">{report ? "Refreshing… Previous snapshot shown below." : "Reading readiness…"}</p>}
           {report && (
             <ul style={{ listStyle: "none", padding: 0, margin: 0 }} data-testid="preflight-checks">
               {report.checks.map((c) => (
