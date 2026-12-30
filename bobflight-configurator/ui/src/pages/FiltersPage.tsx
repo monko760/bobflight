@@ -460,7 +460,7 @@ export function FiltersPage({ dirtyRef }: { dirtyRef?: { current: boolean } }) {
 
   const connected = connectionStatus === "connected";
   // Setting keys and activity reports arrive independently. Never infer activity from a draft.
-  const sample = notchSnap.report?.kind === "report" ? notchSnap.report.report.sampleHz : null;
+  const sample = notchSnap.delayRate; // Already checked for a single sample-rate field.
   const manualRate = sample && /^\d+$/.test(sample) ? sample : null;
   const notchPartial = !manualRate
     || rows.some(r => r.active === "unknown" || r.reason === "unknown");
