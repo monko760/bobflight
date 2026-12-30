@@ -18,8 +18,8 @@ export function TargetCatalog() {
         <h4>{b.display_name}</h4>
         <code>{b.id}</code> · {b.support}
         <p>{buildableBoard(b.id) ? 'Eligible for a main image build' : 'Listed only'} · Current build result unknown · Hardware qualification unverified</p>
-        <p>Declared features · Motor output {b.id === 'matek_f722_px'
-          ? 'unverified (definition and build label disagree)'
+        <p>Declared features · Motor output {b.id === 'matek_f722_px' && b.capabilities.motor_output
+          ? 'listed (hardware unverified)'
           : b.capabilities.motor_output ? 'listed' : 'not listed'} · USB CDC {b.capabilities.usb_cdc ? 'listed' : 'not listed'} · SD logging {b.capabilities.sd_logging ? 'listed' : 'not listed'}</p>
       </div>
     ))}
