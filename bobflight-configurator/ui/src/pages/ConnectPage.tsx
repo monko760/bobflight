@@ -78,7 +78,13 @@ export function ConnectPage() {
   const promptForPort = !connected && !connecting && !reconnecting && !busy
     && !checkingPorts && (listing === "failed" || !portSelected);
 
-  const diagnostic = lastError ?? host.getLastError();
+  const hostError = host.getLastError();
+  const diagnostic = lastError ?? hostError;
+  // Page and host errors have no shared timestamp. Keep both sources visible
+  // when a retained page error would hide a missing report terminator.
+  const separateReport = (connectionStatus === "error" || connectionStatus === "disconnected")
+    && lastError != null && hostError !== lastError && hostError?.startsWith("Incomplete ")
+    && hostError.includes(" response: terminator missing");
 
   function portHint() {
     if (useMock || !webSerialOk || connected) return null;
@@ -315,7 +321,7 @@ export function ConnectPage() {
           <dd>{useMock ? "mock" : "webserial"}</dd>
         </div>
         <div>
-          <dt>Last reported error</dt>
+          <dt>{separateReport ? "Page error" : "Last reported error"}</dt>
           <dd>
             {diagnostic ?? "—"}
             {connected && diagnostic && (
@@ -323,6 +329,12 @@ export function ConnectPage() {
             )}
           </dd>
         </div>
+        {separateReport && (
+          <div>
+            <dt>Host report error</dt>
+            <dd>{hostError}</dd>
+          </div>
+        )}
       </dl>
     </div>
   );

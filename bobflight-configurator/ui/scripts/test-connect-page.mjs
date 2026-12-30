@@ -91,6 +91,30 @@ test("Connect keeps port selection separate from connection and preserves diagno
   record("pending", ["port", 1]);
   await act(async () => list([]));
   record("empty", ["port", 1]);
+
+  // A failed status refresh can leave a page error across a host disconnect.
+  const prior = "CLI command timed out with empty response";
+  const incomplete = warning + " Text received before timeout.";
+  context.lastError = prior;
+  diagnostic = incomplete;
+  for (const state of ["error", "disconnected"]) {
+    render(state);
+    record("both", ["port", 1]);
+    assert.ok(snapshots.both.includes(prior));
+    assert.ok(snapshots.both.includes(incomplete), "retained page error hid the host report warning");
+    assert.match(snapshots.both, /Host report error/);
+  }
+  context.lastError = incomplete;
+  render("disconnected");
+  assert.equal(container.textContent.split(incomplete).length, 2, "same warning appears once");
+  context.lastError = prior;
+  diagnostic = null;
+  render("disconnected");
+  assert.ok(!container.textContent.includes(incomplete));
+  assert.deepEqual(calls, ["list"]);
+  context.lastError = null;
+  diagnostic = warning;
+  render("disconnected");
   click(0);
   record("chooser", all);
   await act(async () => choose(port));
