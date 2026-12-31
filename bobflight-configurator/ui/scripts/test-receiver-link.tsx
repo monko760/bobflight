@@ -195,6 +195,10 @@ async function main() {
       assert.ok(ok, `${sc}: page cells ${JSON.stringify(pageCells())}, expected ${JSON.stringify(EXPECTED[sc])}`);
       if (sc === "present-ok") assert.match(container.textContent, /Last packet age: 4 ms/);
       if (sc === "no-frames") assert.match(container.textContent, /Last packet age: 2400 ms/);
+      if (sc === "stats-stale" || sc === "no-frames") {
+        assert.match(container.textContent, /Failsafe: Active/);
+        assert.equal(container.findAll(e => e.tagName === "METER").length, 0);
+      }
       if (sc !== "old-fc") assert.equal(blockedNote(), false, `${sc}: link state must not feed StoragePanel blocked`);
     });
   }
@@ -202,6 +206,8 @@ async function main() {
     const help = (k: string) => visibleText(container.findAll((e) => e.getAttribute("data-rx-link-help") === k)[0]);
     assert.match(help("loss"), /LQ 0, no statistics for more than 1 second, or a link too slow to fly/);
     assert.match(help("loss"), /link-rate-low/);
+    assert.doesNotMatch(help("loss"), /cuts the motors about 250 ms later/);
+    assert.match(help("loss"), /cannot confirm physical output or response time/);
     assert.match(help("rf-mode"), /not a loss signal/);
     assert.match(help("rf-mode"), /RF mode 0, which is a healthy link/);
     assert.doesNotMatch(container.textContent, /rf.?mode 0[^.]*\blost\b/i, "no text calls RF mode 0 lost");
@@ -218,6 +224,29 @@ async function main() {
     props.onChange({currentTarget: {value: "CRSF"}});
     assert.deepEqual(sent, before, "selecting CRSF does not mutate or save board state");
   });
+  await test("failed poll marks retained values historical and hides meters until recovery", async () => {
+    const meters = () => container.findAll(e => e.tagName === "METER").length;
+    assert.equal(meters(), 16);
+    const send = host.sendCommand;
+    const before = sent.length;
+    host.sendCommand = cmd => {
+      if (cmd !== "receiver") return send(cmd);
+      sent.push(cmd);
+      return Promise.reject(Error("synthetic receiver failure"));
+    };
+    try {
+      assert.ok(await waitFor(() => container.textContent.includes("synthetic receiver failure"), 1500));
+      assert.match(container.textContent, /previous receiver report/);
+      assert.match(container.textContent, /Last packet age: 4 ms when reported/);
+      assert.match(container.textContent, /Failsafe: Unknown \(last report: Inactive\)/);
+      assert.doesNotMatch(container.textContent, /Receiving live controls|Receiver reported live channel frames/);
+      assert.equal(meters(), 0);
+      assert.equal(disabled(protocolSelect()), false, "existing control grace period");
+      assert.deepEqual(sent.slice(before), ["receiver"]);
+    } finally { host.sendCommand = send; }
+    assert.ok(await waitFor(() => meters() === 16 && container.textContent.includes("Failsafe: Inactive"), 1500));
+    assert.doesNotMatch(container.textContent, /previous receiver report|synthetic receiver failure/);
+  });
   await test("missing receiver diagnostics disable protocol selection", async () => {
     const goodSend = host.sendCommand;
     host.sendCommand = (cmd: CliCommand) => cmd === "receiver"
@@ -225,6 +254,9 @@ async function main() {
     assert.ok(await waitFor(() => disabled(protocolSelect()) && container.textContent.includes("No current receiver diagnostics."), 2000));
     host.sendCommand = goodSend;
     assert.match(container.textContent, /Last packet age: Unknown/);
+    assert.match(container.textContent, /Failsafe: Unknown/);
+    assert.doesNotMatch(container.textContent, /last report: Inactive|previous receiver report/);
+    assert.equal(container.findAll(e => e.tagName === "METER").length, 0);
   });
   await test("a fresh negative age explicitly reports no frame, then recovers", async () => {
     mock.setMockGates({ receiverLinkScenario: "default" });
@@ -236,9 +268,12 @@ async function main() {
     context.postFlashGate = true;
     flushSync(() => root.render(<ReceiverPage />));
     assert.ok(disabled(protocolSelect()));
+    assert.match(container.textContent, /Receiver report unavailable/);
+    assert.doesNotMatch(container.textContent, /Connect your board first/);
     context.postFlashGate = false; context.connectionStatus = "disconnected";
     flushSync(() => root.render(<ReceiverPage />));
     assert.ok(disabled(protocolSelect()));
+    assert.match(container.textContent, /Connect your board first/);
   });
   root.unmount(); await mock.disconnect();
   console.log(`PASS receiver link statistics readout: ${passed} tests`);

@@ -10,7 +10,7 @@ import { CrsfTelemetrySection } from "../components/CrsfTelemetrySection";
 
 
 const names=["Roll","Pitch","Yaw","Throttle",...Array.from({length:12},(_,i)=>`AUX${i+1}`)];
-const linkLabels={unbound:"UART unavailable",waiting:"Waiting for valid channel frames",live:"Receiving live controls",lost:"Receiver signal lost"};
+const linkLabels={unbound:"UART unavailable",waiting:"Waiting for valid channel frames",live:"Receiver reported live channel frames",lost:"Receiver signal lost"};
 
 export function ReceiverPage() {
   const {host,connectionStatus,postFlashGate,refreshStatus}=useHost();
@@ -64,7 +64,9 @@ export function ReceiverPage() {
     return()=>{++epoch.current;clearTimeout(timer);clearInterval(watchdog);};
   },[host,connected]);
   const responding=connected && reading!==null && clock-receivedAt<750;
-  const live=responding && reading?.link==="live";
+  // A retained report can still be in the control grace period after a failed poll.
+  const showChannels=responding && !error && reading?.link==="live";
+  const reportedFailsafe=!reading ? "Unknown" : reading.failsafe ? "Active" : "Inactive";
   const editable=responding && reading?.armed===0 && reading?.bench_active===0 && !pending;
   async function apply(cmd:CliCommand) {
     if(!editable || (cmd.startsWith("receiver_uart ") && !ports.includes(Number(cmd.split(" ")[1]))))return;
@@ -120,20 +122,24 @@ export function ReceiverPage() {
       }catch{setUart(null);setMap(null);}
     }}/>
     <p>Remove propellers, power the receiver and turn on your transmitter. Move one control at a time and check its name and direction below.</p>
-    <p role="status" className={live?"":"banner-warn"}>
-      {!connected?"Connect your board first.":!responding?"No current receiver diagnostics.":linkLabels[reading!.link]}
+    <p role="status" className={showChannels?"":"banner-warn"}>
+      {connectionStatus !== "connected" ? "Connect your board first."
+        : postFlashGate ? "Receiver report unavailable."
+        : !responding ? "No current receiver diagnostics."
+        : error ? "Current receiver data unavailable. Packet details and link statistics are from the previous receiver report."
+        : linkLabels[reading!.link]}
     </p>
     {error&&<p role="alert" className="fail">{error}</p>}
     <div style={{display:"flex",gap:"1rem",flexWrap:"wrap"}}>
       <span>Applied UART: {responding?reading!.uart:"—"}</span>
       <span>Applied order: {responding?reading!.map:"—"}</span>
-      <span>Last packet age: {!responding?"Unknown":reading!.age_ms>=0?`${reading!.age_ms} ms`:"No frame"}</span>
+      <span>Last packet age: {!responding?"Unknown":reading!.age_ms>=0?`${reading!.age_ms} ms when reported`:"No frame"}</span>
       <span>Valid frames: {responding?reading!.frames:"—"}</span>
-      <span>Failsafe: {responding?(reading!.failsafe?"Active":"Inactive"):"Unknown"}</span>
+      <span>Failsafe: {!responding ? "Unknown" : error ? `Unknown (last report: ${reportedFailsafe})` : reportedFailsafe}</span>
     </div>
     <h3>CRSF link statistics</h3>
     <ReceiverLinkReadout reading={responding?reading:null}/>
-    <p className="muted" data-rx-link-help="loss">Once the receiver has sent link statistics, the firmware treats LQ 0, no statistics for more than 1 second, or a link too slow to fly (fewer than 8 channel frames per second, such as a ~4 Hz mode: <code>link-rate-low</code>) as receiver loss: the existing failsafe cuts the motors about 250 ms later and the board does not re-arm by itself. “absent” means none were seen since boot, so loss detection uses channel frames only.</p>
+    <p className="muted" data-rx-link-help="loss">Once the receiver has sent link statistics, the firmware treats LQ 0, no statistics for more than 1 second, or a link too slow to fly (fewer than 8 channel frames per second, such as a ~4 Hz mode: <code>link-rate-low</code>) as receiver loss. The report cannot confirm physical output or response time. “absent” means none were seen since boot, so loss detection uses channel frames only.</p>
     <p className="muted" data-rx-link-help="rf-mode">The RF mode number a receiver reports is not a loss signal: ExpressLRS 4.x reports its 900 MHz 25 Hz rate as RF mode 0, which is a healthy link. Firmware before this change reported <code>rf-mode-low</code> for RF mode 0; update the firmware if you see it.</p>
     <CrsfTelemetrySection key={restoreCount} host={host} connectionStatus={connectionStatus} postFlashGate={postFlashGate} refreshStatus={refreshStatus}/>
     <h3>Receiver connection</h3>
@@ -157,11 +163,11 @@ export function ReceiverPage() {
     <p className="muted">CRSF uses 420000 baud. UART choices come from the connected board; channel order defaults to AETR. Configure the receiver’s serial output as CRSF. Settings changes require disarmed motors and no active bench test. Apply each change, then Save to controller to keep it after reboot.</p>
     {reply&&<p role="status">{reply}</p>}
     <h3>Mapped controls</h3>
-    {!live&&<p>Channel bars are hidden until valid, recent RC frames arrive. Last-known positions are not live controls.</p>}
+    {!showChannels&&<p>Channel bars are hidden until valid, recent RC frames arrive. Last-known positions are not live controls.</p>}
     <table style={{width:"100%"}}><thead><tr><th>Control</th><th>Value</th><th>Position</th></tr></thead><tbody>
       {names.map((name,i)=><tr key={name}><td>{name}{i===4?" · Arm switch":""}</td>
-        <td>{live?`${(reading!.channels[i]*100).toFixed(1)}%`:"—"}</td>
-        <td>{live&&<meter aria-label={name} style={{width:"100%",minWidth:"120px"}} min={i===3?0:-1} max={1} value={reading!.channels[i]}/>}</td></tr>)}
+        <td>{showChannels?`${(reading!.channels[i]*100).toFixed(1)}%`:"—"}</td>
+        <td>{showChannels&&<meter aria-label={name} style={{width:"100%",minWidth:"120px"}} min={i===3?0:-1} max={1} value={reading!.channels[i]}/>}</td></tr>)}
     </tbody></table>
     <p className="muted">Roll, pitch and yaw should center near 0%. Throttle should span 0–100%. AUX1 is the arm switch; verify its low/high positions with props removed. This page never sends an arm command.</p>
     <details><summary>Connection troubleshooting</summary>
