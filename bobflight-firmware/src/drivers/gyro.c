@@ -1042,7 +1042,9 @@ void gyro_calibration_info(gyro_calibration_info_t *info) {
  * versioned aligned-frame correction model. No gyro bias, readiness flags or
  * calibration session is restored. */
 static uint32_t gyro_accel_binding_for_model(uint32_t model) {
- if(!g_healthy||!g_diag.config_ok||g_kind!=GYRO_CHIP_MPU6K)return 0;
+ /* W4-001: every detected chip (MPU6000, BMI270, ICM42688) binds; the hash
+  * includes the chip's sensor ID, so a chip swap still invalidates it. */
+ if(!g_healthy||!g_diag.config_ok||g_kind==GYRO_CHIP_NONE)return 0;
  const board_t *b=board_get();if(!b)return 0;
  uint32_t h=2166136261u;
  /* Coefficients are in aligned axes; a target alignment change invalidates them. */

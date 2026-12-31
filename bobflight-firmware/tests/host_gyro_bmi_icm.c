@@ -160,6 +160,13 @@ static int test_bmi(void)
     CHECK(gyro_start_accel_level_calibration());
     for (unsigned i = 0; i < 1001; i++) { now++; CHECK(gyro_sample(d)); gyro_calibration_touch(); gyro_calibration_tick(); }
     CHECK(gyro_flight_ready());
+    { /* QA #241: persisted accel calibration must bind to this chip, or every
+       * later save fails invalid_settings. Same check persist.c encode/load uses. */
+      gyro_calibration_info_t ci; gyro_calibration_info(&ci);
+      uint32_t bind = gyro_accel_calibration_binding();
+      CHECK(ci.accel_valid && bind != 0u);
+      CHECK(gyro_accel_restore_valid(ci.accel_bias, ci.accel_scale, bind));
+      CHECK(!gyro_accel_restore_valid(ci.accel_bias, ci.accel_scale, bind ^ 1u)); }
 
     /* INTERNAL_STATUS never init_ok: fail closed */
     setup(MODEL_BMI, "BMI270"); status_never_ok = true;
@@ -213,6 +220,13 @@ static int test_icm(void)
     CHECK(gyro_start_accel_level_calibration());
     for (unsigned i = 0; i < 1001; i++) { now++; CHECK(gyro_sample(d)); gyro_calibration_touch(); gyro_calibration_tick(); }
     CHECK(gyro_flight_ready());
+    { /* QA #241: persisted accel calibration must bind to this chip, or every
+       * later save fails invalid_settings. Same check persist.c encode/load uses. */
+      gyro_calibration_info_t ci; gyro_calibration_info(&ci);
+      uint32_t bind = gyro_accel_calibration_binding();
+      CHECK(ci.accel_valid && bind != 0u);
+      CHECK(gyro_accel_restore_valid(ci.accel_bias, ci.accel_scale, bind));
+      CHECK(!gyro_accel_restore_valid(ci.accel_bias, ci.accel_scale, bind ^ 1u)); }
 
     /* wrong WHO_AM_I rejected (e.g. an MPU6000 0x68 on an ICM board) */
     setup(MODEL_ICM, "ICM42688"); regs[0x75] = 0x68;
