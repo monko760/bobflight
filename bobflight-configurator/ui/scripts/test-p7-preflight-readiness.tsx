@@ -202,7 +202,7 @@ async function main() {
     assert.equal(byTestId("preflight-overall")!.getAttribute("data-overall"), "pass");
     for (const id of ["settings_storage", "unsaved_changes", "calibration", "receiver_link", "failsafe", "arming_blockers", "motor_direction_limit", "beacon"])
       assert.equal(byTestId("preflight-check-" + id)!.getAttribute("data-status"), "pass", id);
-    assert.match(text("preflight-check-arming_blockers"), /Bench only/);
+    assert.doesNotMatch(text("preflight-check-arming_blockers"), /Bench only/);
     assert.deepEqual(p.sent, ["status", "storage", "receiver", "calibration", "dump all", "get motor_direction", "get motor_output_limit"]);
     const before = p.sent.length;
     clickId("preflight-refresh");

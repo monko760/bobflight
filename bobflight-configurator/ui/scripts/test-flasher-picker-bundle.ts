@@ -98,6 +98,32 @@ ok(!parseReleaseManifest(manifest({ flashable: [{ board_id: 'kakute_f7_hdv', ima
   ok(flasher.includes('await onPickFile(new File([result.text], result.fileName, { type: "text/plain" }), false, true);'), 'bundle path identifies itself to onPickFile');
 }
 
+// ---- #239 QA follow-up: standalone pick supersedes an in-flight bundle load ----
+{
+  const flasher = readFileSync(join('src', 'pages', 'FlasherPage.tsx'), 'utf8');
+  const pick = flasher.slice(flasher.indexOf('const onPickFile = useCallback('), flasher.indexOf('const onPickBundle ='));
+  ok(pick.length > 0, 'onPickFile body found');
+  const guard = pick.indexOf('if (flashing || diagnosticConsoleActive');
+  const bump = pick.indexOf('if (!fromBundle) bundleSeqRef.current++;');
+  const read = pick.indexOf('await file.text()');
+  ok(bump > guard && guard >= 0, 'onPickFile bumps bundleSeqRef for a non-bundle pick after its busy guard');
+  ok(read < 0 || bump < read, 'bundleSeqRef bump happens before the picked file is read');
+  ok((pick.match(/bundleSeqRef\.current\+\+/g) ?? []).length === 1, 'bundle-originated onPickFile does not bump bundleSeqRef (only the !fromBundle branch)');
+  // Model of the sequence check in onPickBundle: seq captured at start; a later standalone pick bumps it.
+  let bundleSeq = 0;
+  const startBundle = () => ++bundleSeq;
+  const standalonePick = (fromBundle: boolean) => { if (!fromBundle) bundleSeq++; };
+  const seqA = startBundle();
+  standalonePick(false);
+  ok(bundleSeq !== seqA, 'in-flight bundle load is discarded after a later standalone pick');
+  const seqB = startBundle();
+  standalonePick(true);
+  ok(bundleSeq === seqB, 'bundle load that applies its own HEX stays current');
+  const seqC = startBundle();
+  const seqD = startBundle();
+  ok(bundleSeq !== seqC && bundleSeq === seqD, 'newer bundle load still supersedes an older one');
+}
+
 // ---- real bundle from build_all_boards.py, when available ----
 const candidates = [process.env.BOBFLIGHT_ALL_BOARDS_HEX, join('..', '..', 'bobflight-firmware', 'build-all-boards')]
   .filter((p): p is string => !!p && existsSync(join(p, 'boards.json')));

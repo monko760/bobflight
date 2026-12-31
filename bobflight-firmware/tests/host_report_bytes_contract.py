@@ -85,6 +85,17 @@ def f2_expected_status(golden_status):
     assert 'settings_ok: ' not in golden_status, 'golden already has settings_ok'
     return golden_status[:m.end()] + F2_SETTINGS_OK_LINE + golden_status[m.end():]
 
+W4_005_OLD_FLIGHT_MODE = '\r\nflight_mode: closed-loop-development\r\n'
+W4_005_NEW_FLIGHT_MODE = '\r\nflight_mode: release-candidate\r\n'
+
+def w4_005_expected_status(golden_status):
+    """status (W4-005, owner decision 2026-12-31 UTC): exactly the line
+    flight_mode: release-candidate where the golden has
+    flight_mode: closed-loop-development (every image is a release candidate).
+    Every host build must print it exactly once; any other value fails."""
+    assert golden_status.count(W4_005_OLD_FLIGHT_MODE) == 1, 'golden: one closed-loop-development flight_mode line'
+    return golden_status.replace(W4_005_OLD_FLIGHT_MODE, W4_005_NEW_FLIGHT_MODE, 1)
+
 def first_diff(a, b):
     for i, (x, y) in enumerate(zip(a, b)):
         if x != y:
@@ -100,7 +111,7 @@ def main():
     golden = json.load(open(GOLDEN))['tmotor_f7_v2' if board=='matek_f722_px' else board]
     if board=='matek_f722_px': golden={k:v.replace('tmotor_f7_v2','matek_f722_px') for k,v in golden.items()}
     got = capture(exe)
-    gs, ls = mask_counters(f2_expected_status(n2_expected_status(s3_expected_status(golden['status'])))), mask_counters(got['status'])
+    gs, ls = mask_counters(w4_005_expected_status(f2_expected_status(n2_expected_status(s3_expected_status(golden['status']))))), mask_counters(got['status'])
     if gs != ls:
         i = first_diff(gs, ls)
         raise AssertionError(f'{board} status differs from b77b845 at byte {i}:\n golden {gs[max(0,i-40):i+40]!r}\n got    {ls[max(0,i-40):i+40]!r}')
@@ -114,7 +125,7 @@ def main():
     if gf != lf:
         i = first_diff(gf, lf)
         raise AssertionError(f'{board} filters differs from b77b845 at byte {i}:\n golden {gf[max(0,i-40):i+40]!r}\n got    {lf[max(0,i-40):i+40]!r}')
-    print(f'PASS report bytes ({board}): status byte-identical to b77b845 + exactly the S3 gyro_health/gyro_sat_count lines after gyro_ok + the N2 arm_cli: check line after arm + the F2 settings_ok: yes line after failsafe (timing counters digits-only); {note}')
+    print(f'PASS report bytes ({board}): status byte-identical to b77b845 + exactly the S3 gyro_health/gyro_sat_count lines after gyro_ok + the N2 arm_cli: check line after arm + the F2 settings_ok: yes line after failsafe + the W4-005 flight_mode: release-candidate value (timing counters digits-only); {note}')
 
 if __name__ == '__main__':
     main()

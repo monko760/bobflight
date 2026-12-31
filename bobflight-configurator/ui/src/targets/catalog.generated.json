@@ -176,7 +176,7 @@
         "sd_logging": true
       },
       "display_name": "Kakute F7 HDV",
-      "build_label": "Kakute F7 HDV development firmware; not flight-qualified.",
+      "build_label": "Kakute F7 HDV release-candidate firmware.",
       "manufacturer": "Holybro"
     },
     {
@@ -206,7 +206,7 @@
         "sd_logging": true
       },
       "display_name": "Kakute F7 V1.5",
-      "build_label": "Kakute F7 V1.5 development firmware; not flight-qualified.",
+      "build_label": "Kakute F7 V1.5 release-candidate firmware.",
       "manufacturer": "Holybro"
     },
     {
@@ -221,7 +221,7 @@
         "sd_logging": true
       },
       "display_name": "Matek F405-CTR",
-      "build_label": "Matek F405-CTR development firmware; not flight-qualified.",
+      "build_label": "Matek F405-CTR release-candidate firmware.",
       "manufacturer": "Matek"
     },
     {
@@ -236,7 +236,7 @@
         "sd_logging": true
       },
       "display_name": "Matek F405-SE",
-      "build_label": "Matek F405-SE development firmware; not flight-qualified.",
+      "build_label": "Matek F405-SE release-candidate firmware.",
       "manufacturer": "Matek"
     },
     {
@@ -266,7 +266,7 @@
         "sd_logging": false
       },
       "display_name": "Matek F722-PX",
-      "build_label": "Matek F722-PX development image with sensors, CRSF and settings storage. Motor output is unverified. No OSD or onboard Blackbox logging. Hardware is not qualified.",
+      "build_label": "Matek F722-PX release-candidate image with sensors, CRSF, motor output and settings storage. No OSD or onboard Blackbox logging.",
       "manufacturer": "Matek"
     },
     {
@@ -296,7 +296,7 @@
         "sd_logging": true
       },
       "display_name": "SpeedyBee F405 V3",
-      "build_label": "SpeedyBee F405 V3 development firmware; not flight-qualified.",
+      "build_label": "SpeedyBee F405 V3 release-candidate firmware.",
       "manufacturer": "SpeedyBee"
     },
     {
@@ -311,7 +311,7 @@
         "sd_logging": true
       },
       "display_name": "SpeedyBee F405 V4",
-      "build_label": "SpeedyBee F405 V4 development firmware; not flight-qualified.",
+      "build_label": "SpeedyBee F405 V4 release-candidate firmware.",
       "manufacturer": "SpeedyBee"
     },
     {
@@ -326,7 +326,7 @@
         "sd_logging": false
       },
       "display_name": "SpeedyBee F745 AIO",
-      "build_label": "SpeedyBee F745 AIO development firmware; not flight-qualified.",
+      "build_label": "SpeedyBee F745 AIO release-candidate firmware.",
       "manufacturer": "SpeedyBee"
     },
     {

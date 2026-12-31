@@ -16,7 +16,7 @@ import { storageHeld } from "./storage";
  *
  * Arming blockers are derived from the read-only reports (the CLI `arm` check is
  * never sent by this panel). BobFlight has no USB/CLI arming blocker: USB never
- * arms, and the radio ARM switch is the only way to arm. The bench-only state
+ * arms, and the radio ARM switch is the only way to arm. The state
  * "disarmed, waiting for the radio ARM switch" is therefore reported as PASS with
  * the note that it clears once the ARM switch is flipped after USB is unplugged.
  */
@@ -68,7 +68,7 @@ export interface PreflightReadinessInput {
 
 export const PREFLIGHT_UNKNOWN_TEXT = "Unknown (not reported by firmware)";
 export const PREFLIGHT_BENCH_ARM_NOTE =
-  "Bench only: connected over USB/CLI and disarmed. USB never arms; arming needs the radio ARM switch (off, then on) after USB is unplugged.";
+  "Connected over USB/CLI and disarmed. USB never arms; arming needs the radio ARM switch (off, then on) after USB is unplugged.";
 export const PREFLIGHT_RX_BENCH_NOTE =
   "On the bench this is expected while the transmitter is off or out of range; turn the transmitter on and refresh.";
 export const PREFLIGHT_LIMIT_IDLE_NOTE =
@@ -257,7 +257,6 @@ function checkArming(status: Map<string, string> | null, storage: Map<string, st
   if (status.get("arm") === "armed" || storage?.get("armed") === "1") return row(id, label, "warn", "The craft is ARMED. Disarm before handling it.", { tabHint: "Disarm with the radio ARM switch" });
   const blockers: string[] = [];
   const missing = ["settings_ok", "rx_fresh", "gyro_ok", "gyro_calibrated", "failsafe"].filter((k) => !status.has(k));
-  if (status.get("flight_mode") === "bench-only") blockers.push("bench-build (flight arming disabled)");
   if (status.get("settings_ok") === "no") blockers.push("settings-not-loaded (SETTINGS_BAD)");
   if (status.get("rx_fresh") === "no") blockers.push("receiver-stale (NO_RX)");
   if (status.get("gyro_ok") === "no") blockers.push("gyro-unhealthy");

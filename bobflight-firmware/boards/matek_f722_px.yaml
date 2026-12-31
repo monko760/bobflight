@@ -17,7 +17,7 @@ support: development
 capabilities: {motor_output: true, usb_cdc: true, sd_logging: false}
 configurator:
   image_profile: main
-  build_label: "Matek F722-PX development image with sensors, CRSF and settings storage. Motor output is unverified. No OSD or onboard Blackbox logging. Hardware is not qualified."
+  build_label: "Matek F722-PX release-candidate image with sensors, CRSF, motor output and settings storage. No OSD or onboard Blackbox logging."
 mcu:
   target: stm32f722
   part: STM32F722

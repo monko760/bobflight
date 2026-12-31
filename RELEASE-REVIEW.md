@@ -1,5 +1,13 @@
 # BobFlight release review (R03-001)
 
+**Owner policy (2026-12-31 UTC, Bob Drone Co CEO): All firmware going forward is a release candidate; bench-only arming restrictions removed by owner decision.**
+
+Firmware no longer refuses arming because of a bench-only build status, and `status` reports
+`flight_mode: release-candidate`. The standard arming checks (fresh ARM switch edge, throttle low,
+receiver fresh, failsafe, gyro healthy and calibrated, settings loaded, PREARM when configured, and
+attitude/tilt for Angle/Horizon) are unchanged. Sensor-only images without motor output still report
+`no-motor-output`.
+
 **Proposal for owner review.** This checklist does not authorize a release or
 qualify a board. Copy the record below for each candidate and board revision.
 Write the proposed public claim first, then check what the evidence supports.
