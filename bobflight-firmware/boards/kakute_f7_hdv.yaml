@@ -14,7 +14,7 @@ support: development
 capabilities: {motor_output: true, usb_cdc: true, sd_logging: true}
 configurator:
   image_profile: main
-  build_label: "Kakute F7 HDV development firmware; not flight-qualified."
+  build_label: "Kakute F7 HDV release-candidate firmware."
 mcu:
   target: stm32f745
   part: STM32F745

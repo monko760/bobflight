@@ -778,6 +778,25 @@ if(BOBFLIGHT_HOST_SMOKE AND NOT CMAKE_CROSSCOMPILING)
   target_compile_definitions(bobflight_relaxed_arming_test PRIVATE BOBFLIGHT_ACCEL_BENCH_RELAXED=1)
   target_link_libraries(bobflight_relaxed_arming_test m)
   add_test(NAME relaxed_arming COMMAND bobflight_relaxed_arming_test)
+  # W4-005: bench-only arming blocks removed; standard safety checks still refuse arming.
+  # arming.c alone gets BOBFLIGHT_MCU=1 so the MCU-only checks run on the host.
+  set(BF_W4_005_SOURCES tests/host_w4_005_arming.c
+    src/sched/scheduler.c src/sched/tasks.c
+    src/drivers/rx.c src/drivers/crsf.c src/drivers/dshot.c src/drivers/beacon.c
+    src/flight/failsafe.c src/flight/attitude.c
+    src/flight/config.c src/flight/pid.c src/flight/filter.c src/flight/rates.c
+    src/flight/horizon.c src/flight/mode_range.c src/flight/mixer.c tests/scheduler_profile_hal_stub.c tests/gyro_filter_dt_stub.c)
+  foreach(w4_variant motor sensor)
+    add_library(bobflight_w4_005_arming_${w4_variant} OBJECT src/flight/arming.c)
+    target_include_directories(bobflight_w4_005_arming_${w4_variant} PRIVATE ${CMAKE_SOURCE_DIR}/include ${CMAKE_SOURCE_DIR}/src)
+    target_compile_definitions(bobflight_w4_005_arming_${w4_variant} PRIVATE BOBFLIGHT_HOST=1 BOBFLIGHT_MCU=1)
+    add_executable(bobflight_w4_005_arming_${w4_variant}_test ${BF_W4_005_SOURCES} $<TARGET_OBJECTS:bobflight_w4_005_arming_${w4_variant}>)
+    target_compile_definitions(bobflight_w4_005_arming_${w4_variant}_test PRIVATE BOBFLIGHT_HOST=1)
+    target_link_libraries(bobflight_w4_005_arming_${w4_variant}_test m)
+  endforeach()
+  target_compile_definitions(bobflight_w4_005_arming_motor PRIVATE BOBFLIGHT_FLIGHT_ENABLE=1)
+  add_test(NAME w4_005_arming_motor COMMAND bobflight_w4_005_arming_motor_test motor)
+  add_test(NAME w4_005_arming_sensor_only COMMAND bobflight_w4_005_arming_sensor_test sensor)
   add_test(NAME calibration_policy_guards COMMAND ${Python3_EXECUTABLE}
     ${CMAKE_SOURCE_DIR}/tests/host_calibration_policy_guards.py ${CMAKE_C_COMPILER} ${CMAKE_COMMAND} ${CMAKE_SOURCE_DIR})
   add_executable(bobflight_sensor_calibration_test src/drivers/sensor_calibration.c tests/host_sensor_calibration.c)
@@ -1075,12 +1094,11 @@ add_custom_target(bobflight_board_stamp DEPENDS "${BOBFLIGHT_BOARD_STAMP}")
     target_compile_definitions(bobflight.elf PRIVATE BOBFLIGHT_BARO=1)
     target_sources(bobflight.elf PRIVATE ${BF_I2C_HAL_SOURCE} src/drivers/bmp280.c src/drivers/barometer.c)
   endif()
-  # Flight (motor output + arming) is implemented on the STM32F745 and STM32F405 backends, and only for
-  # boards whose definition allows it (capabilities.motor_output; never sensor-only).
-  if(BOBFLIGHT_TARGET_MCU STREQUAL "STM32F745" OR BOBFLIGHT_TARGET_MCU STREQUAL "STM32F405")
-    if(BOBFLIGHT_BOARD_HAS_MOTOR_OUTPUT)
-      target_compile_definitions(bobflight.elf PRIVATE BOBFLIGHT_FLIGHT_ENABLE=1)
-    endif()
+  # W4-005 (owner decision 2026-12-31 UTC): flight arming is enabled on every MCU backend for
+  # boards whose definition allows motor output (capabilities.motor_output; never sensor-only).
+  # Sensor-only images keep "no-motor-output".
+  if(BOBFLIGHT_BOARD_HAS_MOTOR_OUTPUT)
+    target_compile_definitions(bobflight.elf PRIVATE BOBFLIGHT_FLIGHT_ENABLE=1)
   endif()
   if(BOBFLIGHT_PROVE_RESET)
     target_compile_definitions(bobflight.elf PRIVATE BOBFLIGHT_PROVE_RESET=1)

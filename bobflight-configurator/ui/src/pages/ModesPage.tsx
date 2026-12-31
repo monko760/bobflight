@@ -73,12 +73,12 @@ export function ModesPage({dirtyRef}:{dirtyRef?: {current:boolean}}){
     <button disabled={!q.connected||q.pending} onClick={()=>void refresh()}>Refresh modes and discard drafts</button>
   }/>
   <StoragePanel revision={q.loadedAt} blocked={q.pending||!s||!drafts||drafts.some(m=>{const r=s.modes.find(x=>x.name===m.name);return !r||m.enabled!==r.enabled||m.aux!==r.aux||m.minUs!==r.minUs||m.maxUs!==r.maxUs;})} onRestored={()=>void refresh()}/>
-  <p>Angle, Acro and Level (Horizon) — experimental bench development. Remove propellers and keep motor power disconnected.</p>
+  <p>Angle, Acro and Level (Horizon). Remove propellers and keep motor power disconnected while configuring.</p>
   {!q.connected&&<p className="banner-warn">No current board state is available. Check the Connect page.</p>}
   {(q.error||localError)&&<p role="alert" className="fail">{q.error||localError}</p>}
   <ModeReceiver drafts={(drafts??[]).filter(m=>!isAuxMode(m.name)||auxModes)} editable={editable&&!!s&&s.apiVersion===2&&configuredArm} assignable={s?.apiVersion===2&&configuredArm?(auxModes?QUICK_ASSIGN:['ARM']):auxModes?AUX_MODE_NAMES:[]} onAssign={(name,aux)=>edit(name,{aux})}/>
   {s&&<>
-   <p className="banner-warn">{s.apiVersion===2?(configuredArm?'ARM range feeds the guarded arm switch. A fresh inactive-to-active transition is required; configuration alone never arms.':'Control-mode ranges are stored configuration only; routing is manual.'):'Legacy firmware: ARM and ANGLE are previews only; update both firmware and configurator for three-mode routing.'} {s.flightEnabled?'AUX mode routing is retired in this firmware: use manual selection below.':''} Not flight-qualified.</p>
+   <p className="banner-warn">{s.apiVersion===2?(configuredArm?'ARM range feeds the guarded arm switch. A fresh inactive-to-active transition is required; configuration alone never arms.':'Control-mode ranges are stored configuration only; routing is manual.'):'Legacy firmware: ARM and ANGLE are previews only; update both firmware and configurator for three-mode routing.'} {s.flightEnabled?'AUX mode routing is retired in this firmware: use manual selection below.':''}</p>
    {s.source==='mock'&&<p>DEMO — no radio or motor hardware. Switch activity is not simulated.</p>}
    <p>Last snapshot: {new Date(q.loadedAt).toLocaleTimeString()}. Armed: {s.armed?'yes':'no'}; motor bench: {s.benchActive?'active':'inactive'}; calibration: {s.apiVersion===1?'not reported':s.calibrationActive?'active':'inactive'}; receiver fresh: {s.rxFresh?'yes':'no'}. These are snapshots, not continuously updated indicators.</p>
    {s.apiVersion===2&&<fieldset disabled={!modeEditable}>

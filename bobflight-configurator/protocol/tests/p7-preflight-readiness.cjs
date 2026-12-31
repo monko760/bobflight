@@ -140,10 +140,10 @@ test('6 arming blockers match the firmware arm gate (QA #136): level modes, thro
   assert.equal(row(p.evaluatePreflightReadiness({ ...all(), dump: null }), 'arming_blockers').status, 'unknown');
 });
 
-test('6 arming blockers: bench-only disarmed is pass with USB note; real blockers fail and are all listed', () => {
+test('6 arming blockers: disarmed is pass with USB note; real blockers fail and are all listed', () => {
   const ok = row(p.evaluatePreflightReadiness(all()), 'arming_blockers');
   assert.equal(ok.status, 'pass');
-  assert.match(ok.detail, /Bench only/);
+  assert.doesNotMatch(ok.detail, /Bench only/);
   assert.match(ok.detail, /USB is unplugged/);
   const r = row(p.evaluatePreflightReadiness(all({ status: { rx_fresh: 'no', gyro_calibrated: 'no', settings_ok: 'no', failsafe: 'ACTIVE' } })), 'arming_blockers');
   assert.equal(r.status, 'fail');
@@ -153,6 +153,17 @@ test('6 arming blockers: bench-only disarmed is pass with USB note; real blocker
   assert.equal(row(p.evaluatePreflightReadiness(all({ status: { arm: 'armed' }, storage: { armed: '1', bench_active: '1' } })), 'arming_blockers').status, 'warn');
   assert.equal(row(p.evaluatePreflightReadiness({ ...all(), status: null }), 'arming_blockers').status, 'unknown');
   assert.equal(row(p.evaluatePreflightReadiness(all({ status: { settings_ok: null } })), 'arming_blockers').status, 'unknown');
+});
+
+test('6b W4-005: flight_mode label (release-candidate, or older bench-only / closed-loop-development) is never an arming blocker', () => {
+  for (const fm of ['release-candidate', 'bench-only', 'closed-loop-development']) {
+    const r = row(p.evaluatePreflightReadiness(all({ status: { flight_mode: fm } })), 'arming_blockers');
+    assert.equal(r.status, 'pass', fm);
+    assert.doesNotMatch(r.summary, /bench/i, fm);
+    const st = p.parseStatus(`board: x\nflight_mode: ${fm}\ngyro_ok: yes\nfailsafe: ok\n`);
+    assert.equal(st.failClosed, false, fm);
+    assert.ok(!st.failClosedReasons.some((x) => /bench/i.test(x)), fm);
+  }
 });
 
 test('7 motor direction & output limit: 100 pass, <100 warn with idle note, props labels, pre-P5 unknown', () => {

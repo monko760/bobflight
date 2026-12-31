@@ -44,7 +44,7 @@ import {
   pickerOptions,
   type McuFamilyFilter,
 } from "../flasher/boardPicker";
-import { loadReleaseBundleHex, type BundleFile } from "../flasher/releaseBundle";
+import { loadReleaseBundleHex, reduceBundleStatus, type BundleFile, type BundleStatus } from "../flasher/releaseBundle";
 import { ConfirmDialog } from "../components/ConfirmDialog";
 import { parseCliInput, isBootloaderCommand, type CliCommand } from "../protocol";
 import {
@@ -189,9 +189,19 @@ export function FlasherPage({ onBusyChange }: { onBusyChange?: (busy: boolean) =
   const [buildBusy, setBuildBusy] = useState(false);
   const [pickerFamily, setPickerFamily] = useState<McuFamilyFilter>("All");
   const [pickerQuery, setPickerQuery] = useState("");
-  const [bundleStatus, setBundleStatus] = useState<{ ok: boolean; text: string } | null>(null);
+  const [bundleStatus, setBundleStatus] = useState<BundleStatus>(null);
   const [bundleBusy, setBundleBusy] = useState(false);
   const bundleSeqRef = useRef(0);
+  const bundleStatusEpochRef = useRef(0);
+  const bundleBoardRef = useRef(boardId);
+  useEffect(() => {
+    const previous = bundleBoardRef.current;
+    bundleBoardRef.current = boardId;
+    if (previous !== boardId) {
+      bundleStatusEpochRef.current++;
+      setBundleStatus((s) => reduceBundleStatus(s, { type: "board-change", previous, next: boardId }));
+    }
+  }, [boardId]);
   const builderRef = useRef(false);
 
   const [deviceLabel, setDeviceLabel] = useState<string | null>(null);
@@ -388,9 +398,14 @@ export function FlasherPage({ onBusyChange }: { onBusyChange?: (busy: boolean) =
   }, [isLive, dfuFlashBytes, board]);
 
   const onPickFile = useCallback(
-    async (file: File | null, fromBuilder = false) => {
+    async (file: File | null, fromBuilder = false, fromBundle = false) => {
       if (flashing || diagnosticConsoleActive || operationRef.current || (builderRef.current && !fromBuilder)) return;
       const currentSeq = ++fileSeqRef.current;
+      /* #239 QA follow-up: a standalone (non-bundle) pick supersedes a release
+       * bundle load still in flight, so that load can no longer replace this file. */
+      if (!fromBundle) bundleSeqRef.current++;
+      if (!fromBundle) bundleStatusEpochRef.current++;
+      setBundleStatus((s) => reduceBundleStatus(s, { type: "file-pick", fromBundle }));
       setBoardMatchConfirmed(false);
       setFullEraseConfirmed(false);
       setParseError(null);
@@ -440,6 +455,10 @@ export function FlasherPage({ onBusyChange }: { onBusyChange?: (busy: boolean) =
   const onPickBundle = async (list: FileList | null) => {
     if (flashing || diagnosticConsoleActive || operationRef.current || builderRef.current) return;
     const seq = ++bundleSeqRef.current;
+    const statusEpoch = bundleStatusEpochRef.current;
+    const showStatus = (status: BundleStatus) => {
+      if (bundleStatusEpochRef.current === statusEpoch) setBundleStatus(status);
+    };
     setBundleStatus(null);
     if (!list || list.length === 0) return;
     if (!board) {
@@ -451,7 +470,7 @@ export function FlasherPage({ onBusyChange }: { onBusyChange?: (busy: boolean) =
       const files: BundleFile[] = [];
       for (const f of Array.from(list)) {
         if (f.size > 8 * 1024 * 1024) {
-          setBundleStatus({ ok: false, text: `${f.name} exceeds the 8 MiB input limit.` });
+          showStatus({ ok: false, text: `${f.name} exceeds the 8 MiB input limit.` });
           return;
         }
         const rel = (f as File & { webkitRelativePath?: string }).webkitRelativePath;
@@ -464,14 +483,14 @@ export function FlasherPage({ onBusyChange }: { onBusyChange?: (busy: boolean) =
       });
       if (bundleSeqRef.current !== seq) return;
       if (!result.ok) {
-        setBundleStatus({ ok: false, text: result.error });
+        showStatus({ ok: false, text: result.error });
         return;
       }
-      await onPickFile(new File([result.text], result.fileName, { type: "text/plain" }));
+      await onPickFile(new File([result.text], result.fileName, { type: "text/plain" }), false, true);
       if (bundleSeqRef.current !== seq) return;
-      setBundleStatus({ ok: true, text: result.message });
+      showStatus({ ok: true, text: result.message });
     } catch (err) {
-      if (bundleSeqRef.current === seq) setBundleStatus({ ok: false, text: err instanceof Error ? err.message : String(err) });
+      if (bundleSeqRef.current === seq) showStatus({ ok: false, text: err instanceof Error ? err.message : String(err) });
     } finally {
       if (bundleSeqRef.current === seq) setBundleBusy(false);
     }

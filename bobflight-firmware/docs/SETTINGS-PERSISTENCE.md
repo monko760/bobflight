@@ -115,7 +115,7 @@ settings could not be loaded booted on defaults and could still arm.
   on unsupported storage, after a clean load, and after a verified `persist_save()`.
   `newer_settings` stays true because Save is refused there.
 - While it is true, `arming_block_reason()` returns `settings-not-loaded`, checked right
-  after `bench-build` / `no-motor-output` and right before `receiver-stale` (MCU and host
+  after `no-motor-output` and right before `receiver-stale` (MCU and host
   builds). The radio ARM switch and the CLI `arm` check share this gate.
 - `status` prints `settings_ok: yes|no` right after `failsafe:`. `no` means
   `persist_load_failed()`. Older firmware omits the key.

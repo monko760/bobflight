@@ -223,3 +223,13 @@ export async function loadReleaseBundleHex(
     message: `Release bundle HEX verified for ${entry.boardId}: SHA-256 matches boards.json and the BFBID01 stamp matches the manifest and the selected target.`,
   };
 }
+
+export type BundleStatus = { ok: boolean; text: string } | null;
+export type BundleStatusEvent =
+  | { type: "board-change"; previous: string; next: string }
+  | { type: "file-pick"; fromBundle: boolean };
+
+export function reduceBundleStatus(status: BundleStatus, event: BundleStatusEvent): BundleStatus {
+  if (event.type === "board-change") return event.previous === event.next ? status : null;
+  return event.fromBundle ? status : null;
+}

@@ -31,7 +31,7 @@ support: development
 capabilities: {motor_output: true, usb_cdc: true, sd_logging: true}
 configurator:
   image_profile: main
-  build_label: "Matek F405-SE development firmware; not flight-qualified."
+  build_label: "Matek F405-SE release-candidate firmware."
 mcu:
   target: stm32f405
   part: STM32F405
