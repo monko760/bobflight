@@ -8,7 +8,7 @@ import { BOARD_OPTIONS } from '../src/flasher/types';
 import {
   boardMatchesSearch, emptyPickerMessage, familyCounts, filterBoards, manufacturerOf, mcuFamilyOf, pickerOptions,
 } from '../src/flasher/boardPicker';
-import { loadReleaseBundleHex, parseReleaseManifest, sha256Hex, sha256HexPure, type BundleFile } from '../src/flasher/releaseBundle';
+import { loadReleaseBundleHex, parseReleaseManifest, reduceBundleStatus, type BundleStatus, sha256Hex, sha256HexPure, type BundleFile } from '../src/flasher/releaseBundle';
 import { validateFirmwareForBoard } from '../src/flasher/firmwareValidation';
 
 let checks = 0;
@@ -77,8 +77,29 @@ ok(!parseReleaseManifest(manifest({ flashable: {} })).ok, 'flashable must be a l
 ok(!parseReleaseManifest(manifest({ flashable: [{ board_id: 'kakute_f7_hdv', image_profile: 'main', hex: 'a.hex', sha256: 'xyz' }] })).ok, 'bad sha');
 ok(!parseReleaseManifest(manifest({ flashable: [{ board_id: 'kakute_f7_hdv', image_profile: 'main', hex: '../a.hex', sha256: 'a'.repeat(64) }] })).ok, 'path traversal');
 
+// ---- release bundle status clearing (W4-003) ----
+{
+  const initialStatuses: BundleStatus[] = [
+    { ok: true, text: 'Release bundle HEX verified' },
+    { ok: false, text: 'Release bundle verification failed' },
+    null,
+  ];
+  for (const status of initialStatuses) {
+    ok(reduceBundleStatus(status, { type: 'board-change', previous: 'kakute_f7_hdv', next: 'matek_f405_ctr' }) === null, 'board change clears bundle status');
+    ok(reduceBundleStatus(status, { type: 'board-change', previous: '', next: 'kakute_f7_hdv' }) === null, 'auto-detected board clears bundle status');
+    ok(reduceBundleStatus(status, { type: 'board-change', previous: 'kakute_f7_hdv', next: 'kakute_f7_hdv' }) === status, 'unchanged board preserves bundle status');
+    ok(reduceBundleStatus(status, { type: 'file-pick', fromBundle: false }) === null, 'standalone file pick clears bundle status');
+    ok(reduceBundleStatus(status, { type: 'file-pick', fromBundle: true }) === status, 'bundle file pick preserves bundle status');
+  }
+  const flasher = readFileSync(join('src', 'pages', 'FlasherPage.tsx'), 'utf8');
+  ok(/useEffect\(\(\) => \{\s*const previous = bundleBoardRef\.current;[\s\S]*?reduceBundleStatus\(s, \{ type: "board-change", previous, next: boardId \}\)[\s\S]*?\}, \[boardId\]\);/.test(flasher), 'Flasher clears bundle status whenever boardId changes');
+  ok(flasher.includes('setBundleStatus((s) => reduceBundleStatus(s, { type: "file-pick", fromBundle }));'), 'Flasher file picker applies bundle status reducer');
+  ok(flasher.includes('void onPickFile(f);'), 'user standalone input calls default onPickFile');
+  ok(flasher.includes('await onPickFile(new File([result.text], result.fileName, { type: "text/plain" }), false, true);'), 'bundle path identifies itself to onPickFile');
+}
+
 // ---- real bundle from build_all_boards.py, when available ----
-const candidates = [process.env.BOBFLIGHT_ALL_BOARDS_HEX, '/workspace/w3s6-refs/base-all', join('..', '..', 'bobflight-firmware', 'build-all-boards')]
+const candidates = [process.env.BOBFLIGHT_ALL_BOARDS_HEX, join('..', '..', 'bobflight-firmware', 'build-all-boards')]
   .filter((p): p is string => !!p && existsSync(join(p, 'boards.json')));
 if (candidates.length === 0) {
   console.log('release bundle: no build_all_boards output found; real-bundle checks skipped');
