@@ -11,6 +11,7 @@
  *   BMI270: CHIP_ID 0x00 → 0x24 (Bosch BST-BMI270-DS000); SPI needs priming read.
  */
 #include "drivers/gyro.h"
+#include "drivers/bmi270_config.h"
 #include "drivers/imu_orientation.h"
 #include "drivers/sensor_calibration.h"
 #include "board/board.h"
@@ -230,32 +231,158 @@ bool gyro_select_output_rate(bool fast)
     return true;
 }
 
+/* ICM-42688-P (TDK DS-000347 rev 1.2). Registers: DEVICE_CONFIG 0x11
+ * SOFT_RESET_CONFIG bit 0, wait 1 ms (14.1); INT_STATUS 0x2D DATA_RDY_INT bit 3
+ * (14.21); ACCEL_DATA_X1 0x1F (14.7), GYRO_DATA_X1 0x25 (14.13), big endian;
+ * PWR_MGMT0 0x4E (14.36); GYRO_CONFIG0 0x4F (14.37); ACCEL_CONFIG0 0x50
+ * (14.38); WHO_AM_I 0x75 = 0x47 (14.58); REG_BANK_SEL 0x76 (14.59). */
+#define ICM_REG_DEVICE_CONFIG 0x11u
+#define ICM_REG_INT_STATUS 0x2Du
+#define ICM_REG_ACCEL_DATA 0x1Fu
+#define ICM_REG_PWR_MGMT0 0x4Eu
+#define ICM_REG_GYRO_CONFIG0 0x4Fu
+#define ICM_REG_ACCEL_CONFIG0 0x50u
+#define ICM_REG_BANK_SEL 0x76u
+#define ICM_INT_STATUS_DATA_RDY 0x08u
+/* PWR_MGMT0 0x0F: GYRO_MODE 11 (Low Noise), ACCEL_MODE 11 (Low Noise). */
+#define ICM_PWR_MGMT0_LN 0x0Fu
+/* GYRO_CONFIG0 0x06: GYRO_FS_SEL 000 (+/-2000 dps, 16.4 LSB/dps), ODR 0110 = 1 kHz. */
+#define ICM_GYRO_CONFIG0_2000DPS_1K 0x06u
+/* ACCEL_CONFIG0 0x26: ACCEL_FS_SEL 001 (+/-8 g, 4096 LSB/g), ODR 0110 = 1 kHz. */
+#define ICM_ACCEL_CONFIG0_8G_1K 0x26u
+
+static bool icm_write_verify(uint8_t reg, uint8_t val)
+{
+    uint8_t got = 0xffu;
+    return gyro_spi_write_reg(reg, val) && gyro_spi_read_regs(reg, &got, 1) && got == val;
+}
+
 static bool configure_icm42688(void)
 {
-    /* Soft reset DEVICE_CONFIG; then LN gyro+accel; GYRO_CONFIG0 ±2000/1kHz. */
-    (void)gyro_spi_write_reg(0x11u, 0x01u);
-    hal_delay_ms(2);
-    if (!gyro_spi_write_reg(0x4Eu, 0x0Fu)) {
-        return false;
-    }
-    if (!gyro_spi_write_reg(0x4Fu, 0x06u)) {
-        return false;
-    }
-    g_diag.odr_hz = 1000u; /* GYRO_CONFIG0 ODR field 0x6 = 1 kHz */
+    uint8_t id = 0;
+    g_diag.chip = "ICM42688";
+    if (!gyro_spi_write_reg(ICM_REG_DEVICE_CONFIG, 0x01u)) return false;
+    hal_delay_ms(2); /* >= 1 ms before the next register access (14.1) */
+    if (!gyro_spi_write_reg(ICM_REG_BANK_SEL, 0x00u)) return false; /* bank 0 */
+    if (!gyro_spi_read_regs(0x75u, &id, 1) || id != 0x47u) return false;
+    if (!icm_write_verify(ICM_REG_GYRO_CONFIG0, ICM_GYRO_CONFIG0_2000DPS_1K) ||
+        !icm_write_verify(ICM_REG_ACCEL_CONFIG0, ICM_ACCEL_CONFIG0_8G_1K)) return false;
+    if (!gyro_spi_write_reg(ICM_REG_PWR_MGMT0, ICM_PWR_MGMT0_LN)) return false;
+    /* No register writes for 200 us after turning sensors on (14.36); gyro
+     * start-up is 30 ms typ (3.1). */
+    hal_delay_ms(1);
+    uint8_t pwr = 0;
+    if (!gyro_spi_read_regs(ICM_REG_PWR_MGMT0, &pwr, 1) || pwr != ICM_PWR_MGMT0_LN) return false;
+    hal_delay_ms(45);
+    g_diag.gyro_config = ICM_GYRO_CONFIG0_2000DPS_1K;
+    g_diag.accel_config = ICM_ACCEL_CONFIG0_8G_1K;
+    g_diag.config_ok = true;
+    g_diag.odr_hz = 1000u;
     g_dps_per_lsb = 1.f / 16.4f;
+    return true;
+}
+
+/* BMI270 (Bosch BST-BMI270-DS000-08). Registers: CHIP_ID 0x00 (5.2.1), STATUS
+ * 0x03 drdy_gyr bit 6 (5.2.3), DATA_8 0x0C accel / DATA_14 0x12 gyro, little
+ * endian (5.2.12..5.2.23), INTERNAL_STATUS 0x21 message bits 3..0 (5.2.33),
+ * ACC_CONF 0x40 (5.2.41), ACC_RANGE 0x41 (5.2.42), GYR_CONF 0x42 (5.2.43),
+ * GYR_RANGE 0x43 (5.2.44), INIT_CTRL 0x59, INIT_ADDR_0/1 0x5B/0x5C, INIT_DATA
+ * 0x5E (5.2.64..5.2.67), PWR_CONF 0x7C (5.2.84), PWR_CTRL 0x7D (5.2.85), CMD
+ * 0x7E softreset 0xB6 (5.2.86, 4.17). */
+#define BMI270_REG_STATUS 0x03u
+#define BMI270_REG_DATA_ACC 0x0Cu
+#define BMI270_REG_INTERNAL_STATUS 0x21u
+#define BMI270_REG_ACC_CONF 0x40u
+#define BMI270_REG_GYR_RANGE 0x43u
+#define BMI270_REG_INIT_CTRL 0x59u
+#define BMI270_REG_INIT_ADDR_0 0x5Bu
+#define BMI270_REG_INIT_DATA 0x5Eu
+#define BMI270_REG_PWR_CONF 0x7Cu
+#define BMI270_REG_PWR_CTRL 0x7Du
+#define BMI270_REG_CMD 0x7Eu
+#define BMI270_STATUS_DRDY_GYR 0x40u
+#define BMI270_INTERNAL_STATUS_MSG_MASK 0x0Fu
+#define BMI270_INTERNAL_STATUS_INIT_OK 0x01u
+/* PWR_CONF 0x02: adv_power_save off, fifo_self_wake_up left at its reset 1
+ * (performance-mode example, Section 3 item 4). */
+#define BMI270_PWR_CONF_APS_OFF 0x02u
+/* PWR_CTRL 0x0E: gyr_en | acc_en | temp_en (Section 3 item 4). */
+#define BMI270_PWR_CTRL_ACC_GYR_TEMP 0x0Eu
+/* ACC_CONF 0xAC: acc_filter_perf 1, acc_bwp normal (0x2), acc_odr 0x0C = 1600 Hz. */
+#define BMI270_ACC_CONF_1K6 0xACu
+/* ACC_RANGE 0x02: +/-8 g, 4096 LSB/g (same scale as the MPU6000 path). */
+#define BMI270_ACC_RANGE_8G 0x02u
+/* GYR_CONF 0xED: gyr_filter_perf 1, gyr_noise_perf 1, gyr_bwp normal (0x2),
+ * gyr_odr 0x0D = 3200 Hz (highest BMI270 gyro ODR). */
+#define BMI270_GYR_CONF_3K2 0xEDu
+/* GYR_RANGE 0x00: +/-2000 dps, 16.4 LSB/dps. */
+#define BMI270_GYR_RANGE_2000 0x00u
+/* Config upload chunk: even byte count (INIT_ADDR counts 16-bit words). */
+#define BMI270_CONFIG_CHUNK 16u
+
+static bool bmi_spi_write_burst(uint8_t reg, const uint8_t *src, size_t n)
+{
+    uint8_t tx[1u + BMI270_CONFIG_CHUNK];
+    uint8_t rx[1u + BMI270_CONFIG_CHUNK];
+    if (!g_spi || !src || n == 0u || n > BMI270_CONFIG_CHUNK) return false;
+    tx[0] = (uint8_t)(reg & 0x7Fu);
+    memcpy(&tx[1], src, n);
+    return hal_spi_transfer(g_spi, g_cs, tx, rx, n + 1u);
+}
+
+static bool bmi_write_verify(uint8_t reg, uint8_t val)
+{
+    uint8_t got = 0xffu;
+    return gyro_spi_write_reg(reg, val) && bmi_spi_read_regs(reg, &got, 1) && got == val;
+}
+
+/* Section 4.4: upload in chunks; before each chunk INIT_ADDR_0/1 = byte index / 2. */
+static bool bmi270_upload_config(void)
+{
+    for (uint16_t index = 0; index < BMI270_CONFIG_FILE_SIZE; index += BMI270_CONFIG_CHUNK) {
+        const uint16_t word = (uint16_t)(index / 2u);
+        const uint8_t addr[2] = {(uint8_t)(word & 0x0Fu), (uint8_t)(word >> 4)};
+        if (!bmi_spi_write_burst(BMI270_REG_INIT_ADDR_0, addr, 2u) ||
+            !bmi_spi_write_burst(BMI270_REG_INIT_DATA, &bmi270_config_file[index], BMI270_CONFIG_CHUNK)) {
+            return false;
+        }
+    }
     return true;
 }
 
 static bool configure_bmi270(void)
 {
-    /*
-     * Full BMI270 needs config-file load (deferred). Soft-reset + CMD path
-     * only; sample may stay quiet until Hardware lands config blob.
-     */
-    if (!gyro_spi_write_reg(0x7Eu, 0xB6u)) {
-        return false;
-    }
+    uint8_t id = 0, status = 0;
+    g_diag.chip = "BMI270";
+    /* Soft reset (4.17), then the SPI priming read again (4.4). */
+    if (!gyro_spi_write_reg(BMI270_REG_CMD, 0xB6u)) return false;
     hal_delay_ms(2);
+    if (!bmi_spi_read_regs(0x00u, &id, 1) || !bmi_spi_read_regs(0x00u, &id, 1) || id != 0x24u) return false;
+    /* Disable advanced power save, wait >= 450 us (4.4). */
+    if (!bmi_write_verify(BMI270_REG_PWR_CONF, BMI270_PWR_CONF_APS_OFF)) return false;
+    hal_delay_ms(1);
+    if (!bmi_write_verify(BMI270_REG_INIT_CTRL, 0x00u)) return false;
+    if (!bmi270_upload_config()) return false;
+    if (!gyro_spi_write_reg(BMI270_REG_INIT_CTRL, 0x01u)) return false;
+    /* INTERNAL_STATUS.message == 0b0001 within at most 20 ms (4.4). */
+    for (unsigned waited = 0;; waited++) {
+        hal_delay_ms(1);
+        if (!bmi_spi_read_regs(BMI270_REG_INTERNAL_STATUS, &status, 1)) return false;
+        if ((status & BMI270_INTERNAL_STATUS_MSG_MASK) == BMI270_INTERNAL_STATUS_INIT_OK) break;
+        if (waited >= 25u) return false;
+    }
+    /* Performance mode: sensors on, ODR/range, APS kept off (Section 3 item 4). */
+    if (!bmi_write_verify(BMI270_REG_PWR_CTRL, BMI270_PWR_CTRL_ACC_GYR_TEMP) ||
+        !bmi_write_verify(BMI270_REG_ACC_CONF, BMI270_ACC_CONF_1K6) ||
+        !bmi_write_verify(BMI270_REG_ACC_CONF + 1u, BMI270_ACC_RANGE_8G) ||
+        !bmi_write_verify(BMI270_REG_ACC_CONF + 2u, BMI270_GYR_CONF_3K2) ||
+        !bmi_write_verify(BMI270_REG_GYR_RANGE, BMI270_GYR_RANGE_2000) ||
+        !bmi_write_verify(BMI270_REG_PWR_CONF, BMI270_PWR_CONF_APS_OFF)) return false;
+    hal_delay_ms(1);
+    g_diag.gyro_config = BMI270_GYR_CONF_3K2;
+    g_diag.accel_config = BMI270_ACC_CONF_1K6;
+    g_diag.config_ok = true;
+    g_diag.odr_hz = 3200u;
     g_dps_per_lsb = 1.f / 16.4f;
     return true;
 }
@@ -550,7 +677,7 @@ void gyro_init(void)
             px_frame = true;
         }
         g_diag.chip=g_kind==GYRO_CHIP_MPU6K ? "MPU6K-class" :
-                    g_kind==GYRO_CHIP_ICM42688 ? "ICM42688-calibration-unsupported" : "BMI270-calibration-unsupported";
+                    g_kind==GYRO_CHIP_ICM42688 ? "ICM42688" : "BMI270";
         g_healthy = true;
         g_bind = "ok";
         arming_set_gyro_healthy(true);
@@ -612,24 +739,55 @@ bool gyro_sample(float dps[3])
         x=be16(raw+8); y=be16(raw+10); z=be16(raw+12);
         break;
     }
-    case GYRO_CHIP_ICM42688:
-        /* GYRO_DATA_X1 @ 0x25 — big-endian. */
-        if (!gyro_spi_read_regs(0x25u, raw, 6)) {
-            return gyro_spi_read_failed(dps); /* F7 */
+    case GYRO_CHIP_ICM42688: {
+        /* Count only fresh samples: INT_STATUS.DATA_RDY_INT (DS-000347 14.21). */
+        uint8_t ready = 0;
+        if (!gyro_spi_read_regs(ICM_REG_INT_STATUS, &ready, 1)) {
+            return gyro_spi_read_failed(dps);
         }
-        x = be16(&raw[0]);
-        y = be16(&raw[2]);
-        z = be16(&raw[4]);
-        break;
-    case GYRO_CHIP_BMI270:
-        /* DATA_8..DATA_13 (0x0C) gyr — little-endian. */
-        if (!bmi_spi_read_regs(0x0Cu, raw, 6)) {
-            return gyro_spi_read_failed(dps); /* F7 */
+        if (!(ready & ICM_INT_STATUS_DATA_RDY)) {
+            if (g_diag.sample_seq && (uint32_t)(hal_millis() - g_diag.sample_ms) <= 20u) {
+                memcpy(dps, g_latest, sizeof(g_latest)); return true;
+            }
+            return false;
         }
-        x = le16(&raw[0]);
-        y = le16(&raw[2]);
-        z = le16(&raw[4]);
+        /* ACCEL_DATA_X1 0x1F .. GYRO_DATA_Z0 0x2A: accel(6) then gyro(6), big-endian
+         * (DS-000347 register map; TEMP_DATA is at 0x1D/0x1E, before accel). */
+        if (!gyro_spi_read_regs(ICM_REG_ACCEL_DATA, raw, 12)) {
+            return gyro_spi_read_failed(dps);
+        }
+        memcpy(g_diag.accel_register_bytes, raw, 6);
+        for (unsigned axis = 0; axis < 3; axis++) {
+            g_diag.accel_counts[axis] = be16(raw + axis * 2u);
+            g_acc[axis] = (float)g_diag.accel_counts[axis] / 4096.f; /* +/-8 g */
+        }
+        x = be16(raw + 6); y = be16(raw + 8); z = be16(raw + 10);
         break;
+    }
+    case GYRO_CHIP_BMI270: {
+        /* Count only fresh samples: STATUS.drdy_gyr (BST-BMI270-DS000 5.2.3). */
+        uint8_t status = 0;
+        if (!bmi_spi_read_regs(BMI270_REG_STATUS, &status, 1)) {
+            return gyro_spi_read_failed(dps);
+        }
+        if (!(status & BMI270_STATUS_DRDY_GYR)) {
+            if (g_diag.sample_seq && (uint32_t)(hal_millis() - g_diag.sample_ms) <= 20u) {
+                memcpy(dps, g_latest, sizeof(g_latest)); return true;
+            }
+            return false;
+        }
+        /* DATA_8..DATA_19: accel(6) then gyro(6), little-endian (5.2.12..5.2.23). */
+        if (!bmi_spi_read_regs(BMI270_REG_DATA_ACC, raw, 12)) {
+            return gyro_spi_read_failed(dps);
+        }
+        memcpy(g_diag.accel_register_bytes, raw, 6);
+        for (unsigned axis = 0; axis < 3; axis++) {
+            g_diag.accel_counts[axis] = le16(raw + axis * 2u);
+            g_acc[axis] = (float)g_diag.accel_counts[axis] / 4096.f; /* +/-8 g */
+        }
+        x = le16(raw + 6); y = le16(raw + 8); z = le16(raw + 10);
+        break;
+    }
     default:
         return false;
     }
@@ -659,13 +817,13 @@ bool gyro_sample(float dps[3])
     }
     config_board_alignment_apply(dps);
     config_board_alignment_apply(g_acc);
-    if(g_kind==GYRO_CHIP_MPU6K) {
+    /* Fresh samples feed sample_seq and calibration for every configured chip
+     * (MPU6000, ICM-42688-P, BMI270). */
+    if(g_kind!=GYRO_CHIP_NONE) {
         memcpy(g_diag.raw_acc_g,g_acc,sizeof(g_acc));
         g_diag.sample_ms=hal_millis();
         ++g_diag.sample_seq;
         if(!g_diag.sample_seq) ++g_diag.sample_seq; /* zero means no sample */
-    }
-    if(g_kind==GYRO_CHIP_MPU6K) {
         sc_feed(&g_cal,dps,g_diag.raw_acc_g,g_diag.sample_ms);
         sc_correct_accel(&g_cal,g_diag.raw_acc_g,g_acc);
     }
@@ -677,6 +835,18 @@ bool gyro_sample(float dps[3])
 bool gyro_is_healthy(void)
 {
     return g_healthy;
+}
+
+/* Detected gyro type for the additive gyro_type status/sensors field. */
+const char *gyro_type_name(void)
+{
+    if (!g_healthy || !g_diag.config_ok) return "unknown";
+    switch (g_kind) {
+    case GYRO_CHIP_MPU6K: return "MPU6000";
+    case GYRO_CHIP_ICM42688: return "ICM42688";
+    case GYRO_CHIP_BMI270: return "BMI270";
+    default: return "unknown";
+    }
 }
 
 const char *gyro_bind_state(void)
@@ -836,7 +1006,7 @@ bool gyro_start_manual_calibration(void) {
     sc_begin_gyro(&g_cal,hal_millis());g_manual=true;gyro_calibration_touch();return true;
 }
 bool gyro_start_accel_level_calibration(void) {
-    if(g_manual || !manual_sensor_ready() || g_kind!=GYRO_CHIP_MPU6K ||
+    if(g_manual || !manual_sensor_ready() || g_kind==GYRO_CHIP_NONE ||
        !g_cal.gyro_valid || g_cal.mode==SC_GYRO)return false;
     sc_begin_accel_level(&g_cal,hal_millis());g_manual=true;gyro_calibration_touch();return true;
 }

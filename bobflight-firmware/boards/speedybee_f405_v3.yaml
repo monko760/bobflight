@@ -18,8 +18,8 @@
 #     (gyro interrupt PC4; serial RX UART2; LED0 PC8; beeper PC5, inverted)
 # No GPL source text is included.
 # Gyro: BMI270 on SPI1 (PA5/PA6/PA7, CS PA4), interrupt PC4, alignment CW0_DEG (INAV).
-#   Note: the BMI270 driver does not yet load the BMI270 configuration blob, so gyro samples
-#   may stay quiet on this board until that lands.
+#   Note: since W4-001 the BMI270 driver uploads the BMI270 configuration file and feeds
+#   samples and calibration. Not run on real hardware; not hardware-qualified.
 # baro: absent (SPL06; the barometer driver supports BMP280 only).
 # sd: MicroSD on SPI2 (PB13/PB14/PB15, CS PA15); card detect not stated -> absent.
 # motors: S1-S4 all on TIM4 (one timer group; bidirectional DShot needs TIM3 + TIM1).

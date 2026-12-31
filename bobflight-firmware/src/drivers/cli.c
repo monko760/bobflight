@@ -167,6 +167,8 @@ static void cmd_status(void)
              "usb_clk: %s\r\n"
              "%s"
              "gyro_bind: %s\r\n"
+             /* Additive W4-001 field: MPU6000 | BMI270 | ICM42688 | unknown. */
+             "gyro_type: %s\r\n"
              "dshot_bound: %u/4\r\n"
              "rx: %s %s\r\n"
              "mmio: %s\r\n"
@@ -196,6 +198,7 @@ static void cmd_status(void)
              hal_clock_usb_src(),
              gyro_lines,
              gyro_bind_state(),
+             gyro_type_name(),
              dshot_bound_count(),
              rx_protocol_name(),
              rx_uart_bound() ? "bound" : "unbound",

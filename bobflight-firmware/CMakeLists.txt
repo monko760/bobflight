@@ -156,7 +156,7 @@ set(BF_COMMON_SOURCES
   src/flight/horizon.c
   src/flight/config.c
   src/flight/mode_range.c
-  src/drivers/gyro.c src/drivers/sensor_calibration.c
+  src/drivers/gyro.c src/drivers/bmi270_config.c src/drivers/sensor_calibration.c
   src/drivers/dshot.c
   src/drivers/beacon.c
   src/drivers/dshot_gcr.c
@@ -531,7 +531,7 @@ if(BOBFLIGHT_HOST_SMOKE AND NOT CMAKE_CROSSCOMPILING)
   set_tests_properties(noise_saturation PROPERTIES TIMEOUT 120)
   # QA F3: the RPM post-filter runs inside the gyro chain, per gyro sample (real gyro.c target chain).
   add_executable(bobflight_gyro_post_filter_chain_test tests/host_gyro_post_filter_chain.c
-    src/drivers/gyro.c src/drivers/sensor_calibration.c
+    src/drivers/gyro.c src/drivers/bmi270_config.c src/drivers/sensor_calibration.c
     src/sched/scheduler.c src/sched/tasks.c
     src/drivers/rx.c src/drivers/crsf.c src/drivers/dshot.c
     src/flight/arming.c src/flight/failsafe.c src/flight/attitude.c
@@ -749,7 +749,7 @@ if(BOBFLIGHT_HOST_SMOKE AND NOT CMAKE_CROSSCOMPILING)
   target_link_libraries(bobflight_crsf_parse_test m)
 
   add_executable(bobflight_gyro_inject_test
-    src/drivers/gyro.c src/drivers/sensor_calibration.c src/flight/filter.c src/flight/config.c
+    src/drivers/gyro.c src/drivers/bmi270_config.c src/drivers/sensor_calibration.c src/flight/filter.c src/flight/config.c
     tests/host_gyro_inject.c)
   target_include_directories(bobflight_gyro_inject_test PRIVATE
     ${CMAKE_SOURCE_DIR}/include
@@ -789,7 +789,7 @@ if(BOBFLIGHT_HOST_SMOKE AND NOT CMAKE_CROSSCOMPILING)
   target_link_libraries(bobflight_attitude_yaw_test m)
   add_test(NAME attitude_yaw COMMAND bobflight_attitude_yaw_test)
   add_executable(bobflight_pid_mpu_freshness_test tests/host_pid_mpu_freshness.c
-    src/drivers/gyro.c src/drivers/sensor_calibration.c src/flight/pid_diag.c
+    src/drivers/gyro.c src/drivers/bmi270_config.c src/drivers/sensor_calibration.c src/flight/pid_diag.c
     src/flight/pid_diag_core.c src/flight/pid.c src/flight/filter.c src/flight/config.c src/flight/rates.c)
   target_compile_definitions(bobflight_pid_mpu_freshness_test PRIVATE BOBFLIGHT_HOST=1)
   target_link_libraries(bobflight_pid_mpu_freshness_test m)
@@ -801,17 +801,21 @@ if(BOBFLIGHT_HOST_SMOKE AND NOT CMAKE_CROSSCOMPILING)
   add_test(NAME imu_orientation_math COMMAND bobflight_imu_orientation_math_test)
   foreach(host_mode 0 1)
     add_executable(bobflight_imu_orientation_driver_${host_mode}
-      src/drivers/gyro.c src/drivers/sensor_calibration.c src/flight/filter.c
+      src/drivers/gyro.c src/drivers/bmi270_config.c src/drivers/sensor_calibration.c src/flight/filter.c
       src/flight/config.c src/sched/loop_rate_setting.c tests/host_imu_orientation_driver.c)
     target_compile_definitions(bobflight_imu_orientation_driver_${host_mode} PRIVATE BOBFLIGHT_HOST=${host_mode})
     target_link_libraries(bobflight_imu_orientation_driver_${host_mode} m)
     add_test(NAME imu_orientation_driver_${host_mode} COMMAND bobflight_imu_orientation_driver_${host_mode})
   endforeach()
   add_test(NAME imu_orientation_ir COMMAND ${Python3_EXECUTABLE} ${CMAKE_SOURCE_DIR}/tests/test_imu_orientation_ir.py)
-  add_executable(bobflight_mpu6000_test src/drivers/gyro.c src/drivers/sensor_calibration.c src/flight/filter.c src/flight/config.c tests/host_mpu6000.c)
+  add_executable(bobflight_gyro_bmi_icm_test src/drivers/gyro.c src/drivers/bmi270_config.c src/drivers/sensor_calibration.c src/flight/filter.c src/flight/config.c tests/host_gyro_bmi_icm.c)
+  target_compile_definitions(bobflight_gyro_bmi_icm_test PRIVATE BOBFLIGHT_HOST=1)
+  target_link_libraries(bobflight_gyro_bmi_icm_test m)
+  add_test(NAME gyro_bmi_icm COMMAND bobflight_gyro_bmi_icm_test)
+  add_executable(bobflight_mpu6000_test src/drivers/gyro.c src/drivers/bmi270_config.c src/drivers/sensor_calibration.c src/flight/filter.c src/flight/config.c tests/host_mpu6000.c)
   target_compile_definitions(bobflight_mpu6000_test PRIVATE BOBFLIGHT_HOST=1)
   target_link_libraries(bobflight_mpu6000_test m)
-  add_executable(bobflight_gyro_health_test src/drivers/gyro.c src/drivers/sensor_calibration.c src/flight/filter.c src/flight/config.c src/flight/arming.c tests/host_gyro_health.c)
+  add_executable(bobflight_gyro_health_test src/drivers/gyro.c src/drivers/bmi270_config.c src/drivers/sensor_calibration.c src/flight/filter.c src/flight/config.c src/flight/arming.c tests/host_gyro_health.c)
   target_compile_definitions(bobflight_gyro_health_test PRIVATE BOBFLIGHT_HOST=1)
   target_link_libraries(bobflight_gyro_health_test m)
   add_test(NAME gyro_health COMMAND bobflight_gyro_health_test)
@@ -821,11 +825,11 @@ if(BOBFLIGHT_HOST_SMOKE AND NOT CMAKE_CROSSCOMPILING)
   target_compile_definitions(bobflight_dshot_resilience_test PRIVATE BOBFLIGHT_HOST=1)
   target_link_libraries(bobflight_dshot_resilience_test m)
   add_test(NAME dshot_resilience COMMAND bobflight_dshot_resilience_test)
-  add_executable(bobflight_gyro_resilience_test src/drivers/gyro.c src/drivers/sensor_calibration.c src/flight/filter.c src/flight/config.c src/flight/arming.c tests/host_gyro_resilience.c)
+  add_executable(bobflight_gyro_resilience_test src/drivers/gyro.c src/drivers/bmi270_config.c src/drivers/sensor_calibration.c src/flight/filter.c src/flight/config.c src/flight/arming.c tests/host_gyro_resilience.c)
   target_compile_definitions(bobflight_gyro_resilience_test PRIVATE BOBFLIGHT_HOST=1)
   target_link_libraries(bobflight_gyro_resilience_test m)
   add_test(NAME gyro_resilience COMMAND bobflight_gyro_resilience_test)
-  add_executable(bobflight_mpu6000_relaxed_test src/drivers/gyro.c src/drivers/sensor_calibration.c src/flight/filter.c src/flight/config.c tests/host_mpu6000.c)
+  add_executable(bobflight_mpu6000_relaxed_test src/drivers/gyro.c src/drivers/bmi270_config.c src/drivers/sensor_calibration.c src/flight/filter.c src/flight/config.c tests/host_mpu6000.c)
   target_compile_definitions(bobflight_mpu6000_relaxed_test PRIVATE BOBFLIGHT_HOST=1 BOBFLIGHT_ACCEL_BENCH_RELAXED=1)
   target_link_libraries(bobflight_mpu6000_relaxed_test m)
   add_test(NAME mpu6000_relaxed COMMAND bobflight_mpu6000_relaxed_test)
@@ -990,7 +994,7 @@ if(BOBFLIGHT_HOST_SMOKE AND NOT CMAKE_CROSSCOMPILING)
     src/flight/config.c
     src/flight/arming.c
     src/flight/failsafe.c
-    src/drivers/gyro.c src/drivers/sensor_calibration.c
+    src/drivers/gyro.c src/drivers/bmi270_config.c src/drivers/sensor_calibration.c
     src/drivers/rx.c
     src/drivers/crsf.c
     src/board/ir_load.c
