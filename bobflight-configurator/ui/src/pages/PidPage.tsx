@@ -328,7 +328,7 @@ export function PidPage() {
         </>}
       />
       <p className="muted">
-        Per-axis P/I/D (incl. yaw D) via Protocol <code>get/set/save</code> and <code>defaults pid</code> (this tab only). Keys: {PID_KEYS.filter((k) => (SETTINGS_KEYS as readonly string[]).includes(k)).join(", ")}. AirMode default <strong>off</strong>; with AirMode off, P and D still run at low throttle while armed and only the I-term is zeroed. Min throttle default <strong>0.05</strong> (armed idle floor, 0.01..0.2; independent of arm gate). Not flight-qualified.
+        Per-axis P/I/D (incl. yaw D) via Protocol <code>get/set/save</code> and <code>defaults pid</code> (this tab only). Keys: {PID_KEYS.filter((k) => (SETTINGS_KEYS as readonly string[]).includes(k)).join(", ")}. AirMode default <strong>off</strong>; with AirMode off, P and D still run at low throttle while armed and only the I-term is zeroed. Min throttle default <strong>0.05</strong> (armed idle floor, 0.01..0.2; independent of arm gate).
       </p>
       {showDraft && !usingFallback && <p className="muted">Each section with its own Save button tracks edits separately.</p>}
       {/* P2: live only when storage advertises profiles. */}

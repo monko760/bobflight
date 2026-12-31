@@ -8,6 +8,7 @@ Thanks for helping. This is a **clean-room, Apache-2.0** project (Path B). It is
 2. **Small, reviewable PRs** — one concern per PR when practical.
 3. **Tests / evidence** — firmware flight-affecting changes should include bench notes, unit tests, and/or blackbox/log evidence when available.
 4. **Code of conduct** — be respectful (see `CODE_OF_CONDUCT.md` when published).
+5. **Release candidate** — Owner policy (2026-12-31 UTC, Bob Drone Co CEO): All firmware going forward is a release candidate; bench-only arming restrictions removed by owner decision.
 
 ## Developer Certificate of Origin (DCO) (optional)
 

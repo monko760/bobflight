@@ -148,10 +148,8 @@ static void cmd_status(void)
     /* gyro_ok, gyro_health, gyro_sat_count: gyro_ok is "no" whenever health is not ok. */
     if (gyro_status_lines(gyro_lines, sizeof gyro_lines) < 0) snprintf(gyro_lines, sizeof gyro_lines, "gyro_ok: no\r\n");
     const float *rates=gyro_latest_dps(),*acc=gyro_accel_g(),*angles=attitude_degrees(),*rc=rx_channels();
-    const char *flight="bench-only";
-#if defined(BOBFLIGHT_FLIGHT_ENABLE) && BOBFLIGHT_FLIGHT_ENABLE
-    flight="closed-loop-development";
-#endif
+    /* W4-005 (owner decision 2026-12-31 UTC): every image is a release candidate. */
+    const char *flight="release-candidate";
     const char *irlab = "none";
     if (b && b->ir_verified) {
         irlab = "verified";

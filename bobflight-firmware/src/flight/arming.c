@@ -56,17 +56,16 @@ void arming_set_settings_ok(bool ok)
  * two can never disagree about what blocks arming. */
 const char *arming_block_reason(void)
 {
-#if BOBFLIGHT_ACCEL_BENCH_RELAXED
-    /* Independently fail closed even if another caller bypasses gyro readiness. */
-    return "bench-build";
-#endif
+/* W4-005 (owner decision 2026-12-31 UTC): the relaxed host-test accel policy no
+ * longer refuses arming with "bench-build". MCU images never set it. */
 #if defined(BOBFLIGHT_MCU)
-    /* Sensor-only targets (no motor backend) cannot arm. */
+    /* Only sensor-only images (no motor backend, BOBFLIGHT_FLIGHT_ENABLE unset)
+     * cannot arm. Every flashable main board with motor output defines it. */
 #if !defined(BOBFLIGHT_FLIGHT_ENABLE) || !BOBFLIGHT_FLIGHT_ENABLE
     return "no-motor-output";
 #endif
 #endif
-    /* F2: checked on MCU and host builds, after bench-build/no-motor-output. */
+    /* F2: checked on MCU and host builds, after no-motor-output. */
     if (!g_settings_ok) return "settings-not-loaded";
 #if defined(BOBFLIGHT_MCU)
     if(!rx_frame_fresh())return "receiver-stale";

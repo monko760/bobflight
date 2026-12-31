@@ -401,6 +401,9 @@ export function FlasherPage({ onBusyChange }: { onBusyChange?: (busy: boolean) =
     async (file: File | null, fromBuilder = false, fromBundle = false) => {
       if (flashing || diagnosticConsoleActive || operationRef.current || (builderRef.current && !fromBuilder)) return;
       const currentSeq = ++fileSeqRef.current;
+      /* #239 QA follow-up: a standalone (non-bundle) pick supersedes a release
+       * bundle load still in flight, so that load can no longer replace this file. */
+      if (!fromBundle) bundleSeqRef.current++;
       if (!fromBundle) bundleStatusEpochRef.current++;
       setBundleStatus((s) => reduceBundleStatus(s, { type: "file-pick", fromBundle }));
       setBoardMatchConfirmed(false);

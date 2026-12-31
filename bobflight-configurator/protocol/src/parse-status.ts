@@ -58,7 +58,9 @@ export function parseStatus(raw: string): ParsedStatus {
   }
 
   const failClosedReasons: string[] = [];
-  if(map.flight_mode === "bench-only") failClosedReasons.push("bench firmware: flight arming disabled");
+  /* W4-005 (owner decision 2026-12-31 UTC): flight_mode is a release-candidate label
+   * ("release-candidate"; older images printed "bench-only" / "closed-loop-development").
+   * It is never an arming blocker. */
   if(map.gyro_calibrated === "no") failClosedReasons.push("gyro calibration incomplete");
   if(map.rx_fresh === "no") failClosedReasons.push("receiver data stale");
   if (map.gyro_ok === "no") failClosedReasons.push("gyro_ok:no");
