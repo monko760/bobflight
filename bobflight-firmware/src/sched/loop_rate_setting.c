@@ -8,7 +8,7 @@ static uint32_t g_setting_hz;
 
 uint32_t loop_rate_setting_default_hz(void)
 {
-    return loop_rate_board_fast(board_get()) ? LOOP_RATE_SETTING_4K : LOOP_RATE_SETTING_1K;
+    return loop_rate_board_default_fast(board_get()) ? LOOP_RATE_SETTING_4K : LOOP_RATE_SETTING_1K;
 }
 
 /* Only these requests have a lossless legacy encoding. Never infer a pair

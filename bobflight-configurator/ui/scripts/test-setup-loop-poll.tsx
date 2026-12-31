@@ -41,7 +41,7 @@ function card(label: string): string {
 }
 
 /** Real CommandGate (as in createHost) around the UI mock host (Kakute 8000/2 scenario). */
-async function rig(scenario: "8000/2" | "1000/1-no8k" | "bidir-older-fc" = "8000/2") {
+async function rig(scenario: "8000/2" | "1000/1-no8k" | "1000/1-px" | "bidir-older-fc" = "8000/2") {
   const mock = new MockBobFlightHost({ connectDelayMs: 0, loopRateScenario: scenario });
   await mock.connect({ path: "mock://bobflight", baudRate: 115200 } as never);
   const gate = new CommandGate(() => 1);
@@ -339,6 +339,27 @@ async function main() {
     assert.ok(key);
     flushSync(() => Reflect.get(el, key).onChange({ target: { value } }));
   }
+  await test("W4-006 Matek F722-PX picker: default 1 kHz, 4000/8000 offered and written on request", async () => {
+    const { sent } = await rig("1000/1-px");
+    const root = createRoot(container as never);
+    try {
+      openSetup(root);
+      assert.ok(await waitFor(() => card("Selected (controller RAM)") === "1 kHz", 1500));
+      assert.equal(card("Applied at boot"), "1 kHz");
+      const gyro = select("Gyro task rate"), pid = select("PID rate");
+      const enabled = (el: FakeElement) => el.options.filter(o => !o.hasAttribute("disabled")).map(o => o.value);
+      assert.deepEqual(enabled(gyro), ["1000", "8000"], "PX offers the 8 kHz gyro task");
+      assert.deepEqual(enabled(pid), ["1000"]);
+      change(gyro, "8000");
+      assert.ok(await waitFor(() => enabled(select("PID rate")).join() === "4000,8000", 1500));
+      change(select("PID rate"), "8000");
+      assert.ok(await waitFor(() => card("Selected (controller RAM)") === "8 kHz", 1500));
+      assert.deepEqual(sent.filter(c => c.startsWith("set ")), ["set loop_rate_hz 8000"]);
+      assert.equal(card("Applied at boot"), "1 kHz", "takes effect after save + reboot");
+    } finally {
+      flushSync(() => root.unmount());
+    }
+  });
   for (const scenario of ["1000/1-no8k", "bidir-older-fc", "8000/2"] as const) {
     await test("linked gyro and PID requests " + scenario, async () => {
       const { mock, sent } = await rig(scenario);

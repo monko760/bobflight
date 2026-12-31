@@ -384,7 +384,8 @@ SCHEMA = {
     "usb": ({"cdc": (bool, REQ), "dm": ("pin", OPT), "dp": ("pin", OPT)}, REQ),
     "gyro": ({"chip": (GYRO_CHIPS, REQ), "spi_bus": (int, REQ), "cs": ("pin", REQ), "exti": ("pin", OPT),
               "sck": ("pin", OPT), "miso": ("pin", OPT), "mosi": ("pin", OPT),
-              "orientation": (ORIENTATIONS, REQ)}, OPT),
+              "orientation": (ORIENTATIONS, REQ),
+              "loop_8k": (bool, OPT), "loop_default_hz": (int, OPT)}, OPT),
     "baro": ({"chip": (BARO_CHIPS, OPT), "i2c_bus": (int, REQ), "scl": ("pin", REQ), "sda": ("pin", REQ)}, OPT),
     "nor_flash": ({"spi_bus": (int, REQ), "cs": ("pin", REQ), "sck": ("pin", REQ),
                    "miso": ("pin", REQ), "mosi": ("pin", REQ)}, OPT),
@@ -398,6 +399,10 @@ SCHEMA = {
     "uarts": (("list", {"uart": (int, REQ), "tx": ("pin", OPT), "rx": ("pin", OPT)}), REQ),
     "receiver": ({"uart": (int, REQ), "tx": ("pin", OPT), "rx": ("pin", OPT), "protocol": (RX_PROTOCOLS, REQ)}, OPT),
 }
+
+
+LOOP_8K_MCUS = ("STM32F722", "STM32F745")
+LOOP_8K_SPI_BUSES = (1, 4)
 
 
 def _check(value, spec, where):
@@ -682,6 +687,18 @@ def validate(d: dict, stem: str | None = None) -> dict:
         _req(cfg.get("menu_order") is None, "menu_order applies to diagnostic profiles only")
     if cfg.get("artifact_name") is not None:
         _req(re.fullmatch(r"bobflight-[a-z0-9-]+\.hex", cfg["artifact_name"]) is not None, "invalid artifact_name")
+    g = d.get("gyro")
+    if g is not None:
+        # W4-006: the 8 kHz gyro path (4000/8000 loop rates) is a board-definition flag.
+        # The driver only re-clocks an MPU6000, and hal_spi_set_hz() derives the
+        # clock from PCLK2, so the gyro must sit on an APB2 SPI (SPI1/SPI4) of an F7.
+        if g.get("loop_8k"):
+            _req(g["chip"] == "MPU6000", "gyro.loop_8k requires gyro.chip MPU6000")
+            _req(d["mcu"]["part"] in LOOP_8K_MCUS, f"gyro.loop_8k needs one of {', '.join(LOOP_8K_MCUS)}")
+            _req(g["spi_bus"] in LOOP_8K_SPI_BUSES, "gyro.loop_8k needs the gyro on SPI1 or SPI4 (APB2)")
+        ldh = g.get("loop_default_hz")
+        _req(ldh in (None, 1000, 4000), "gyro.loop_default_hz must be 1000 or 4000")
+        _req(ldh != 4000 or g.get("loop_8k") is True, "gyro.loop_default_hz 4000 requires gyro.loop_8k: true")
     return d
 
 

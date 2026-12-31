@@ -51,7 +51,7 @@ static bool run_until_level(unsigned level,uint64_t max_us){
 }
 static const char *status_lines(void){static char b[160];loop_status_lines(b,sizeof b,now);return b;}
 static void fast_board(void){
- memset(&board,0,sizeof board);strcpy(board.board_id,"kakute_f7_hdv"); strcpy(board.mcu_family,"STM32F745");board.gyro_spi_bus=4;strcpy(board.gyro_chip,"MPU6000");
+ memset(&board,0,sizeof board);strcpy(board.board_id,"kakute_f7_hdv"); strcpy(board.mcu_family,"STM32F745");board.gyro_spi_bus=4;strcpy(board.gyro_chip,"MPU6000");board.gyro_loop_8k=true;board.loop_default_hz=4000;
  diag=(gyro_diagnostics_t){0};diag.config_ok=true;diag.odr_hz=8000;diag.spi_read_hz=13500000u;
  high_res=true;bidir=false;cap_failed=false;kbps=300;gyro_ok=true;arm=ARM_DISARMED;gyro_cost=pid_cost=0;
  loop_rate_setting_defaults();
@@ -62,7 +62,7 @@ static int request_roundtrips(void)
  for(unsigned fast=0;fast<2;fast++){
   fast_board();
   if(!fast){
-   strcpy(board.board_id,"matek_f722_px");strcpy(board.mcu_family,"STM32F722");board.gyro_spi_bus=1;
+   strcpy(board.board_id,"tmotor_f7_v2");strcpy(board.mcu_family,"STM32F722");board.gyro_spi_bus=1;board.gyro_loop_8k=false;
   }
   for(unsigned i=0;i<3;i++)for(unsigned j=0;j<3;j++){
    loop_rate_request_t pair={rates[i],rates[j]},decoded={11,22};
@@ -243,6 +243,28 @@ int main(void){
  /* Other boards: default 1000; 4000/8000 refused (no 8 kHz gyro path). */
  CHECK(loop_rate_setting_get()==1000&&!loop_rate_setting_set(4000)&&!loop_rate_setting_set(8000)&&loop_rate_setting_get()==1000);
  CHECK(!strcmp(loop_rate_setting_unsupported_reason(4000),"board-has-no-8k-gyro-path")&&loop_rate_setting_set(1000));
+ /* --- W4-006 "Turbo Unlock": Matek F722-PX (YAML gyro.loop_8k, loop_default_hz 1000).
+  * Default stays 1000; 4000/8000 are opt-in; SPI1 reads at PCLK2 84 MHz / 8 = 10.5 MHz. --- */
+ fast_board();strcpy(board.board_id,"matek_f722_px");strcpy(board.mcu_family,"STM32F722");board.gyro_spi_bus=1;
+ board.loop_default_hz=1000;loop_rate_setting_defaults();diag.odr_hz=1000;diag.spi_read_hz=843750u;
+ CHECK(loop_rate_board_fast(&board)&&!loop_rate_board_default_fast(&board));
+ CHECK(loop_rate_setting_default_hz()==1000&&loop_rate_setting_get()==1000);
+ now=0;loop_rate_init();CHECK(s->gyro_hz==1000&&s->pid_process_denom==1&&!strcmp(loop_rate_reason(),"setting"));
+ CHECK(loop_rate_setting_unsupported_reason(4000)==NULL&&loop_rate_setting_unsupported_reason(8000)==NULL);
+ CHECK(loop_rate_setting_set(4000)&&loop_rate_setting_set(8000)&&loop_rate_pending_reboot());
+ /* Boot with 8000 saved: 8 kHz ODR, reads re-clocked to 10.5 MHz (>= LOOP_RATE_MIN_GYRO_SPI_HZ). */
+ diag.odr_hz=8000;diag.spi_read_hz=10500000u;CHECK(diag.spi_read_hz>=LOOP_RATE_MIN_GYRO_SPI_HZ&&diag.spi_read_hz<=20000000u);
+ now=0;loop_rate_init();CHECK(loop_rate_boot_setting_hz()==8000&&s->gyro_hz==8000&&s->pid_process_denom==1);
+ CHECK(!strcmp(loop_rate_reason(),"setting"));
+ /* Setting 4000 = 8000 / 2 on the PX. */
+ CHECK(loop_rate_setting_set(4000));now=0;loop_rate_init();CHECK(s->gyro_hz==8000&&s->pid_process_denom==2);
+ /* A slower SPI clock than the minimum still falls back (unchanged policy). */
+ diag.spi_read_hz=LOOP_RATE_MIN_GYRO_SPI_HZ-1u;now=0;loop_rate_init();CHECK(s->gyro_hz==1000&&s->pid_process_denom==1);
+ /* Overrun guard is the same ladder on the PX: 8000/1 -> 8000/2 -> 4000/2 -> 1000/1. */
+ {loop_rate_t l[LOOP_RATE_LADDER_MAX];CHECK(loop_rate_ladder(8000,l)==4&&l[1].gyro_hz==8000&&l[1].pid_denom==2&&l[3].gyro_hz==1000);}
+ /* Flag off (YAML without gyro.loop_8k): refused as before. */
+ board.gyro_loop_8k=false;loop_rate_setting_defaults();
+ CHECK(!loop_rate_setting_set(4000)&&!strcmp(loop_rate_setting_unsupported_reason(8000),"board-has-no-8k-gyro-path"));
  /* --- Guard arithmetic and loop_rate report framing. --- */
  CHECK(!loop_rate_window_breach(80,8000)&&loop_rate_window_breach(81,8000)&&!loop_rate_window_breach(0,0));
  fast_board();loop_rate_init();out[0]=0;cmd_loop_rate();

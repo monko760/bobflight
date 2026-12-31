@@ -37,6 +37,8 @@ gyro:
   miso: PA6
   mosi: PA7
   orientation: CW180_DEG_FLIP
+  loop_8k: true              # W4-006 "Turbo Unlock": 4000/8000 opt-in; SPI1 reads at 10.5 MHz (PCLK2 84 MHz / 8)
+  loop_default_hz: 1000
 baro:
   chip: BMP280
   i2c_bus: 1

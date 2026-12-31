@@ -46,12 +46,19 @@ extern "C" {
 #define LOOP_RATE_GUARD_BREACHES 2u
 #define LOOP_RATE_LADDER_MAX 4u
 
-/* The 8 kHz gyro path is the MPU6000 on SPI4 (board IR gyro.spi_bus/gyro.chip),
+/* The 8 kHz gyro path is a board-definition flag (boards/<id>.yaml gyro.loop_8k,
+ * validated by scripts/board_def.py: MPU6000 on an APB2 SPI of an F722/F745),
  * not a board name. Header-only so the gyro driver can share the decision. */
 static inline bool loop_rate_board_fast(const board_t *b)
 {
-    return b && !strcmp(b->mcu_family, "STM32F745") && b->gyro_spi_bus == 4u &&
-           strstr(b->gyro_chip, "MPU6000") != NULL;
+    return b && b->gyro_loop_8k && strstr(b->gyro_chip, "MPU6000") != NULL;
+}
+
+/* Default loop_rate_hz: 4000 only where the definition asks for it (gyro.loop_default_hz)
+ * and the 8 kHz path exists; Matek F722-PX keeps 1000 (4000/8000 are opt-in). */
+static inline bool loop_rate_board_default_fast(const board_t *b)
+{
+    return loop_rate_board_fast(b) && b->loop_default_hz == 4000u;
 }
 
 typedef struct { uint32_t gyro_hz, pid_denom; } loop_rate_t;

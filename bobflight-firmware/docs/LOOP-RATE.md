@@ -21,8 +21,23 @@ user-selectable:
   1000 uses 1000/1 rather than 8000/8: it keeps the proven hardware path, with
   one SPI read per PID loop and the 42 Hz DLPF instead of 8 reads per loop at
   256 Hz.
-- Defaults: **4000 on kakute_f7_hdv** (budget below), **1000 on every other
-  board**. dummy and tmotor_f7_v2 have no 8 kHz gyro path and refuse 4000/8000.
+- Which boards have the 8 kHz path, and their default, come from the board
+  definition, not a board name (W4-006 "Turbo Unlock"): `boards/<id>.yaml`
+  `gyro.loop_8k: true` and `gyro.loop_default_hz: 1000|4000`. `scripts/board_def.py`
+  only accepts `loop_8k` for an MPU6000 on SPI1 or SPI4 (APB2, which
+  `hal_spi_set_hz()` clocks from) of an STM32F722 or STM32F745, and
+  `loop_default_hz: 4000` only with `loop_8k`. CMake passes both to
+  `src/board/ir_load.c` (`board_t.gyro_loop_8k`, `board_t.loop_default_hz`).
+
+  | board | `loop_8k` | default | 4000/8000 |
+  |---|---|---|---|
+  | kakute_f7_hdv, kakute_f7_v15, speedybee_f745_aio | yes | **4000** (budget below) | allowed |
+  | matek_f722_px | yes | **1000** | opt-in (W4-006) |
+  | every other board (dummy, tmotor_f7_v2, F405s, sensor-only F722s) | no | 1000 | refused |
+
+  The three F745 boards had the 8 kHz path before W4-006 through the old
+  "F745 + SPI4 + MPU6000" rule; their YAML now carries the same flag, so their
+  behavior is unchanged.
 - MPU6000 on Kakute: every register write happens at 1 MHz and is verified by
   readback. At boot, after `persist_load`, `gyro_select_output_rate()` writes
   CONFIG for the saved setting. A failed write drops `config_ok`, and the
@@ -33,6 +48,26 @@ user-selectable:
   policy.
 
 Flash is held: this is verified with host and Kakute cross builds only.
+
+### Matek F722-PX (W4-006 "Turbo Unlock")
+
+- The F722 runs at 168 MHz (`hal_clock.c`: no 216 MHz/overdrive path on the
+  F722), so PCLK2 is 84 MHz. `hal_spi_set_hz(20 MHz)` picks the first SPI1
+  prescaler at or below 20 MHz: 84 / 8 = **10.5 MHz**, which meets
+  `LOOP_RATE_MIN_GYRO_SPI_HZ` (10 MHz). An MPU6000 sample read (136 bits) takes
+  about 13 µs of the 125 µs gyro slot. The 1000 setting stays at the ≤1 MHz
+  register clock (84 / 128 = 656.25 kHz).
+- If the clock were ever lower (wrong HSE, HSI fallback still gives 168 MHz),
+  the unchanged policy falls back to 1000/1 when the reported read clock is
+  below 10 MHz.
+- Default stays **1000**. 4000 and 8000 are opt-in with `set loop_rate_hz`,
+  `save`, reboot (or the Configurator Setup loop-rate picker, which offers the
+  pairs the firmware reports).
+- Cascade timing was measured on the Kakute (216 MHz). The PX core is ~22%
+  slower, so 8000/1 is more likely to overrun there. The runtime overrun guard
+  is unchanged and steps 8000/1 → 8000/2 → 4000/2 → 1000/1, reporting
+  `overrun-guard`. Not bench-measured on a PX yet; `hse_mhz: 8` is still
+  unmeasured.
 
 ## CLI setting `loop_rate_hz`
 
