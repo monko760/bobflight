@@ -16,8 +16,15 @@ sys.path.insert(0, str(ROOT / "scripts"))
 import board_def  # noqa: E402
 from board_def import BoardDefError, parse_yaml, validate  # noqa: E402
 
-KAKUTE = (ROOT / "boards/kakute_f7_hdv.yaml").read_text()
-MATEK = (ROOT / "boards/matek_f722_px.yaml").read_text()
+KAKUTE_FILE = (ROOT / "boards/kakute_f7_hdv.yaml").read_text()
+MATEK_FILE = (ROOT / "boards/matek_f722_px.yaml").read_text()
+# Mutation tests below change the gyro chip/bus/MCU; drop the W4-006 gyro.loop_8k /
+# gyro.loop_default_hz lines so those tests keep exercising their own rule
+# (test_loop_8k_flag covers the flag; test_all_checked_in_boards_valid the real files).
+_no_loop = lambda t: "".join(l for l in t.splitlines(keepends=True)
+                             if not l.lstrip().startswith(("loop_8k:", "loop_default_hz:")))
+KAKUTE = _no_loop(KAKUTE_FILE)
+MATEK = _no_loop(MATEK_FILE)
 
 
 def check(raw, stem="kakute_f7_hdv"):
@@ -264,6 +271,21 @@ class Schema(unittest.TestCase):
         self.bad(KAKUTE.replace(dn, "display_name: " + "x" * 201), "display_name: string too long")
         full(KAKUTE.replace(dn, "display_name: " + "x" * 200))
         self.assertEqual(full(KAKUTE.replace(dn, 'display_name: "Kakute F7"'))["display_name"], "Kakute F7")
+
+    def test_loop_8k_flag(self):
+        """W4-006: gyro.loop_8k / gyro.loop_default_hz (8 kHz MPU6000 path, default loop rate)."""
+        k, m = full(KAKUTE_FILE)["gyro"], full(MATEK_FILE, "matek_f722_px")["gyro"]
+        self.assertEqual((k["loop_8k"], k["loop_default_hz"]), (True, 4000))
+        self.assertEqual((m["loop_8k"], m["loop_default_hz"]), (True, 1000))
+        self.assertNotIn("loop_8k", full(KAKUTE)["gyro"])
+        self.bad(KAKUTE_FILE.replace("  chip: MPU6000", "  chip: BMI270"), r"gyro\.loop_8k requires gyro\.chip MPU6000")
+        self.bad(KAKUTE_FILE.replace("  spi_bus: 4", "  spi_bus: 2", 1), r"gyro\.loop_8k needs the gyro on SPI1 or SPI4")
+        self.bad(MATEK_FILE.replace("  spi_bus: 1", "  spi_bus: 3", 1), r"gyro\.loop_8k needs the gyro on SPI1 or SPI4", "matek_f722_px")
+        self.bad(KAKUTE_FILE.replace("loop_default_hz: 4000", "loop_default_hz: 8000"), r"gyro\.loop_default_hz must be 1000 or 4000")
+        self.bad(KAKUTE_FILE.replace("loop_8k: true", "loop_8k: false"), r"loop_default_hz 4000 requires gyro\.loop_8k: true")
+        self.bad(KAKUTE_FILE.replace("loop_8k: true", "loop_8k: 1"), r"gyro\.loop_8k: expected bool")
+        f405 = (ROOT / "boards/matek_f405_se.yaml").read_text().replace("  orientation:", "  loop_8k: true\n  orientation:", 1)
+        self.bad(f405, r"gyro\.loop_8k needs one of STM32F722, STM32F745", "matek_f405_se")
 
     def test_allowlists(self):
         for chip in ("MPU6000", "ICM42688", "BMI270"):

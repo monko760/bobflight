@@ -6,8 +6,14 @@ storage schema 11 (7 before the schema 8 notches, 8 before the schema 9 RPM filt
 status loop_target_hz reports the rate actually applied."""
 import os,re,subprocess,sys
 exe,board=sys.argv[1],sys.argv[2]
-FAST=board=='kakute_f7_hdv'
-DEFAULT='4000' if FAST else '1000'
+# W4-006: the 8 kHz path and default come from boards/<id>.yaml gyro.loop_8k / loop_default_hz
+# (Kakute F7 HDV: 8k, default 4000; Matek F722-PX: 8k opt-in, default 1000; others: 1000 only).
+sys.path.insert(0,os.path.join(os.path.dirname(os.path.abspath(__file__)),'..','scripts'))
+import board_def
+_root=os.path.join(os.path.dirname(os.path.abspath(__file__)),'..')
+_g=(board_def.load(os.path.join(_root,'boards',board+'.yaml')).get('gyro') or {}) if os.path.exists(os.path.join(_root,'boards',board+'.yaml')) else {}
+FAST=bool(_g.get('loop_8k'))
+DEFAULT=str(_g.get('loop_default_hz') or 1000) if FAST else '1000'
 CHANGED='8000' if FAST else '1000'
 def run(cmds,reinit=False):
     env=dict(os.environ)
@@ -27,7 +33,7 @@ got=[l for l in lines if l.startswith('loop_rate_hz=')]
 assert got==[f'loop_rate_hz={DEFAULT}']*2,(got,lines)
 assert sum(1 for l in lines if l==BAD_VALUE)==len(bad),lines
 
-# Board support: 4000/8000 need the 8 kHz MPU6000 path (kakute_f7_hdv only).
+# Board support: 4000/8000 need the 8 kHz MPU6000 path (YAML gyro.loop_8k).
 lines=run(['set loop_rate_hz 4000','set loop_rate_hz 8000','get loop_rate_hz'])
 if FAST:
     assert 'ok loop_rate_hz=4000' in lines and 'ok loop_rate_hz=8000' in lines,lines

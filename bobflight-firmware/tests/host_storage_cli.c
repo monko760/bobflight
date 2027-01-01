@@ -93,7 +93,7 @@ int main(void){
     for(unsigned i=0;(k=config_pid_profile_key_name(i))!=NULL;i++)if(!config_profile_get(1u,k,&v)||!config_profile_set(n,k,v)){fprintf(stderr,"%s refused\n",k);return 1;}
     for(unsigned i=0;(k=config_rate_profile_key_name(i))!=NULL;i++)if(!config_profile_get(1u,k,&v)||!config_profile_set(n,k,v)){fprintf(stderr,"%s refused\n",k);return 1;}
    }}
-  strcpy(board.board_id,"kakute_f7_hdv"); strcpy(board.mcu_family,"STM32F745");board.gyro_spi_bus=4;strcpy(board.gyro_chip,"MPU6000");
+  strcpy(board.board_id,"kakute_f7_hdv"); strcpy(board.mcu_family,"STM32F745");board.gyro_spi_bus=4;strcpy(board.gyro_chip,"MPU6000");board.gyro_loop_8k=true;board.loop_default_hz=4000;
   mode_config_t keep[MODE_COUNT];memcpy(keep,modes,sizeof keep);
   for(unsigned i=0;i<MODE_COUNT;i++)modes[i]=(mode_config_t){true,12,1100,2100};
   if(!loop_rate_setting_set(8000)||!config_set_motor_direction(MOTOR_DIRECTION_PROPS_IN)){fprintf(stderr,"settings refused\n");return 1;}

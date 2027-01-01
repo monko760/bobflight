@@ -42,6 +42,14 @@ bool board_ir_load_dummy(board_t *out)
     out->gyro_mosi_pin = BOARD_GENERATED_GYRO_MOSI;
     out->gyro_exti_pin = BOARD_GENERATED_GYRO_EXTI;
     strncpy(out->gyro_align, BOARD_GENERATED_GYRO_ALIGN, sizeof(out->gyro_align) - 1);
+#ifndef BOBFLIGHT_BOARD_GYRO_LOOP_8K
+#define BOBFLIGHT_BOARD_GYRO_LOOP_8K 0
+#endif
+#ifndef BOBFLIGHT_BOARD_LOOP_DEFAULT_HZ
+#define BOBFLIGHT_BOARD_LOOP_DEFAULT_HZ 0u /* 0 = 1000 (no gyro.loop_default_hz) */
+#endif
+    out->gyro_loop_8k = (BOBFLIGHT_BOARD_GYRO_LOOP_8K != 0);
+    out->loop_default_hz = BOBFLIGHT_BOARD_LOOP_DEFAULT_HZ;
 
     out->sd_spi_bus=BOARD_GENERATED_SD_SPI;
     out->sd_cs_pin=BOARD_GENERATED_SD_CS;

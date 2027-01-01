@@ -169,7 +169,7 @@ Pins are `P<port><0-15>` (e.g. `PE4`) or `absent`. Unknown keys are rejected.
 | `configurator` | `image_profile` (`main` / `f405-usb-diagnostic`), `build_label` (present ⇒ the local HEX builder offers it); diagnostic only: `artifact_name`, `mcu_display`, `support_label`, `menu_order`, `custom {mcu, flash_kib, hse_hz}` |
 | `mcu` | `target` (id in `targets/mcus`), `part`, `hse_mhz` (4..26), `flash_kib` (generated as `BOARD_GENERATED_FLASH_KIB`, checked at boot where the board has a FLASHSIZE gate; `absent` = unverified, not checked), `linker_script` (the only linker-script source: CMake and the F405 diagnostic tool read it) |
 | `usb` | `cdc`, `dm`, `dp` |
-| `gyro` | `chip`, `spi_bus`, `cs`, `exti`, `sck`, `miso`, `mosi`, `orientation` (`CW0_DEG`, `CW90_DEG`, `CW180_DEG`, `CW270_DEG`, `CW180_DEG_FLIP`) |
+| `gyro` | `chip`, `spi_bus`, `cs`, `exti`, `sck`, `miso`, `mosi`, `orientation` (`CW0_DEG`, `CW90_DEG`, `CW180_DEG`, `CW270_DEG`, `CW180_DEG_FLIP`); optional `loop_8k` (bool: 8 kHz MPU6000 path, allows `loop_rate_hz` 4000/8000; only MPU6000 on SPI1/SPI4 of an STM32F722/F745) and `loop_default_hz` (1000 or 4000; 4000 needs `loop_8k`). See [LOOP-RATE.md](LOOP-RATE.md). |
 | `baro` | `chip`, `i2c_bus`, `scl`, `sda` |
 | `nor_flash` | `spi_bus`, `cs`, `sck`, `miso`, `mosi` |
 | `sd` | `spi_bus`, `cs`, `sck`, `miso`, `mosi`, `detect` |

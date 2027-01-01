@@ -49,6 +49,8 @@ gyro:
   miso: PE5
   mosi: PE6
   orientation: CW90_DEG
+  loop_8k: true              # W4-006: 8 kHz MPU6000 path on SPI4 (unchanged behavior)
+  loop_default_hz: 4000
 baro:
   chip: BMP280
   i2c_bus: 1

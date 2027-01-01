@@ -107,7 +107,7 @@ async function main(){
   m.defaults();assert.equal(m.handle('get loop_rate_hz',false),'loop_rate_hz=4000\r\n');
   scenario='missing';assert.equal(m.handle('get loop_rate_hz',false),'unknown key\r\n');assert.equal(m.handle('set loop_rate_hz 1000',false),'unknown key\r\n');
   assert.match(m.handle('loop_rate',false),/^unknown/);assert.equal(m.handle('status',false),null);
-  assert.deepEqual(LOOP_RATE_MOCK_SCENARIOS.map(mockLoopRateBootSetting),[null,'1000','4000','4000','8000','8000','1000','4000','8000','4000','4000','4000']);
+  assert.deepEqual(LOOP_RATE_MOCK_SCENARIOS.map(mockLoopRateBootSetting),[null,'1000','4000','4000','8000','8000','1000','4000','8000','4000','4000','4000','1000']);
   assert.deepEqual(LOOP_RATE_MOCK_SCENARIOS.filter(mockLoopRateBidir),['bidir-4k','bidir-8k-capped','bidir-capture-failed','bidir-older-fc']);
   // Bidir is RAM-only: a bidir scenario reboots into its plain setting scenario.
   let b='bidir-8k-capped';const bm=new MockLoopRateSetting(()=>b);assert.equal(bm.reboot(),'8000/1');
@@ -124,6 +124,18 @@ async function main(){
   assert.equal(m.handle('set loop_rate_hz 1000',false),`ok loop_rate_hz=1000\r\n${NOTE}\r\n`);
   m.save();assert.equal(m.reboot(),null,'board stays tmotor after reboot');m.defaults();assert.equal(m.handle('get loop_rate_hz',false),'loop_rate_hz=1000\r\n');
   const r=parseLoopRateReport(m.handle('loop_rate',false));assert.equal(r.bootSettingHz,'1000');assert.equal(r.profile,'1000/1');assert.equal(r.pendingReboot,false);
+ });
+ await test('W4-006 mock Matek F722-PX: 8 kHz path, default 1000, 4000/8000 opt-in',()=>{
+  let scenario='1000/1-px';const m=new MockLoopRateSetting(()=>scenario);
+  assert.deepEqual(mockLoopRateBoard(scenario),{id:'matek_f722_px',has8k:true,defaultHz:'1000'});
+  assert.equal(m.handle('get loop_rate_hz',false),'loop_rate_hz=1000\r\n');
+  const r=parseLoopRateReport(m.handle('loop_rate',false));
+  assert.equal(r.bootSettingHz,'1000');assert.equal(r.profile,'1000/1');assert.equal(r.pendingReboot,false);
+  assert.match(m.handle('loop_rate',false),/loop_rate_pairs: 1000:1000,8000:4000,8000:8000\r\n/,'PX offers 4000 and 8000');
+  assert.equal(m.handle('set loop_rate_hz 8000',false),`ok loop_rate_hz=8000\r\n${NOTE}\r\n`);
+  assert.equal(m.handle('set loop_rate_hz 4000',false),`ok loop_rate_hz=4000\r\n${NOTE}\r\n`);
+  m.defaults();assert.equal(m.handle('get loop_rate_hz',false),'loop_rate_hz=1000\r\n','board default stays 1000');
+  m.handle('set loop_rate_hz 8000',false);m.save();assert.equal(m.reboot(),'8000/1','saved 8000 boots 8000/1');
  });
  await test('reason card: the FC token exactly as sent, unknown when missing, text only for that token',()=>{
   const rv=o=>loopRateReasonView(parseLoopRateReport(report(o)));
@@ -157,7 +169,7 @@ async function main(){
  });
  await test('real client over MockSerial: get/set/loop_rate per scenario, framed loop_rate, reboot needed',async()=>{
   const want={'1000/1':'1000','8000/2':'4000','unavailable':'4000','8000/1':'8000','8000/1-guard':'8000','1000/1-no8k':'1000',
-   'bidir-4k':'4000','bidir-8k-capped':'8000','bidir-capture-failed':'4000','bidir-older-fc':'4000','reason-missing':'4000'};
+   'bidir-4k':'4000','bidir-8k-capped':'8000','bidir-capture-failed':'4000','bidir-older-fc':'4000','reason-missing':'4000','1000/1-px':'1000'};
   for(const scenario of LOOP_RATE_MOCK_SCENARIOS){
    const client=new BobFlightCliClient(new MockTransportFactory(scenario==='missing'?undefined:{loopRateScenario:scenario}));
    await client.connect({path:'mock://bobflight',transport:'mock'});await new Promise(r=>setTimeout(r,15));
@@ -175,7 +187,7 @@ async function main(){
    assert.equal(/dshot_bidir=on/.test(await client.sendCommand('get dshot_bidir')),mockLoopRateBidir(scenario),`${scenario}: bidir state matches the fixture`);
    const set=parseLoopRateSetReply(await client.sendCommand('set loop_rate_hz 1000'),'1000');assert.deepEqual(set,{ok:true,value:'1000',rebootRequired:true});
    const after=loopRateSettingView(parseLoopRateGetReply(await client.sendCommand('get loop_rate_hz')),parseLoopRateReport(await client.sendCommand('loop_rate')),target);
-   assert.equal(after.pendingReboot,!['1000/1','1000/1-no8k'].includes(scenario));
+   assert.equal(after.pendingReboot,!['1000/1','1000/1-no8k','1000/1-px'].includes(scenario));
    if(scenario==='1000/1-no8k'){
     const no=parseLoopRateSetReply(await client.sendCommand('set loop_rate_hz 8000'),'8000');
     assert.deepEqual(no,{ok:false,reason:'unsupported-board',message:'set failed: loop_rate_hz 8000 not supported on tmotor_f7_v2 (no 8 kHz gyro path)'});

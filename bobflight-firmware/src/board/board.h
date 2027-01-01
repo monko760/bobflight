@@ -42,6 +42,8 @@ typedef struct {
     hal_pin_t gyro_sck_pin, gyro_miso_pin, gyro_mosi_pin;
     hal_pin_t gyro_exti_pin;
     char      gyro_align[16];
+    bool      gyro_loop_8k;     /* YAML gyro.loop_8k: 8 kHz MPU6000 path (4000/8000 allowed) */
+    uint32_t  loop_default_hz;  /* YAML gyro.loop_default_hz: 4000, 1000, or 0 = 1000 */
 
     /* Optional SD capability. No slot means SPI=0 and invalid pins. */
     unsigned sd_spi_bus;

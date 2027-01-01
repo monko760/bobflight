@@ -34,6 +34,8 @@ gyro:
   miso: PE5
   mosi: PE6
   orientation: CW270_DEG
+  loop_8k: true              # W4-006: 8 kHz MPU6000 path (4000/8000 loop rates)
+  loop_default_hz: 4000
 baro: absent
 nor_flash: absent
 sd:                          # SD slot, separate from gyro SPI4

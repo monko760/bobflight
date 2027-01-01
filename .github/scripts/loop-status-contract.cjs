@@ -34,6 +34,22 @@ function no8kFlow(){
  assert.ok(setBody.includes('"set failed: loop_rate_hz %lu not supported on %s (no 8 kHz gyro path)\\r\\n"'),'FW unsupported format == loopRateUnsupportedLine');
  console.log('PASS firmware tmotor_f7_v2 (no 8 kHz gyro path) -> Configurator no-8k mock: get, refused set 8000/4000, loop_rate and set 1000 byte-identical; armed/invalid lines match FW source.');
 }
+/* W4-006 "Turbo Unlock": Matek F722-PX host build vs the Configurator's "1000/1-px"
+ * mock. The PX has the 8 kHz gyro path (YAML gyro.loop_8k) with default 1000:
+ * get, loop_rate (pairs offer 4000/8000), set 8000 / 4000 / 1000 byte-identical. */
+const pxBinary=process.argv[4]?path.resolve(process.argv[4]):path.resolve(__dirname,'../../bobflight-firmware/build-contract-matek/bobflight_host');
+function pxFlow(){
+ assert.ok(fs.existsSync(pxBinary),`matek_f722_px host build missing: ${pxBinary}`);
+ const cmds=['get loop_rate_hz','loop_rate','set loop_rate_hz 8000','set loop_rate_hz 4000','set loop_rate_hz 1000','get loop_rate_hz'];
+ const r=spawnSync(pxBinary,[],{input:cmds.join('\n')+'\n',encoding:'utf8',maxBuffer:1024*1024,timeout:60000});
+ assert.equal(r.status,0,r.stdout+r.stderr);
+ const mock=new MockLoopRateSetting(()=>'1000/1-px');
+ const expected=cmds.map(c=>mock.handle(c,false)).join('');
+ assert.ok(r.stdout.includes(expected),`FW matek_f722_px replies differ from the PX mock.\n--- mock ---\n${JSON.stringify(expected)}\n--- fw ---\n${JSON.stringify(r.stdout.slice(0,1400))}`);
+ const rep=parseLoopRateReport(cmds.slice(0,2).map(c=>new MockLoopRateSetting(()=>'1000/1-px').handle(c,false))[1]);
+ assert.equal(rep.bootSettingHz,'1000','PX default stays 1000');
+ console.log('PASS firmware matek_f722_px (8 kHz path, default 1000) -> Configurator PX mock: get, loop_rate pairs 1000:1000,8000:4000,8000:8000, set 8000/4000/1000 byte-identical.');
+}
 /* Persisted loop_rate_hz over the real FW CLI: get, invalid set rejected, set 8000
  * (pending, save + reboot note), save, host warm reboot (process-local flash kept),
  * then status loop_target_hz shows the applied rate. */
@@ -121,6 +137,7 @@ setTimeout(()=>{
  assert.equal(boot.bootSettingHz,'4000');assert.equal(boot.pendingReboot,false);assert.equal(boot.reason,'setting');
  settingFlow();
  no8kFlow();
+ pxFlow();
  bidirFlow();
  console.log(`PASS firmware status -> Configurator loop-rate readout: target ${v.items[0].value}, actual ${v.items[1].value}, overruns ${v.items[2].value}. Host build, not a hardware rate claim.`);
 },20);

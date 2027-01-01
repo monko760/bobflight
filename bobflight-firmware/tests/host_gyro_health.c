@@ -42,7 +42,7 @@ static void raw(int x,int y,int z){unsigned a=0x43;int v[3]={x,y,z};for(unsigned
 static char line[128];
 static const char *status(void){if(gyro_status_lines(line,sizeof line)<0)return "overflow";return line;}
 static void fresh(const char *board_id){
- memset(regs,0,sizeof regs);broken=false;strcpy(b.board_id,board_id);strcpy(b.gyro_chip,"MPU6000");if(!strcmp(board_id,"kakute_f7_hdv"))strcpy(b.mcu_family,"STM32F745");
+ memset(regs,0,sizeof regs);broken=false;strcpy(b.board_id,board_id);strcpy(b.gyro_chip,"MPU6000");if(!strcmp(board_id,"kakute_f7_hdv"))strcpy(b.mcu_family,"STM32F745");b.gyro_loop_8k=!strcmp(board_id,"kakute_f7_hdv");
  regs[0x75]=0x68;regs[0x3a]=1;arming_init();gyro_init();raw(10,-20,30);
 }
 /* One fresh sample per ms for `ms` ms; returns false at the first failed sample. */

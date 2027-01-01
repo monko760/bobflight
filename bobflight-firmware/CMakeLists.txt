@@ -116,16 +116,22 @@ if(BOBFLIGHT_EXPECTED_MCU STREQUAL "STM32F405" AND NOT BOBFLIGHT_BOARD_SUPPORT S
 endif()
 # Optional peripherals are compiled when the board definition declares them.
 execute_process(COMMAND "${Python3_EXECUTABLE}" -c
-  "import sys; sys.path.insert(0, sys.argv[1]); import board_def; d = board_def.load(sys.argv[2]); print('1' if d.get('nor_flash') else '0'); print('1' if d.get('baro') else '0'); print('1' if d['capabilities']['motor_output'] else '0')"
+  "import sys; sys.path.insert(0, sys.argv[1]); import board_def; d = board_def.load(sys.argv[2]); print('1' if d.get('nor_flash') else '0'); print('1' if d.get('baro') else '0'); print('1' if d['capabilities']['motor_output'] else '0'); g = d.get('gyro') or {}; print('1' if g.get('loop_8k') else '0'); print(g.get('loop_default_hz') or 0)"
   "${CMAKE_SOURCE_DIR}/scripts" "${BOBFLIGHT_IR_YAML}" OUTPUT_VARIABLE _bf_periph RESULT_VARIABLE _bf_periph_rc OUTPUT_STRIP_TRAILING_WHITESPACE)
 if(NOT _bf_periph_rc EQUAL 0)
-  message(FATAL_ERROR "Cannot read nor_flash/baro/motor_output from ${BOBFLIGHT_IR_YAML}")
+  message(FATAL_ERROR "Cannot read nor_flash/baro/motor_output/loop_8k from ${BOBFLIGHT_IR_YAML}")
 endif()
 string(REPLACE "
 " ";" _bf_periph "${_bf_periph}")
 list(GET _bf_periph 0 BOBFLIGHT_BOARD_HAS_NOR)
 list(GET _bf_periph 1 BOBFLIGHT_BOARD_HAS_BARO)
 list(GET _bf_periph 2 BOBFLIGHT_BOARD_HAS_MOTOR_OUTPUT)
+list(GET _bf_periph 3 BOBFLIGHT_BOARD_GYRO_LOOP_8K)
+list(GET _bf_periph 4 BOBFLIGHT_BOARD_LOOP_DEFAULT_HZ)
+# W4-006: 8 kHz gyro path and default loop rate come from boards/<id>.yaml gyro.loop_8k /
+# gyro.loop_default_hz (validated by scripts/board_def.py); src/board/ir_load.c copies them into board_t.
+add_compile_definitions(BOBFLIGHT_BOARD_GYRO_LOOP_8K=${BOBFLIGHT_BOARD_GYRO_LOOP_8K}
+                        BOBFLIGHT_BOARD_LOOP_DEFAULT_HZ=${BOBFLIGHT_BOARD_LOOP_DEFAULT_HZ}u)
 option(BOBFLIGHT_PROVE_RESET "Reset_Handler-only forever PA2 blink (never main); diagnostic" OFF)
 option(BOBFLIGHT_BOOT_LED_DIAGNOSTICS "Blocking startup LED patterns for bring-up; leave OFF for normal boots" OFF)
 add_compile_definitions(BOBFLIGHT_BOOT_LED_DIAGNOSTICS=$<BOOL:${BOBFLIGHT_BOOT_LED_DIAGNOSTICS}>)
