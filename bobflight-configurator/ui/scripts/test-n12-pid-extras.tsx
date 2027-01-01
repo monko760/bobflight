@@ -111,7 +111,7 @@ const n12Gets = (sent: string[]) => sent.filter((c) => KEYS.some((k) => c === "g
 await test("pre-N12 firmware (N9 scope): PID extras honestly disabled, no N12 gets, PID loads", async () => {
   const r = await mount({ scope: STORAGE_SCOPE_V14_N9, values: defaults() });
   assert.ok(await waitFor(() => text().includes("Requires newer firmware with PID extras")), text());
-  assert.ok(await waitFor(() => container.findAll((e) => e.getAttribute("id") === "pid_roll_p")[0]?.value === "0.002"), "PID loaded");
+  assert.ok(await waitFor(() => container.findAll((e) => e.getAttribute("id") === "pid_roll_p")[0]?.value === "200"), "PID loaded");
   assert.equal(n12Gets(r.sent).length, 0, r.sent.join(","));
   assert.equal(r.sent.filter((c) => KEYS.some((k) => c.includes(k))).length, 0, "no N12 command at all: " + r.sent.join(","));
   assert.equal(button("Save PID extras"), undefined);
@@ -135,10 +135,10 @@ await test("PID header describes only main fields while extras have their own Sa
     assert.match(text(), /Each section with its own Save button tracks edits separately/);
     const roll = container.findAll(e => e.getAttribute("id") === "pid_roll_p")[0];
     const editRoll = (value: string) => flushSync(() => reactProps(roll).onChange({ target: { value } }));
-    editRoll("0.003");
+    editRoll("300");
     assert.match(text(), /Main PID fields edited/);
     assert.ok(!isDisabled(button("Save")!));
-    editRoll("0.002");
+    editRoll("200");
     assert.ok(isDisabled(button("Save")!));
     assert.match(text(), /Main PID fields unchanged/);
     assert.equal(field("tpa_breakpoint").value, "70");

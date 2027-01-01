@@ -114,7 +114,7 @@ async function loadPage(r: Awaited<ReturnType<typeof rig>>, p: Path) {
   await sleep(400);
   const el = container.findAll((e) => e.tagName === "INPUT" && e.getAttribute("id") === probe)[0];
   const cur = Number(el.value);
-  typeInto(probe, String(p === "rates" ? cur + 50 : p === "pid" ? +(cur + 0.001).toFixed(4) : cur === 320 ? 300 : 320));
+  typeInto(probe, String(p === "rates" ? cur + 50 : p === "pid" ? cur + 100 : cur === 320 ? 300 : 320));
   await sleep(50);
 }
 
