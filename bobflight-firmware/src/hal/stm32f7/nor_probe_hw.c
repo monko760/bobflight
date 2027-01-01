@@ -26,6 +26,10 @@ static bool nor_apb2;
 static void *storage_owner;
 static nor_probe_io_t *reserved_probe;
 static bool probe_issued;
+#if defined(BOBFLIGHT_NOR_RX_EVIDENCE) && BOBFLIGHT_NOR_RX_EVIDENCE
+static nor_f7_pair_t pair;
+static bool watching,pair_lost;
+#endif
 static struct {const board_t *b;void *ctx;bool bound,selected,active,sent,received,error;uint8_t tx,rx;uint64_t started;} hw;
 #define PIN(port,num) HAL_PIN_PACK(port##u,num##u)
 typedef struct {unsigned bus;uint8_t af;bool sck;hal_pin_t pin;} nor_af_t;
@@ -66,6 +70,13 @@ static bool nor_select_bus(unsigned bus){
 }
 static void select_chip(bool select,void *ctx){
  if(!hw.bound||ctx!=hw.ctx)return;
+#if defined(BOBFLIGHT_NOR_RX_EVIDENCE) && BOBFLIGHT_NOR_RX_EVIDENCE
+ if(watching && ctx==storage_owner){
+  if(hw.selected==select || hw.active)pair_lost=true;
+  if(select){if(!++pair.frame)pair_lost=true;pair.position=0;}
+  pair.selected=select;
+ }
+#endif
  hw.selected=select;
  hal_gpio_write(hw.b->flash_cs_pin,!select);
 }
@@ -89,6 +100,14 @@ static int poll_byte(uint8_t *rx,void *ctx){
  if(!hw.sent){if(!(sr&2u))return 0;*(volatile uint8_t *)&REGS->DR=hw.tx;hw.sent=true;return 0;}
  if(!hw.received){if(!(sr&1u))return 0;hw.rx=*(volatile uint8_t *)&REGS->DR;hw.received=true;}
  if(REGS->SR&(1u<<7))return 0;
+#if defined(BOBFLIGHT_NOR_RX_EVIDENCE) && BOBFLIGHT_NOR_RX_EVIDENCE
+ if(watching && ctx==storage_owner){
+  ++pair.completed;
+  ++pair.position;
+  if(!hw.selected || !pair.completed || !pair.position)pair_lost=true;
+  pair.tx=hw.tx;pair.rx=hw.rx;
+ }
+#endif
  *rx=hw.rx;hw.active=false;return 1;
 }
 static bool bind_nor(nor_probe_io_t *io,void *ctx){
@@ -171,3 +190,19 @@ bool nor_f7_storage_owns(void *owner,const nor_probe_io_t *io){
         io->ctx==owner&&io->select==select_chip&&io->start==start_byte&&
         io->poll==poll_byte&&io->cancel==cancel_io;
 }
+
+#if defined(BOBFLIGHT_NOR_RX_EVIDENCE) && BOBFLIGHT_NOR_RX_EVIDENCE
+bool nor_f7_storage_watch(void *owner,const nor_probe_io_t *io){
+ if(watching||!nor_f7_storage_owns(owner,io)||hw.selected||hw.active||hw.error)return false;
+ watching=true;
+ return true;
+}
+
+bool nor_f7_storage_pair(void *owner,const nor_probe_io_t *io,nor_f7_pair_t *out){
+ if(!out)return false;
+ *out=(nor_f7_pair_t){0};
+ if(!watching||!nor_f7_storage_owns(owner,io)||hw.error||pair_lost)return false;
+ *out=pair;
+ return true;
+}
+#endif
