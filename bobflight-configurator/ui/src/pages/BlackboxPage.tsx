@@ -345,7 +345,12 @@ export function BlackboxPage({ visible }: { visible: boolean }) {
               ? 'This firmware has no destination selector. SD card only. Onboard flash unavailable.'
               : dest ? <>
                 Last check · SD card {dest.sd ? 'declared' : 'not declared'} · Onboard flash {dest.state}
-                {dest.bound ? (dest.writable ? ' (write grant)' : ' (no write grant)') : ' (unavailable)'}.
+                {dest.state === 'held' && ' (occupied or unrecognized data)'}
+                {dest.state === 'full' && ' (insufficient space)'}
+                {dest.state === 'unprepared' && ' (scan required)'}{dest.bound && !dest.writable && ' (no write grant)'}.
+                {!flash && (dest.state === 'ready' && dest.active === 'none'
+                  ? ' Select Onboard flash to change destination. Starting is separate and subject to firmware checks.'
+                  : ' Flash recording unavailable.')}
                 {dest.active !== 'none' && <> Outstanding {flash ? 'flash' : 'SD'} session. Writes unconfirmed. Check again after it finishes.</>}
                 {flash && <> Sealed records {dest.count ?? 'unknown'}. {logs.available ? 'Start subject to space and firmware checks.' : 'Flash recording unavailable.'}</>}
               </> : 'Destination unknown. Onboard flash unavailable until confirmed.'}

@@ -259,6 +259,32 @@ function acknowledge() {
 }
 
 async function main() {
+  await test("SD stays selected while flash inventory and recording availability are distinguished", async () => {
+    const r = await rig(), s = locker(r);
+    for (const [mode, message] of [
+      ["held", /occupied or unrecognized data/i],
+      ["full", /insufficient space/i],
+      ["read-only", /Flash recording unavailable/],
+      ["unprepared", /scan required/i],
+      ["ready", /Select Onboard flash/],
+    ] as const) {
+      s.mode = mode;
+      await checkDestination(new RegExp("Onboard flash " + mode));
+      assert.match(storageText(), message);
+      assert.equal(s.selected, "sd");
+    }
+    assert.deepEqual(r.fw.log.filter(x => x.startsWith("blackbox ") && x !== "blackbox status"),
+      Array(5).fill("blackbox destination"));
+    s.mode = "held";
+    await checkDestination(/Onboard flash held/);
+    selectMedium("nor");
+    assert.ok(await waitFor(() => /Sealed records 1/.test(storageText())));
+    assert.ok(isDisabled(container.findAll(e => e.tagName === "INPUT" && e.getAttribute("type") === "checkbox")[0]));
+    assert.ok(isDisabled(button("Start onboard recording")));
+    assert.ok(!isDisabled(button("Download flash record")));
+    assert.ok(!r.fw.log.includes("blackbox start"));
+    await r.done();
+  });
   await test("SD unsupported remains explicit. Active recorder keeps Stop and disconnect clears the menu", async () => {
     const r = await rig({ blackboxStatus: "blackbox unavailable: unsupported SD backend\r\nblackbox_end: 1\r\n" });
     assert.match(shown("bb-availability") || "", /SD recording is unsupported/);
