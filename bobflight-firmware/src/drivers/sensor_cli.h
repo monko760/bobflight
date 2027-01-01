@@ -41,7 +41,7 @@ static void cmd_sensors(bool details)
     if(n<0 || (size_t)n>=sizeof(buf)){cli_write_str("sensor response failed: overflow\r\n");return;}
     cli_write_str(buf);
     n=snprintf(buf,sizeof(buf),"calibration_api: 2\r\ncal_accel_level_supported: %s\r\ngyro_bias_applied: %s\r\naccel_raw_frame: aligned-pre-correction\r\n",
-        d->config_ok && d->chip && !strcmp(d->chip,"MPU6K-class")?"yes":"no",c.gyro_bias_valid?"yes":"no");
+        d->config_ok && d->chip && strcmp(d->chip,"unavailable")?"yes":"no",c.gyro_bias_valid?"yes":"no");
     if(n<0 || (size_t)n>=sizeof(buf)){cli_write_str("sensor response failed: overflow\r\n");return;}
     cli_write_str(buf);
     const bf_config_t *cfg=config_get();const float *active=config_board_alignment_active();
@@ -53,7 +53,7 @@ static void cmd_sensors(bool details)
     if(details) {
         n=snprintf(buf,sizeof(buf),"accel_counts: %d %d %d\r\naccel_counts_frame: sensor\r\naccel_counts_per_g: %u\r\n",
             (int)d->accel_counts[0],(int)d->accel_counts[1],(int)d->accel_counts[2],
-            d->chip && !strcmp(d->chip,"MPU6K-class")?4096u:0u);
+            d->config_ok && d->chip && strcmp(d->chip,"unavailable")?4096u:0u);
         if(n<0 || (size_t)n>=sizeof(buf)){cli_write_str("sensor response failed: overflow\r\n");return;}
         cli_write_str(buf);
         n=snprintf(buf,sizeof(buf),"sensor_chip: %s\r\nmpu_gyro_config: 0x%02x\r\nmpu_accel_config: 0x%02x\r\n"
@@ -87,6 +87,10 @@ static void cmd_sensors(bool details)
             cli_write_str(buf);
         }
     }
+    /* Additive W4-001 field: detected gyro type. */
+    n=snprintf(buf,sizeof(buf),"gyro_type: %s\r\n",gyro_type_name());
+    if(n<0 || (size_t)n>=sizeof(buf)){cli_write_str("sensor response failed: overflow\r\n");return;}
+    cli_write_str(buf);
     cli_write_str(details?"calibration_end: 1\r\n":"sensors_end: 1\r\n");
 }
 static bool calibration_allowed(void)

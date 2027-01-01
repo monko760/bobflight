@@ -138,6 +138,9 @@ typedef void (*gyro_post_filter_fn)(float v[3], float dt);
 void gyro_set_post_filter(gyro_post_filter_fn fn);
 /** "dummy" | "no-cs" | "no-spi" | "unbound" | "bf-derived" | "ok" */
 const char *gyro_bind_state(void);
+/** Detected gyro: "MPU6000" | "BMI270" | "ICM42688" | "unknown" (not detected,
+ * not configured, or unhealthy). Reported as the additive gyro_type line. */
+const char *gyro_type_name(void);
 
 #if BOBFLIGHT_HOST
 /** Force last sample + healthy for cascade/PID host tests. Cleared by gyro_init(). */

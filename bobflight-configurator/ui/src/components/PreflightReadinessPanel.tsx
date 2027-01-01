@@ -10,6 +10,8 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import {
   evaluatePreflightReadiness,
+  parseStatus,
+  PREFLIGHT_BENCH_ARM_NOTE,
   scopeHasMotorOutputLimit,
   type BobFlightHost,
   type CliCommand,
@@ -48,7 +50,7 @@ function Badge({ status }: { status: PreflightStatus }) {
 }
 
 export function PreflightReadinessPanel({ host, connected, settingsActivity, postFlashGate = false }: PreflightReadinessPanelProps) {
-  const [report, setReport] = useState<PreflightReadinessReport | null>(null);
+  const [report, setReport] = useState<(PreflightReadinessReport & { legacyBench: boolean }) | null>(null);
   const [busy, setBusy] = useState(false);
   const [live, setLive] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -95,7 +97,10 @@ export function PreflightReadinessPanel({ host, connected, settingsActivity, pos
       }
       setReadActivity(started);
       setLive(liveAtStart);
-      setReport(evaluatePreflightReadiness(input));
+      setReport({
+        ...evaluatePreflightReadiness(input),
+        legacyBench: parseStatus(input.status ?? "").flight_mode === "bench-only",
+      });
       setReadAt(new Date().toLocaleTimeString());
       // A row can use fallback fields even when its dedicated report failed.
       const labels: Record<keyof PreflightReadinessInput, string> = {
@@ -160,6 +165,9 @@ export function PreflightReadinessPanel({ host, connected, settingsActivity, pos
             >
               {!live && <strong>Demo or unverified connection · </strong>}
               {historical && <strong>Historical snapshot · Select Refresh after the settings operation. </strong>}
+              {report.legacyBench && (
+                <div className="fail">Legacy firmware restriction · This snapshot reports bench-only. Results cover individual checks only.</div>
+              )}
               <strong>{incomplete ? "INCOMPLETE" : STATUS_LABEL[displayedStatus]}</strong>{!historical && <> · {report.counts.pass} pass, {report.counts.warn} warn,{" "}
               {report.counts.fail} failed, {report.counts.unknown} unknown</>}
               {error && <div className="fail">{error}</div>}
@@ -178,8 +186,12 @@ export function PreflightReadinessPanel({ host, connected, settingsActivity, pos
                   <Badge status={c.status} />
                   <div>
                     <strong>{c.label}</strong>
-                    <div>{c.summary}</div>
-                    {c.detail && <div className="muted">{c.detail}</div>}
+                    <div>{report.legacyBench && c.id === "arming_blockers" && c.status === "pass"
+                      ? "Reported inputs passed. The bench-only firmware restriction remains separate from live arm state."
+                      : c.summary}</div>
+                    {c.detail && !(report.legacyBench && c.detail === PREFLIGHT_BENCH_ARM_NOTE) && (
+                      <div className="muted">{c.detail}</div>
+                    )}
                     {c.tabHint && (c.status === "warn" || c.status === "fail" || c.status === "unknown") && (
                       <div className="muted" data-testid={`preflight-hint-${c.id}`}>Where: {c.tabHint}</div>
                     )}
