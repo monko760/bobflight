@@ -1,6 +1,7 @@
-/* SPDX-License-Identifier: Apache-2.0. F7 SPI read-only flash discovery.
+/* SPDX-License-Identifier: Apache-2.0. Dedicated F7 SPI NOR binding. Discovery remains read-only.
  * Peripheral facts: ST RM0431. Board pins come from owned board IR. */
 #include "hal/nor_probe_hw.h"
+#include "hal/nor_storage.h"
 #include "board/board.h"
 #include "hal_f7_priv.h"
 #include <string.h>
@@ -20,7 +21,12 @@ static uint32_t nor_bit;
 static bool nor_apb2;
 #define REGS nor_regs
 #define CLOCK_EN (*nor_clock_en)
-static struct {const board_t *b;bool bound,active,sent,received,error;uint8_t tx,rx;uint64_t started;} hw;
+/* Only the serialized foreground owner binds. Passive clients have NULL
+ * context. Once storage takes over, stale passive callbacks are inert. */
+static void *storage_owner;
+static nor_probe_io_t *reserved_probe;
+static bool probe_issued;
+static struct {const board_t *b;void *ctx;bool bound,selected,active,sent,received,error;uint8_t tx,rx;uint64_t started;} hw;
 #define PIN(port,num) HAL_PIN_PACK(port##u,num##u)
 typedef struct {unsigned bus;uint8_t af;bool sck;hal_pin_t pin;} nor_af_t;
 /* Implemented SPI signal routes (ST DS11853 F722 / DS10916 F745 alternate function tables).
@@ -58,22 +64,34 @@ static bool nor_select_bus(unsigned bus){
 #endif
  nor_bit=1u<<bit;nor_apb2=apb2;return true;
 }
-static void select_chip(bool select,void *ctx){(void)ctx;if(hw.bound)hal_gpio_write(hw.b->flash_cs_pin,!select);}
-static void cancel_io(void *ctx){(void)ctx;if(!hw.bound)return;hal_gpio_write(hw.b->flash_cs_pin,true);REGS->CR1=0;hw.bound=false;hw.active=false;hw.error=false;}
+static void select_chip(bool select,void *ctx){
+ if(!hw.bound||ctx!=hw.ctx)return;
+ hw.selected=select;
+ hal_gpio_write(hw.b->flash_cs_pin,!select);
+}
+static void cancel_io(void *ctx){
+ if(!hw.bound||ctx!=hw.ctx)return;
+ if(!ctx||hw.selected)select_chip(false,ctx);
+ REGS->CR1=0;hw.bound=false;hw.active=false;hw.error=false;
+}
 static void start_byte(uint8_t tx,void *ctx){
- (void)ctx;if(!hw.bound||hw.active){hw.error=true;return;}
+ if(ctx!=hw.ctx)return;
+ if(!hw.bound||hw.active){hw.error=true;return;}
  hw.active=true;hw.tx=tx;hw.sent=hw.received=false;hw.started=hal_micros();
 }
 static int poll_byte(uint8_t *rx,void *ctx){
- (void)ctx;if(!rx||!hw.bound||hw.error||!hw.active)return -1;
+ if(ctx!=hw.ctx||!rx||!hw.bound||hw.error||!hw.active)return -1;
  uint64_t now=hal_micros();if(now<hw.started||now-hw.started>=2000u){hw.error=true;return -1;}
  uint32_t sr=REGS->SR;if(sr&((1u<<5)|(1u<<6)|(1u<<8))){hw.error=true;return -1;}
+ /* A stale RX byte or a busy bus before the next storage byte makes
+  * the reply ambiguous. Do not treat it as valid data or blank space. */
+ if(ctx&&!hw.sent&&(sr&(1u|128u))){hw.error=true;return -1;}
  if(!hw.sent){if(!(sr&2u))return 0;*(volatile uint8_t *)&REGS->DR=hw.tx;hw.sent=true;return 0;}
  if(!hw.received){if(!(sr&1u))return 0;hw.rx=*(volatile uint8_t *)&REGS->DR;hw.received=true;}
  if(REGS->SR&(1u<<7))return 0;
  *rx=hw.rx;hw.active=false;return 1;
 }
-bool nor_probe_hw_bind(nor_probe_io_t *io){
+static bool bind_nor(nor_probe_io_t *io,void *ctx){
  if(!io)return false;
  *io=(nor_probe_io_t){0};const board_t *b=board_get();
  unsigned bus=b?b->flash_spi_bus:0u;uint8_t af_sck=0,af_miso=0,af_mosi=0;
@@ -92,7 +110,7 @@ bool nor_probe_hw_bind(nor_probe_io_t *io){
 #endif
  unsigned br=0;while(hz>500000u&&br<7u){hz/=2u;br++;}
  if(!hz||hz>500000u)return false;
- memset(&hw,0,sizeof hw);hw.b=b;hw.bound=true;
+ memset(&hw,0,sizeof hw);hw.b=b;hw.ctx=ctx;hw.bound=true;
  hal_gpio_cfg_t input={HAL_GPIO_IN,HAL_GPIO_PULL_UP,HAL_GPIO_SPEED_MED,0};
  hal_gpio_cfg_t output={HAL_GPIO_OUT,HAL_GPIO_PULL_UP,HAL_GPIO_SPEED_MED,0};
  hal_gpio_cfg_t af={HAL_GPIO_AF,HAL_GPIO_PULL_NONE,HAL_GPIO_SPEED_MED,5};
@@ -107,8 +125,49 @@ bool nor_probe_hw_bind(nor_probe_io_t *io){
  af.af=af_sck;bool pins_ok=hal_gpio_configure(b->flash_sck_pin,&af);
  af.af=af_miso;pins_ok=hal_gpio_configure(b->flash_miso_pin,&af)&&pins_ok;
  af.af=af_mosi;pins_ok=hal_gpio_configure(b->flash_mosi_pin,&af)&&pins_ok;
- if(!pins_ok){cancel_io(NULL);return false;}
+ if(!pins_ok){cancel_io(ctx);return false;}
  REGS->CR2=(7u<<8)|(1u<<12); /* 8-bit transfers, quarter FIFO threshold */
  REGS->CR1=(1u<<2)|(br<<3)|(1u<<8)|(1u<<9)|(1u<<6); /* mode0, software NSS */
- *io=(nor_probe_io_t){select_chip,start_byte,poll_byte,cancel_io,NULL};return true;
+ *io=(nor_probe_io_t){select_chip,start_byte,poll_byte,cancel_io,ctx};return true;
+}
+
+bool nor_f7_storage_reserve(void *owner,nor_probe_io_t *discovery){
+ if(!owner||!discovery||owner==discovery||storage_owner||hw.bound)return false;
+ storage_owner=owner;
+ reserved_probe=discovery;
+ probe_issued=false;
+ return true;
+}
+
+bool nor_probe_hw_bind(nor_probe_io_t *io){
+ if(!storage_owner)return bind_nor(io,NULL);
+ if(hw.bound)return false;
+ if(!reserved_probe||io!=reserved_probe||probe_issued)return false;
+ probe_issued=true;
+ return bind_nor(io,reserved_probe);
+}
+
+/* Only an unsuccessful discovery can release the reservation. Never
+ * hand back a storage binding where bus or chip state may be uncertain. */
+void nor_f7_storage_abandon_probe(void *owner){
+ if(owner&&storage_owner==owner&&reserved_probe&&!hw.bound){
+  reserved_probe=NULL;
+  storage_owner=NULL;
+ }
+}
+
+bool nor_f7_storage_claim(void *owner,const nor_probe_io_t *retired,nor_probe_io_t *out){
+ if(!owner||owner!=storage_owner||hw.bound||!probe_issued||!retired||
+    retired!=reserved_probe||hw.ctx!=reserved_probe||!out||out==retired||retired->ctx!=reserved_probe||
+    retired->select!=select_chip||retired->start!=start_byte||
+    retired->poll!=poll_byte||retired->cancel!=cancel_io)return false;
+ if(!bind_nor(out,owner))return false;
+ reserved_probe=NULL;
+ return true;
+}
+
+bool nor_f7_storage_owns(void *owner,const nor_probe_io_t *io){
+ return owner&&owner==storage_owner&&!reserved_probe&&hw.bound&&hw.ctx==owner&&io&&
+        io->ctx==owner&&io->select==select_chip&&io->start==start_byte&&
+        io->poll==poll_byte&&io->cancel==cancel_io;
 }

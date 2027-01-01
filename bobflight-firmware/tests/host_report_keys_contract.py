@@ -81,6 +81,16 @@ def s3_expected_status(golden):
     print('NOTE status: expected = b77b845 keys + S3 gyro_health, gyro_sat_count right after gyro_ok')
     return dict(golden, status=keys[:i] + S3_GYRO_STATUS_KEYS + keys[i:])
 
+# W4-001 (additive): status gains exactly one key, gyro_type, immediately
+# after gyro_bind (MPU6000 | BMI270 | ICM42688 | unknown).
+def w4_expected_status(golden):
+    keys = golden['status']
+    assert keys.count('gyro_bind') == 1, keys
+    assert 'gyro_type' not in keys, 'golden already has gyro_type'
+    i = keys.index('gyro_bind') + 1
+    print('NOTE status: expected also has W4-001 gyro_type right after gyro_bind')
+    return dict(golden, status=keys[:i] + ['gyro_type'] + keys[i:])
+
 # N2 (feat/arm-gate-elrs-rfmode, frozen by the Config Lead): `status` gains
 # exactly one key, arm_cli, immediately after arm (value pinned byte for byte
 # by host_report_bytes_contract.py: `arm_cli: check`).
@@ -139,7 +149,7 @@ def main():
     golden = n9_expected_receiver(s2_expected_receiver(golden))
     golden = expected_loop_pairs(golden)
     got = capture(exe)
-    golden = f2_expected_status(n2_expected_status(s3_expected_status(golden)))
+    golden = w4_expected_status(f2_expected_status(n2_expected_status(s3_expected_status(golden))))
     notes = []
     for r in REPORTS:
         if golden[r] is None:

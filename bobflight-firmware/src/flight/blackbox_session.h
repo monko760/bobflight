@@ -29,7 +29,18 @@ _Static_assert(BB_SESSION_PACKET_BYTES < 65536u / 4u, "ring must hold several wo
 #define BB_RATE_REASON_DEFAULT "default"
 #define BB_RATE_REASON_CARD_SLOW "auto-lowered-card-slow"
 typedef enum {BBS_IDLE,BBS_PREPARING,BBS_HEADER,BBS_RECORDING,BBS_DRAINING,BBS_CLOSING,BBS_DONE,BBS_ERROR} bb_session_phase_t;
+/* Optional non-FAT storage contract. The owner pins this interface until
+ * close or failure drain. The existing SD entry point needs no registration. */
+typedef struct bb_session bb_session_t;
 typedef struct {
+ void *ctx;
+ bool (*start)(void *,bb_session_t *,uint64_t);
+ void (*poll)(void *,uint64_t);
+ bool (*write)(void *,const uint8_t *,uint16_t,uint64_t);
+ bool (*rewrite)(void *,const uint8_t *,uint64_t);
+ bool (*close)(void *,uint64_t);
+} bb_session_sink_t;
+struct bb_session {
  bb_session_phase_t phase;fatlog_t file;const char *reason;
  uint64_t started_us;uint32_t sample_hz,frames;
  uint32_t requested_hz,header_hz,rate_lowerings;const char *rate_reason;
@@ -41,7 +52,9 @@ typedef struct {
  size_t ring_head,ring_tail,ring_count,ring_peak;
  uint64_t window_start_us;uint32_t window_lost0,window_attempted0,settle_windows;
  uint64_t recording_started_us; /* capture start (BBS_RECORDING), for blackbox_logged_hz */
-} bb_session_t;
+ const bb_session_sink_t *sink;
+};
+bool bb_session_start_sink(bb_session_t *,const bb_session_sink_t *,const blackbox_metadata_t *,uint64_t);
 bool bb_session_start(bb_session_t *s,const fatlog_io_t *io,const blackbox_metadata_t *metadata,uint64_t now);
 void bb_session_poll(bb_session_t *s,uint64_t now);
 void bb_session_stop(bb_session_t *s);

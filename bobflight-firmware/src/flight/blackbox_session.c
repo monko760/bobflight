@@ -42,17 +42,27 @@ static void ring_get(bb_session_t *s,uint8_t *dst,size_t n){
 static uint32_t tail_hash(const char *h,size_t len){
  uint32_t v=2166136261u;for(size_t i=FATLOG_SECTOR_SIZE;i<len;i++){v^=(uint8_t)h[i];v*=16777619u;}return v;
 }
-bool bb_session_start(bb_session_t *s,const fatlog_io_t *io,const blackbox_metadata_t *m,uint64_t now){
- if(!s||!io||!m||bb_session_busy(s)||recorder_active())return false;
- recorder_reset();memset(s,0,sizeof *s);s->reason="preparing";s->started_us=now;
+static bool start_file(bb_session_t *s,const fatlog_io_t *io,const bb_session_sink_t *sink,const blackbox_metadata_t *m,uint64_t now){
+ if(!s||(!io&&!sink)||!m||bb_session_busy(s)||recorder_active())return false;
+ recorder_reset();memset(s,0,sizeof *s);s->sink=sink;s->reason="preparing";s->started_us=now;
  s->meta=*m;s->meta.delta_frames=true;if(!s->meta.requested_hz)s->meta.requested_hz=m->sample_hz;if(!s->meta.rate_reason)s->meta.rate_reason=BB_RATE_REASON_DEFAULT;
  s->sample_hz=s->header_hz=m->sample_hz;s->requested_hz=s->meta.requested_hz;s->rate_reason=s->meta.rate_reason;
  s->header_len=blackbox_header(s->header,sizeof s->header,&s->meta);
  if(!s->header_len||s->header_len>BB_SESSION_RING_BYTES){fail(s,"invalid-log-metadata");return false;}
  s->header_tail_hash=tail_hash(s->header,s->header_len);
  ring_put(s,(const uint8_t *)s->header,s->header_len);
- if(!fatlog_start(&s->file,io,now)){filesystem_fail(s,"filesystem-start-refused");return false;}
+ if(!(sink?sink->start(sink->ctx,s,now):fatlog_start(&s->file,io,now))){filesystem_fail(s,"filesystem-start-refused");return false;}
  s->phase=BBS_PREPARING;return true;
+}
+bool bb_session_start(bb_session_t *s,const fatlog_io_t *io,const blackbox_metadata_t *m,uint64_t now){
+ return start_file(s,io,NULL,m,now);
+}
+bool bb_session_start_sink(bb_session_t *s,const bb_session_sink_t *sink,const blackbox_metadata_t *m,uint64_t now){
+ if(!sink||!sink->ctx||!sink->start||!sink->poll||!sink->write||!sink->rewrite||!sink->close)return false;
+ return start_file(s,NULL,sink,m,now);
+}
+static bool write_sector_to_file(bb_session_t *s,uint16_t used,uint64_t now){
+ return s->sink?s->sink->write(s->sink->ctx,s->sector,used,now):fatlog_write(&s->file,s->sector,used,now);
 }
 void bb_session_stop(bb_session_t *s){
  if(!bb_session_busy(s))return;
@@ -100,7 +110,7 @@ static bool header_patch(bb_session_t *s,uint64_t now){
   * closes normally and status keeps reporting the true effective rate. */
  if(len!=s->header_len||len<FATLOG_SECTOR_SIZE||tail_hash(s->header,len)!=s->header_tail_hash)return false;
  memcpy(s->sector,s->header,FATLOG_SECTOR_SIZE);
- if(!fatlog_rewrite_first_sector(&s->file,s->sector,now))return false;
+ if(!(s->sink?s->sink->rewrite(s->sink->ctx,s->sector,now):fatlog_rewrite_first_sector(&s->file,s->sector,now)))return false;
  s->header_hz=s->sample_hz;return true;
 }
 void bb_session_poll(bb_session_t *s,uint64_t now){
@@ -110,7 +120,7 @@ void bb_session_poll(bb_session_t *s,uint64_t now){
  if(s->phase==BBS_RECORDING&&!s->stop_requested&&(!recorder_active()||now-s->started_us>=600000000u||s->file.bytes_written>=32u*1024u*1024u)){
   s->stop_requested=true;s->reason=recorder_active()?"session-limit":"capture-stopped";bb_capture_end();
  }
- fatlog_poll(&s->file,now);
+ if(s->sink)s->sink->poll(s->sink->ctx,now);else fatlog_poll(&s->file,now);
  if(s->file.phase==FATLOG_ERROR){filesystem_fail(s,"filesystem-io-error");return;}
  if(s->phase==BBS_CLOSING){if(s->file.phase==FATLOG_DONE)s->phase=BBS_DONE;return;}
  if(s->phase==BBS_RECORDING&&!s->stop_requested)rate_policy(s,now);
@@ -131,17 +141,17 @@ void bb_session_poll(bb_session_t *s,uint64_t now){
  }
  if(s->ring_count>=FATLOG_SECTOR_SIZE){
   ring_get(s,s->sector,FATLOG_SECTOR_SIZE);
-  if(!fatlog_write(&s->file,s->sector,FATLOG_SECTOR_SIZE,now))fail(s,"sector-write-refused");
+  if(!write_sector_to_file(s,FATLOG_SECTOR_SIZE,now))fail(s,"sector-write-refused");
   return;
  }
  if(!s->end_created)return;
  if(s->ring_count){
   size_t used=s->ring_count;ring_get(s,s->sector,used);memset(s->sector+used,0,FATLOG_SECTOR_SIZE-used);
-  if(!fatlog_write(&s->file,s->sector,(uint16_t)used,now))fail(s,"final-sector-refused");
+  if(!write_sector_to_file(s,(uint16_t)used,now))fail(s,"final-sector-refused");
   return;
  }
  if(header_patch(s,now))return;
  if(s->file.phase==FATLOG_ERROR){filesystem_fail(s,"filesystem-io-error");return;}
- if(!fatlog_close(&s->file,now)){filesystem_fail(s,"close-refused");return;}
+ if(!(s->sink?s->sink->close(s->sink->ctx,now):fatlog_close(&s->file,now))){filesystem_fail(s,"close-refused");return;}
  s->phase=BBS_CLOSING;
 }

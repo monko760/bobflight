@@ -17,6 +17,8 @@
 #      motors PB6, PB7, PB0, PB1)
 # No GPL source text is included.
 # Gyro: ICM42688 on SPI1 (PA5/PA6/PA7, CS PA4), interrupt PC4, alignment CW90_DEG.
+#   Note: since W4-001 the ICM-42688-P driver fully configures the chip and feeds samples and
+#   calibration. Not run on real hardware; not hardware-qualified.
 # baro: absent (DPS310; the barometer driver supports BMP280 only).
 # sd: MicroSD on SPI3 (PB3/PB4/PB5, CS PC14); card detect pin not stated -> absent.
 # motors: S1 PB6 TIM4_CH1, S2 PB7 TIM4_CH2, S3 PB0 TIM3_CH3, S4 PB1 TIM3_CH4 (INAV timer map).

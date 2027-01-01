@@ -19,6 +19,7 @@ import { TimingSnapshot } from "../setup/TimingSnapshot";
 import { Clockwork } from "../setup/Clockwork";
 import { LoopRateReasonCard } from "../setup/LoopRateReasonCard";
 import { GyroHealthCards, GyroHealthNote } from "../setup/GyroHealthCards";
+import { parseGyroType } from "../sensors/gyroType";
 import {
   LOOP_RATE_SAVED_MESSAGE,
   LOOP_RATE_SETTING_EMPTY,
@@ -301,6 +302,13 @@ function SetupOverview({openStorage}: {openStorage: () => void}) {
                 </div>
                 {/* Gyro sanity readout next to the gyro rows (live Setup poll). */}
                 {key === "gyro_bind" && <GyroHealthCards raw={connected ? loopPoll.raw : null} stale={stale} />}
+                {/* W4-001: detected gyro type from the additive status gyro_type line (display only). */}
+                {key === "gyro_bind" && (
+                  <div className="status-card">
+                    <div className="k">gyro_type</div>
+                    <div className="v" data-gyro-type="setup">{!connected || loopPoll.raw === null ? "unknown" : stale ? "unknown (stale report)" : parseGyroType(loopPoll.raw)}</div>
+                  </div>
+                )}
               </Fragment>
             );
           })}

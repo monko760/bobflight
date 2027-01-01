@@ -473,6 +473,8 @@ jobs:
         run: npm --prefix ui run test:setup-poll
       - name: Setup gyro sanity cards (gyro_health / gyro_sat_count verbatim, mocks, live re-read) render tests
         run: npm --prefix ui run test:gyro-health
+      - name: Gyro type display (W4-001 parser + Sensors/Setup render)
+        run: npm --prefix ui run test:gyro-type
       - name: Gyro notch parsers, write plan, SETTINGS_KEYS and five mock scenarios
         run: npm --prefix protocol run test:gyro-notch
       - name: Filters tab gyro notch controller (mocks, write plan, refused set, reload guard) tests

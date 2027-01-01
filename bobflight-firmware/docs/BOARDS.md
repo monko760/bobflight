@@ -149,6 +149,11 @@ header edits. Each is an STM32F405 `main` image (`cmake/stm32f405.ld`, 1024 KiB,
 with settings in sectors 1 and 2 and a `BFBID01` stamp. Citations are in each YAML header.
 They are development boards with motor output enabled; none has run on real hardware.
 
+W4-001: `speedybee_f405_v3` (BMI270) and `speedybee_f405_v4` (ICM-42688-P) now get a full
+gyro init (including the BMI270 configuration-file upload), fresh `sample_seq` and
+calibration, so they can become arm-ready in host tests. Neither board has run on real
+hardware; neither is hardware-qualified. See `docs/GYRO-BMI270-ICM42688.md`.
+
 ## Schema (schema_version 1)
 
 Every top-level key is required; optional blocks are written as `absent`, never omitted.

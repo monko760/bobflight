@@ -121,6 +121,7 @@ async function rig(fwOpts: MockSdFirmwareOptions = {}, readTimeoutMs = 4000, gat
   let pendingSave: Promise<void> = Promise.resolve();
   const host = {
     getConnectionStatus: () => client.getConnectionStatus(),
+    onStatus: client.onStatus.bind(client),
     sendCommand: (cmd: CliCommand) => {
       const run = () => gate.run(() => client.sendCommand(cmd));
       return isStorageCommand(cmd) ? storage.track(run) : run();
@@ -177,7 +178,218 @@ const readsOf = (r: Rig, lba: number, since = 0) => r.fw.log.slice(since).filter
 let passed = 0;
 async function test(name: string, fn: () => Promise<void>) { await fn(); passed++; console.log(`PASS ${name}`); }
 
+// Destination API v1 over the same in-memory CLI client and command gate as SD.
+// Independent zlib CRC32 vectors for ABC, DEF and LL02 + LE32(1) + LE32(6) + ABCDEF.
+function locker(r: Rig) {
+  const state = { selected: "sd", active: "none", mode: "unprepared", fault: "", hold: false,
+    token: 17, release: () => {}, pending: true };
+  const fallback = r.fw.handle.bind(r.fw);
+  const end = "\r\nblackbox_end: 1\r\n";
+  const refused = "blackbox refused: invalid, unavailable, unsafe or busy log request" + end;
+  function report() {
+    const bound = !["unbound", "unavailable"].includes(state.mode);
+    const prepared = bound && !["unprepared", "scanning"].includes(state.mode);
+    return ["blackbox_dest_api: 1", "blackbox_selected: " + state.selected,
+      "blackbox_destination_active: " + state.active, "blackbox_sd_declared: yes",
+      "blackbox_nor_bound: " + (bound ? "yes" : "no"),
+      "blackbox_nor_write_grant: " + (bound && state.mode !== "read-only" ? "yes" : "no"),
+      "blackbox_nor_state: " + state.mode, "blackbox_nor_records: " + (prepared ? 1 : "unknown"),
+      "blackbox_nor_region_bytes: " + (bound ? 8192 : 0)].join("\r\n") + end;
+  }
+  function data(kind: string, offset: number, tail = "") {
+    return "blackbox_data_api: 1\r\nblackbox_data_state: " + kind + "\r\nblackbox_token: " + state.token +
+      "\r\nblackbox_record: 1\r\nblackbox_offset: " + offset + tail + end;
+  }
+  r.fw.handle = (line, emit) => {
+    if (!/^blackbox (destination|nor |start)/.test(line)) return fallback(line, emit);
+    r.fw.log.push(line);
+    const fault = state.fault;
+    if (line === "blackbox start") {
+      state.active = state.selected; state.mode = "file";
+      return emit(RECORDING_STATUS.replace("BFL00004.BBL", ""));
+    }
+    if (line === "blackbox destination") return emit(fault === "old" ? "unknown — try help\r\n" :
+      fault === "bad" ? report().replace("api: 1", "api: 9") : report());
+    if (line.startsWith("blackbox destination ")) {
+      if (fault === "refuse") return emit(refused);
+      state.selected = line.split(" ")[2]; return emit(report());
+    }
+    if (line === "blackbox nor prepare") {
+      state.mode = "scanning"; emit(report()); state.mode = "ready"; return;
+    }
+    if (line === "blackbox nor cancel") return emit("blackbox_data_state: discarded" + end);
+    if (line === "blackbox nor open 1") return emit(data("pending", 0));
+    if (line === "blackbox nor next " + state.token + " 0") {
+      if (state.pending) { state.pending = false; return emit(data("pending", 0)); }
+      return emit(data("provisional", 0, "\r\nblackbox_length: 3\r\nblackbox_data_crc32: A3830348\r\nblackbox_data_hex: 414243"));
+    }
+    if (line === "blackbox nor next " + state.token + " 3") {
+      if (fault === "interrupted") return emit(refused);
+      return emit(data("provisional", 3, "\r\nblackbox_length: 3\r\nblackbox_data_crc32: 9A63A3EB\r\nblackbox_data_hex: 444546")
+        .replace("444546", fault === "chunk" ? "444547" : "444546"));
+    }
+    if (line === "blackbox nor next " + state.token + " 6") {
+      if (fault === "revoked") state.mode = "unavailable";
+      const reply = data("verified", 6, "\r\nblackbox_record_crc32: 06AD50DA")
+        .replace("06AD50DA", fault === "crc" ? "06AD50DB" : "06AD50DA")
+        .replace("token: 17", fault === "token" ? "token: 18" : "token: 17")
+        .replace("record: 1", fault === "record" ? "record: 2" : "record: 1")
+        .replace("offset: 6", fault === "length" ? "offset: 5" : "offset: 6");
+      if (state.hold) { state.release = () => emit(reply); return; }
+      return emit(reply);
+    }
+    emit(refused);
+  };
+  return state;
+}
+const medium = () => byTestId("bb-medium")!;
+const storageText = () => shown("bb-medium-status") || "";
+function selectMedium(value: string) {
+  assert.ok(!isDisabled(medium()));
+  flushSync(() => reactProps(medium()).onChange({ currentTarget: { value } }));
+}
+async function checkDestination(expected: RegExp) {
+  click("Check destinations");
+  assert.ok(await waitFor(() => expected.test(storageText())), storageText() + shown("bb-storage-result"));
+}
+function acknowledge() {
+  const input = container.findAll(e => e.tagName === "INPUT" && e.getAttribute("type") === "checkbox")[0];
+  assert.ok(input && !isDisabled(input));
+  flushSync(() => reactProps(input).onChange({ target: { checked: true } }));
+}
+
 async function main() {
+  await test("SD unsupported remains explicit. Active recorder keeps Stop and disconnect clears the menu", async () => {
+    const r = await rig({ blackboxStatus: "blackbox unavailable: unsupported SD backend\r\nblackbox_end: 1\r\n" });
+    assert.match(shown("bb-availability") || "", /SD recording is unsupported/);
+    assert.ok(isDisabled(button("Start onboard recording")));
+    assert.ok(r.fw.log.every(x => x === "blackbox status" || x === "status"));
+    const s = locker(r);
+    s.selected = s.active = "nor"; s.mode = "unavailable";
+    r.fw.blackboxStatus = RECORDING_STATUS.replace("BFL00004.BBL", "");
+    assert.ok(await waitFor(() => !isDisabled(button("Stop recording"))));
+    await checkDestination(/Outstanding flash session/);
+    assert.ok(!isDisabled(button("Stop recording")));
+    assert.ok(isDisabled(medium()));
+    await r.client.disconnect();
+    assert.ok(await waitFor(() => /Destination unknown/.test(storageText())));
+    assert.ok(isDisabled(medium()));
+    assert.ok(isDisabled(button("Start onboard recording")));
+    await r.done();
+  });
+  await test("API 2 without destination API keeps SD recording available and flash disabled", async () => {
+    const r = await rig();
+    await checkDestination(/SD card only/);
+    assert.ok(isDisabled(medium()));
+    acknowledge();
+    assert.ok(!isDisabled(button("Start onboard recording")));
+    assert.ok(!r.fw.log.some(x => x.startsWith("blackbox nor ")));
+    await r.done();
+  });
+  await test("unbound flash disabled, refused selection and invalid API never imply a switch", async () => {
+    const r = await rig(), s = locker(r);
+    s.mode = "unbound";
+    await checkDestination(/unbound/);
+    assert.ok(isDisabled(medium().findAll(e => e.tagName === "OPTION" && visibleText(e) === "Onboard flash")[0]));
+    s.mode = "unprepared"; s.fault = "refuse";
+    await checkDestination(/unprepared/);
+    selectMedium("nor");
+    assert.ok(await waitFor(() => /refused/.test(shown("bb-storage-result") || "")));
+    assert.ok(isDisabled(button("Start onboard recording")));
+    for (const fault of ["bad", "old"]) {
+      s.fault = fault;
+      click("Check destinations");
+      assert.ok(await waitFor(() => /Unsupported|Invalid/.test(shown("bb-storage-result") || "")));
+      assert.ok(isDisabled(medium()));
+    }
+    await r.done();
+  });
+  await test("selects both media in RAM, scans explicitly and confirms the destination before start", async () => {
+    const r = await rig(), s = locker(r);
+    await checkDestination(/unprepared/);
+    selectMedium("nor");
+    assert.ok(await waitFor(() => /Sealed records unknown/.test(storageText())));
+    assert.ok(isDisabled(button("Start onboard recording")));
+    click("Scan flash records");
+    assert.ok(await waitFor(() => /Sealed records 1/.test(storageText())), shown("bb-storage-result") || "");
+    selectMedium("sd");
+    assert.ok(await waitFor(() => s.selected === "sd" && !isDisabled(medium())));
+    selectMedium("nor");
+    assert.ok(await waitFor(() => /Sealed records 1/.test(storageText())));
+    acknowledge();
+    s.selected = "sd";
+    click("Start onboard recording");
+    assert.ok(await waitFor(() => /changed/.test(shown("bb-storage-result") || "")));
+    assert.ok(!r.fw.log.includes("blackbox start"));
+    s.selected = "nor";
+    await checkDestination(/Sealed records 1/);
+    acknowledge();
+    click("Start onboard recording");
+    assert.ok(await waitFor(() => !isDisabled(button("Stop recording"))));
+    assert.equal(r.fw.log.filter(x => x === "blackbox start").length, 1);
+    assert.deepEqual(r.fw.log.filter(x => x.startsWith("blackbox destination ")),
+      ["blackbox destination nor", "blackbox destination sd", "blackbox destination nor"]);
+    assert.deepEqual(r.sdSince(0), []);
+    await r.done();
+  });
+  await test("outstanding session after grant loss never implies permission or writes", async () => {
+    const r = await rig(), s = locker(r);
+    s.selected = s.active = "nor"; s.mode = "unavailable";
+    await checkDestination(/Outstanding flash session/);
+    assert.match(storageText(), /unavailable.*Writes unconfirmed/);
+    for (const label of ["Probe card and list logs", "Start recording", "Start onboard recording"])
+      assert.ok(isDisabled(button(label)));
+    assert.ok(isDisabled(medium()));
+    s.fault = "bad";
+    click("Check destinations");
+    assert.ok(await waitFor(() => /Unsupported/.test(shown("bb-storage-result") || "")));
+    assert.ok(isDisabled(button("Probe card and list logs")));
+    s.fault = ""; s.active = "none";
+    await checkDestination(/unavailable.*Sealed/);
+    assert.ok(!isDisabled(button("Probe card and list logs")));
+    await r.done();
+  });
+  await test("read-only flash saves verified bytes once, rejects same-session replay", async () => {
+    const r = await rig(), s = locker(r);
+    s.selected = "nor"; s.mode = "read-only";
+    await checkDestination(/read-only/);
+    assert.ok(isDisabled(button("Start onboard recording")));
+    click("Download flash record");
+    assert.ok(await waitFor(() => savedFiles().length === 1), shown("bb-storage-result") || "");
+    assert.equal(savedFiles()[0].name, "NOR-1.BBL");
+    assert.deepEqual(Buffer.from(await savedBytes()), Buffer.from("ABCDEF"));
+    click("Download flash record");
+    assert.ok(await waitFor(() => /Stale/.test(shown("bb-storage-result") || "")));
+    assert.equal(savedFiles().length, 1);
+    await r.done();
+  });
+  for (const fault of ["interrupted", "chunk", "crc", "token", "record", "length", "revoked", "cancel", "disconnect", "leave"]) {
+    await test("flash discards provisional bytes on " + fault, async () => {
+      const r = await rig(), s = locker(r);
+      s.selected = "nor"; s.mode = "held"; s.fault = fault;
+      s.hold = ["cancel", "disconnect", "leave"].includes(fault);
+      await checkDestination(/held/);
+      assert.ok(isDisabled(button("Start onboard recording")));
+      click("Download flash record");
+      if (s.hold) {
+        assert.ok(await waitFor(() => r.fw.log.includes("blackbox nor next 17 6")));
+        assert.equal(savedFiles().length, 0);
+        if (fault === "cancel") click("Cancel flash operation");
+        if (fault === "disconnect") await r.client.disconnect();
+        if (fault === "leave") r.setVisible(false);
+        s.release();
+      }
+      if (!["disconnect", "leave"].includes(fault)) {
+        assert.ok(await waitFor(() => !!shown("bb-storage-result")));
+        assert.equal(r.fw.log.filter(x => x === "blackbox nor cancel").length, fault === "revoked" ? 0 : 1);
+      } else {
+        await sleep(70);
+        assert.ok(!r.fw.log.includes("blackbox nor cancel"));
+      }
+      assert.equal(savedFiles().length, 0);
+      await r.done();
+    });
+  }
   await test("lists 3 BFL*.BBL files with sizes from a sparse FAT32 card and downloads multi-cluster + fragmented files (fresh probe first, sd cancel last, one sd read in flight, byte/sector progress, no transfer rate)", async () => {
     const r = await rig({ readDelayMs: 2 });
     let m = r.mark();

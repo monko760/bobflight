@@ -517,6 +517,7 @@ async function main() {
   await test("MotorsPage: direction panel sits right after the motor_poles panel", async () => {
     const t = await motorsPage(false);
     const poles = byAttr("data-testid", "motor-poles-fc")[0];
+    assert.ok(visibleText(container).includes("Motor idle after arming is under PID → Flight readiness → Min throttle."));
     assert.ok(poles, "motor_poles panel");
     const sibs = (poles.parentNode as unknown as FakeElement).childNodes.filter(isEl);
     assert.equal(sibs[sibs.indexOf(poles) + 2], panel(), "motor direction panel follows the poles panel and the P5 diagram helper");

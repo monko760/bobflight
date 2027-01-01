@@ -272,14 +272,14 @@ async function main() {
       /* P4: the throttle shaping section reads its keys after the Rates page is ready. */
       if (P === "rate_profile") await waitFor(() => !!byTestId("throttle-shaping") && value("throttle_boost") !== "", "P4 section loaded");
       const edit = P === "pid_profile" ? "pid_roll_p" : "rate_max_pitch";
-      change(edit, P === "pid_profile" ? "0.0044" : "555");
+      change(edit, P === "pid_profile" ? "440" : "555");
       r.fw.replyOnce.set(`set ${P} 2`, ["set failed: armed\r\n"]);
       r.fw.log.length = 0;
       change(P, "2");
       await waitFor(() => !!byTestId(c.id + "-error") && !isDisabled(input(P)), "error shown");
       assert.match(visibleText(byTestId(c.id + "-error")!), /set failed: armed/);
       assert.equal(chosen(P), "1");
-      assert.equal(value(edit), P === "pid_profile" ? "0.0044" : "555", "edit kept");
+      assert.equal(value(edit), P === "pid_profile" ? "440" : "555", "edit kept");
       assert.deepEqual(r.fw.log, [`set ${P} 2`]);
       await r.done();
     });

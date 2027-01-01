@@ -13,11 +13,13 @@ static int loop_status_lines(char *buf, size_t n, uint64_t now)
 {
     const scheduler_stats_t *s = scheduler_stats();
     uint32_t actual = 0;
-    char actual_text[16] = "unavailable";
-    if (scheduler_loop_actual_hz(now, &actual))
-        snprintf(actual_text, sizeof actual_text, "%lu", (unsigned long)actual);
-    return snprintf(buf, n, "loop_target_hz: %lu\r\nloop_actual_hz: %s\r\nloop_overruns: %llu\r\n",
-                    (unsigned long)scheduler_loop_target_hz(), actual_text,
+    if (scheduler_loop_actual_hz(now, &actual)) {
+        return snprintf(buf, n, "loop_target_hz: %lu\r\nloop_actual_hz: %lu\r\nloop_overruns: %llu\r\n",
+                        (unsigned long)scheduler_loop_target_hz(), (unsigned long)actual,
+                        (unsigned long long)(s ? s->overruns : 0u));
+    }
+    return snprintf(buf, n, "loop_target_hz: %lu\r\nloop_actual_hz: unavailable\r\nloop_overruns: %llu\r\n",
+                    (unsigned long)scheduler_loop_target_hz(),
                     (unsigned long long)(s ? s->overruns : 0u));
 }
 

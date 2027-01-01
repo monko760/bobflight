@@ -24,6 +24,7 @@ bool bench_motor_active(void){return motor;}
 bool gyro_is_healthy(void){return healthy;}
 bool gyro_calibrated(void){return true;}
 const gyro_diagnostics_t *gyro_diagnostics(void){return &diag;}
+const char *gyro_type_name(void){return "MPU6000";}
 const float *gyro_latest_dps(void){return rates;}
 const float *gyro_accel_g(void){return accel;}
 const float *attitude_degrees(void){return rates;}
