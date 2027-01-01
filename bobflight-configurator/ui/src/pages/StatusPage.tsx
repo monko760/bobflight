@@ -40,6 +40,7 @@ export function StatusPage() {
   // N2 capability: only firmware reporting `arm_cli: check` is check-only.
   // Older firmware really arms on `arm`, so Arm check is never offered there.
   const armCliCheck = armCliIsCheckOnly(status);
+  const legacyBench = connected && status?.flight_mode === "bench-only";
   const olderFirmware = !!status && !armCliCheck;
   const armDisabled =
     !connected || busy || !armCliCheck || shouldDisableArm(status) || status?.arm === "armed";
@@ -196,11 +197,16 @@ export function StatusPage() {
         </button>
       </div>
 
+      {legacyBench && (
+        <p className="fail" role="status">
+          Legacy firmware restriction · Last reported flight_mode: bench-only. This label does not show live arm state.
+        </p>
+      )}
       {olderFirmware ? (
         <p className="fail" data-testid="arm-cli-older" role="alert">
           {ARM_CLI_OLDER_FIRMWARE_TEXT}
         </p>
-      ) : (
+      ) : legacyBench ? null : (
         <p className="muted" data-testid="arm-gate-note">
           USB never arms: only the radio ARM switch arms (switch it off, then on),
           through the same checks. Arm check sends <code>arm</code> and shows the

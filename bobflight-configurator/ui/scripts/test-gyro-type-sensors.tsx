@@ -21,6 +21,8 @@ for(const [raw,want] of [
   setConditions();setSnapshot({...base,rawText:raw});flushSync(()=>root.render(<SensorsPage/>));
   assert.equal(shown(),'Detected gyro: '+want,raw);n++;
 }
+setConditions({fresh:false});setSnapshot({...base,rawText:'gyro_type: BMI270\r\n'});flushSync(()=>root.render(<SensorsPage/>));
+assert.equal(shown(),'Last reported gyro (stale): BMI270');n++;
 setConditions({connected:false});setSnapshot({...base,rawText:'gyro_type: BMI270\r\n'});flushSync(()=>root.render(<SensorsPage/>));
 assert.equal(shown(),'Detected gyro: unknown','disconnected');n++;
 console.log('PASS Sensors detected gyro render: '+n+' checks');

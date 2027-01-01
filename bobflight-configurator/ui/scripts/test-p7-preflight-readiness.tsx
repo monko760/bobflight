@@ -10,6 +10,8 @@ import { flushSync } from "react-dom";
 import { createRoot, type Root } from "react-dom/client";
 import { installFakeDom, type FakeElement } from "./fixtures/fakeDom";
 import { PreflightReadinessPanel } from "../src/components/PreflightReadinessPanel";
+import { StatusPage } from "../src/pages/StatusPage";
+import { parseStatus } from "../src/protocol";
 import { SetupPage } from "../src/pages/SetupPage";
 import { BlackboxPage } from "../src/pages/BlackboxPage";
 import { STORAGE_SCOPE_V14, STORAGE_SCOPE_V14_P4 } from "@bobflight/protocol";
@@ -95,6 +97,51 @@ async function mountPanel(connected: boolean, r: Replies) {
 }
 
 async function main() {
+  await test("Status separates the legacy firmware label from live state without sending requests", async () => {
+    const f = fakeHost({});
+    const root = createRoot(container as never);
+    for (const mode of ["bench-only", "release-candidate", ""]) {
+      (globalThis as Record<string, unknown>).__setupTestHost = {
+        host: f.host, connectionStatus: "connected", status: parseStatus("arm_cli: check\nflight_mode: " + mode),
+      };
+      flushSync(() => root.render(<StatusPage />));
+      assert.equal(visibleText(container as never).includes("Legacy firmware restriction"), mode === "bench-only");
+      assert.equal(!!byTestId("arm-gate-note"), mode !== "bench-only");
+    }
+    (globalThis as Record<string, unknown>).__setupTestHost = {
+      host: f.host, connectionStatus: "connected", status: parseStatus("flight_mode: bench-only"),
+    };
+    flushSync(() => root.render(<StatusPage />));
+    assert.ok(byTestId("arm-cli-older"), "keep the existing capability warning");
+    assert.deepEqual(f.sent, []);
+    root.unmount();
+  });
+
+  await test("legacy bench-only label qualifies the same readiness snapshot and clears on refresh", async () => {
+    const r = replies({ status: { flight_mode: "bench-only" } });
+    const p = await mountPanel(true, r);
+    assert.ok(await waitFor(() => byTestId("preflight-overall") !== null));
+    assert.equal(byTestId("preflight-overall")!.getAttribute("data-overall"), "pass");
+    assert.match(text("preflight-overall"), /Legacy firmware restriction/);
+    assert.match(text("preflight-check-arming_blockers"), /bench-only/);
+    assert.doesNotMatch(text("preflight-check-arming_blockers"), /No arming blockers|radio ARM/);
+    r.status = replies({ status: { flight_mode: "release-candidate" } }).status;
+    clickId("preflight-refresh");
+    assert.ok(await waitFor(() => p.sent.length === 14 && byTestId("preflight-overall") !== null));
+    assert.doesNotMatch(text("preflight-readiness"), /bench-only|Legacy firmware restriction/);
+    assert.ok(p.sent.every(c => READ_ONLY.test(c)));
+    p.done();
+  });
+
+  await test("legacy label retains reported failures", async () => {
+    const p = await mountPanel(true, replies({ status: { flight_mode: "bench-only", rx_fresh: "no" } }));
+    assert.ok(await waitFor(() => byTestId("preflight-overall") !== null));
+    assert.match(text("preflight-overall"), /Legacy firmware restriction/);
+    assert.equal(byTestId("preflight-check-arming_blockers")!.getAttribute("data-status"), "fail");
+    assert.match(text("preflight-check-arming_blockers"), /NO_RX/);
+    p.done();
+  });
+
   await test("partial reads keep returned rows and distinguish an empty report", async () => {
     const r = replies();
     for (const k of ["status", "storage", "dump all"]) r[k] = new Error("timeout");

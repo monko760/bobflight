@@ -179,7 +179,9 @@ export function SensorsPage({ dirtyRef }: { dirtyRef?: { current: boolean } } = 
       <p className="muted">Save to controller keeps applied settings. For backups and recovery, open Setup → Storage &amp; backups.</p>
       {commandError && <p role="alert">Command failed: {commandError}</p>}
       {/* W4-001: detected gyro type from the additive gyro_type field (display only). */}
-      <p data-gyro-type="sensors">Detected gyro: <strong>{connected && snapshot ? parseGyroType(snapshot.rawText) : "unknown"}</strong></p>
+      <p data-gyro-type="sensors">
+        {connected && snapshot && !fresh ? "Last reported gyro (stale)" : "Detected gyro"}: <strong>{connected && snapshot ? parseGyroType(snapshot.rawText) : "unknown"}</strong>
+      </p>
 
       {snapshot?.cal_bench_relaxed && <p role="alert" style={{border:"2px solid currentColor",padding:"12px"}}>
         <strong>EXPERIMENTAL BENCH-ONLY CALIBRATION — NOT FOR FLIGHT.</strong> Relaxed pose limits are enabled.
