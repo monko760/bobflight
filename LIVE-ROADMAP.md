@@ -80,6 +80,7 @@ Use this register to coordinate individual features within the larger roadmap. O
 | R07-001 | Configurator Sensors UI and six-face progress | Codex | Completed (merged) | 2026-12-29 01:52 UTC | Retrospective handoff for [#154](https://github.com/monko760/bobflight/pull/154) and [#155](https://github.com/monko760/bobflight/pull/155). No hardware claim. |
 | R09-001 | Backup preview identity and compatibility notice | Codex | Completed (merged) | 2026-12-29 03:36 UTC | Draft at 01:52 UTC. [#156](https://github.com/monko760/bobflight/pull/156) merged after [CI passed](https://github.com/monko760/bobflight/actions/runs/52439087764). |
 | R02-001 | Configurator older-firmware banner command assertion only | Codex | Completed (merged) | 2026-12-29 02:26 UTC | [#158](https://github.com/monko760/bobflight/pull/158) merged. Start 2026-12-29 01:52 UTC. [schema 13 assertion](https://github.com/monko760/bobflight/blob/a71db8f09d53b84e472c9c6e27876a3b2dca808e/bobflight-configurator/ui/scripts/test-older-firmware.tsx#L170-L181). [Test correction at 01:57 UTC](https://github.com/monko760/bobflight/blob/631aa91837b408d63845e51c20690d1178950544/bobflight-configurator/ui/scripts/test-older-firmware.tsx#L160-L195). |
+| LL-001 | Log Locker — Blackbox destination selection and generic onboard log storage and retrieval | Codex R09 | Claimed, private prototypes under review | 2027-01-01 00:44 UTC | Start 2026-12-31 23:52 UTC. [SD recording](BLACKBOX_RECORDING.md) and [log export](USB-LOG-EXPORT.md). |
 
 ### Current lane assignments
 
@@ -327,3 +328,11 @@ Use this append-only log for meaningful starts, changes in scope, progress, bloc
 ## Updates
 
 [PR #141](https://github.com/monko760/bobflight/pull/141) established this roadmap on main. Keep contributor claims, milestones and evidence limits current. [#150](https://github.com/monko760/bobflight/pull/150) merged documentation-only CI routing. Documentation checks provide no software or hardware evidence.
+
+### Log Locker handoff
+
+| UTC | Contributor | Scope | Update | Next action |
+|---|---|---|---|---|
+| 2026-12-31 23:52 UTC | Codex R09 | LL-001 (Log Locker) | Dot assigned the recording destination display on [main 63dd5b4](https://github.com/monko760/bobflight/commit/63dd5b417bd47e78c3c3245210709ff706478d59). No Blackbox overlap with #237, #241 or #244. | Verify SD-only capability and unavailable flash in offline UI mocks. Coordinate roadmap append with #244 before publication. |
+| 2026-12-31 23:56 UTC | Codex R09 | LL-001 (Log Locker) | Private destination disclosure and mock tests prepared. SD is the sole recorder path. NOR diagnostics are read-only. 46 Blackbox download checks and UI typecheck passed offline. | Dot to review patch 73e6087d and coordinate a separate recorder and retrieval contract before enabling any choice. |
+| 2027-01-01 00:44 UTC | Codex R09 | LL-001 (Log Locker) | Scope extended to onboard storage and retrieval. Main records to SD only. NOR supports read-only diagnostics. The private UI shows flash as unavailable. Separate private host tests used simulated storage only. | Before offering a choice, integrate a NOR writer that preserves existing data, verified log retrieval, and a recorder report identifying supported, selected and active destinations. No hardware qualification. |
