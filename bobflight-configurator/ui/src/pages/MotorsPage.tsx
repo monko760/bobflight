@@ -83,6 +83,7 @@ export function MotorsPage() {
     </div>
     {state.status?.board?.startsWith("mock") && <div className="banner-warn"><strong>SIMULATION — no hardware is being driven.</strong> This mock is for checking controls, not validating your flight controller.</div>}
     <div className="banner-warn"><strong>Remove every propeller.</strong> Secure the frame, keep hands clear, and keep battery power easy to disconnect. USB alone does not power the ESCs. Bench commands spin motors even when flight arming is disabled.</div>
+    <p className="muted">Motor idle after arming is under <strong>PID → Flight readiness → Min throttle</strong>.</p>
     <div className="motor-stats">
       <div><span>Controller</span><strong>{state.status?.board ?? "Not connected"}</strong></div>
       <div><span>Outputs · {state.status?.dshot_bound ?? "—"}</span><strong>{readiness}</strong></div>

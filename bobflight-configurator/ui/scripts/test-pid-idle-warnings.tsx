@@ -93,7 +93,7 @@ async function rig(minThrottle: string, airmode: string) {
 await test("label and bounds are 0.01..0.2; defaults hide both warnings", async () => {
   const r = await rig("0.05", "0");
   const label = container.findAll((e) => e.tagName === "LABEL" && e.getAttribute("for") === "min_throttle")[0];
-  assert.ok(label && visibleText(label).includes("Min throttle (0.01..0.2)"), "label: " + (label && visibleText(label)));
+  assert.ok(label && visibleText(label).includes("Min throttle (motor idle after arming) 0.01..0.2"), "label: " + (label && visibleText(label)));
   assert.equal(input("min_throttle").getAttribute("min"), "0.01");
   assert.equal(input("min_throttle").getAttribute("max"), "0.2");
   assert.ok(pageText().includes("While armed, motors keep spinning at or above the Min throttle idle; disarmed motors stay at 0."));
@@ -108,7 +108,7 @@ await test("AirMode on shows the AirMode warning and hides the high-idle warning
   assert.ok(!has("high-idle-warning"));
   const w = container.findAll((e) => e.getAttribute("data-testid") === "airmode-warning")[0];
   assert.ok(/Remove props/.test(visibleText(w)) && /disarm immediately after landing/.test(visibleText(w)));
-  typeInto("pid_roll_p", "0.003");
+  typeInto("pid_roll_p", "300");
   assert.ok(await waitFor(() => !isDisabled(button("Save"))), "AirMode warning does not block Save");
   setAirmode(false);
   assert.ok(!has("airmode-warning") && has("high-idle-warning"), "turning AirMode off at 0.15 shows high idle");

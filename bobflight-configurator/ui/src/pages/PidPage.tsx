@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
+import { displayPidGain, rawPidGain } from "../tuning/pidDisplay";
 import { useHost } from "../hooks/useHost";
 import { canSaveStorage, SETTINGS_KEYS, validateSettingValue, type SettingsKey, type StorageSnapshot } from "../protocol";
 import { ensureMockConnected } from "../protocol/ensureConnected";
@@ -86,14 +87,15 @@ function AxisGroup({ title, keys, values, ready, onChange }: {
           const invalid = ready && !validateSettingValue(key, values[key]);
           return (
             <div key={key} className="tuning-field">
-              <label htmlFor={key}>{key}</label>
+              <label htmlFor={key}>{title} {key.slice(-1).toUpperCase()} · ×100,000</label>
               <input
                 id={key}
                 type="number"
-                step="0.00001"
-                value={Number.isFinite(values[key]) ? values[key] : ""}
+                step="1"
+                aria-describedby="pid-display-scale"
+                value={displayPidGain(values[key])}
                 aria-invalid={invalid ? true : undefined}
-                onChange={(e) => onChange(key, e.target.value)}
+                onChange={(e) => onChange(key, rawPidGain(e.target.value))}
               />
             </div>
           );
@@ -348,6 +350,10 @@ export function PidPage() {
       />
       {!ready && !err && !readErr && <p className="muted">Connecting / loading settings…</p>}
       <fieldset disabled={!ready || busy || switching || rereading} style={{ border: 0, padding: 0 }}>
+        <p className="muted" id="pid-display-scale">
+          Roll, pitch and yaw P/I/D values are displayed and entered at 100,000 × the stored gain.
+          One displayed unit equals 0.00001. Other fields use their original units.
+        </p>
         <AxisGroup title="Roll" keys={ROLL_KEYS} values={values} ready={ready} onChange={updateField} />
         <AxisGroup title="Pitch" keys={PITCH_KEYS} values={values} ready={ready} onChange={updateField} />
         <AxisGroup title="Yaw" keys={YAW_KEYS} values={values} ready={ready} onChange={updateField} />
@@ -359,7 +365,7 @@ export function PidPage() {
               <input id="airmode" type="checkbox" checked={values.airmode === 1} onChange={(e) => updateAirmode(e.target.checked)} />
             </div>
             <div className="tuning-field">
-              <label htmlFor="min_throttle">Min throttle (0.01..0.2)</label>
+              <label htmlFor="min_throttle">Min throttle (motor idle after arming) <span className="muted">0.01..0.2</span></label>
               <input
                 id="min_throttle"
                 type="number"

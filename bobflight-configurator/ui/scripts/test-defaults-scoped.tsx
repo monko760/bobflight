@@ -332,7 +332,7 @@ async function main() {
       assert.ok(!pageText().includes(DEFAULTS_RESULT_UNKNOWN));
       // The inputs show what the FC re-read.
       for (const [k, , def] of CHANGED[g]) {
-        const want = k.startsWith("rate_expo_") ? String(Number(def) * 100) : def;
+        const want = k === "pid_roll_p" ? "200" : k.startsWith("rate_expo_") ? String(Number(def) * 100) : def;
         if (k === "airmode") { assert.ok(await waitFor(() => checked("airmode") === false), "AirMode checkbox re-read to off"); continue; }
         if (k === "gyro_notch1_hz" || k === "rpm_filter_harmonics") continue; // shown in the notch/RPM tables
         assert.ok(await waitFor(() => input(k).value === want), `${k} input re-read to ${want}, got ${input(k).value}`);
@@ -607,7 +607,7 @@ async function main() {
     assert.ok(noMock(), "no demo fallback");
     assert.ok(isDisabled(findButton("Save")!)); assert.ok(isDisabled(findButton("Defaults…")!));
     await sleep(Math.max(0, r.busyUntil - Date.now()) + 50); click("Read again");
-    assert.ok(await waitFor(() => input("pid_roll_p").value === "0.002" && isDisabled(findButton("Save")!)), "re-read shows FC default; Save stays disabled on a clean page");
+    assert.ok(await waitFor(() => input("pid_roll_p").value === "200" && isDisabled(findButton("Save")!)), "re-read shows FC default; Save stays disabled on a clean page");
     await r.done();
   });
 
@@ -616,7 +616,7 @@ async function main() {
     await openDialog();
     r.onWire = (l) => { if (l === "defaults pid") { r.busyUntil = Date.now() + 400; r.onWire = undefined; } };
     click("Restore PID defaults");
-    assert.ok(await waitFor(() => input("pid_roll_p").value === "0.002" && !!findButton("Defaults…") && !isDisabled(findButton("Defaults…")!), 8000), `re-read after the short busy: ${pageText().slice(-400)}`);
+    assert.ok(await waitFor(() => input("pid_roll_p").value === "200" && !!findButton("Defaults…") && !isDisabled(findButton("Defaults…")!), 8000), `re-read after the short busy: ${pageText().slice(-400)}`);
     assert.equal(shown("pid-read-error"), null); assert.ok(noMock());
     await r.done();
   });

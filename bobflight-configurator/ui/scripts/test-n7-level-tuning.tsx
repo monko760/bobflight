@@ -101,7 +101,7 @@ const n7Gets = (sent: string[]) => sent.filter((c) => KEYS.some((k) => c === "ge
 await test("pre-N7 firmware (N6 scope): Angle & Horizon honestly disabled, no N7 gets, PID loads", async () => {
   const r = await mount({ scope: STORAGE_SCOPE_V14_N6, values: defaults() });
   assert.ok(await waitFor(() => text().includes("Requires newer firmware with Angle/Horizon tuning")), text());
-  assert.ok(await waitFor(() => field("pid_roll_p").value === "0.002"), "PID loaded");
+  assert.ok(await waitFor(() => field("pid_roll_p").value === "200"), "PID loaded");
   assert.equal(n7Gets(r.sent).length, 0, r.sent.join(","));
   assert.equal(button("Save Angle & Horizon"), undefined);
   for (const k of KEYS) assert.equal(container.findAll((e) => e.getAttribute("id") === k).length, 0, k + " not rendered");
