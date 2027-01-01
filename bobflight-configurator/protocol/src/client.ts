@@ -64,10 +64,18 @@ export function isR0bDshotCliCommand(cmd: string): boolean {
   );
 }
 
+// Canonical one-based record/token and zero-based byte offset, all uint32.
+function isNorPull(cmd: string): boolean {
+  return /^blackbox nor (?:open [1-9][0-9]{0,9}|next [1-9][0-9]{0,9} (?:0|[1-9][0-9]{0,9}))$/.test(cmd)
+    && cmd.split(" ").slice(3).every(n => Number(n) <= 0xffffffff);
+}
+
 const ALLOWED_COMMANDS: readonly CliCommand[] = [
   "help", "ports", "modes", "storage", "save", "diff all", "dump all",
   "version", "sd probe", "sd status", "sd cancel",
   "blackbox start", "blackbox stop", "blackbox status",
+  "blackbox destination", "blackbox destination sd", "blackbox destination nor",
+  "blackbox nor prepare", "blackbox nor cancel",
   "status",
   "receiver",
   "receiver_map AETR",
@@ -310,7 +318,7 @@ export class BobFlightCliClient {
     opts?: SendCommandOptions
   ): Promise<string> {
     if (/[\r\n]/.test(cmd)) throw new Error(`unsupported CLI command: ${String(cmd)}`);
-    if (!(/^sd read (?:0|[1-9][0-9]{0,9})$/.test(cmd) && Number(cmd.slice(8)) <= 4294967295) && !isModeRangeCommand(cmd) && !isControlSourceCommand(cmd) && !isControlModeCommand(cmd) && !ALLOWED_COMMANDS.includes(cmd) && !/^(receiver_uart [123467]|motor_test [0-4]|motor_pulse [1-4] (?:[0-9]|[1-9][0-9]|100))$/.test(cmd) && !/^power_config(?: [0-9]+(?:\.[0-9]+)?){7}$/.test(cmd) && !isR0bDshotCliCommand(cmd) && !isGyroNotchCliCommand(cmd) && !isRpmFilterCliCommand(cmd) && !isBoardAlignmentCommand(cmd) && !isFailsafeCliCommand(cmd) && !isBeaconCliCommand(cmd) && !isLevelTuningCliCommand(cmd) && !isCrsfTelemetryCliCommand(cmd) && !isPidExtrasCliCommand(cmd) && !isProfileCliCommand(cmd) && !isAntigravityDminCliCommand(cmd) && !isThrottleShapingCliCommand(cmd) && !isMotorOutputLimitCliCommand(cmd)) {
+    if (!(/^sd read (?:0|[1-9][0-9]{0,9})$/.test(cmd) && Number(cmd.slice(8)) <= 4294967295) && !isNorPull(cmd) && !isModeRangeCommand(cmd) && !isControlSourceCommand(cmd) && !isControlModeCommand(cmd) && !ALLOWED_COMMANDS.includes(cmd) && !/^(receiver_uart [123467]|motor_test [0-4]|motor_pulse [1-4] (?:[0-9]|[1-9][0-9]|100))$/.test(cmd) && !/^power_config(?: [0-9]+(?:\.[0-9]+)?){7}$/.test(cmd) && !isR0bDshotCliCommand(cmd) && !isGyroNotchCliCommand(cmd) && !isRpmFilterCliCommand(cmd) && !isBoardAlignmentCommand(cmd) && !isFailsafeCliCommand(cmd) && !isBeaconCliCommand(cmd) && !isLevelTuningCliCommand(cmd) && !isCrsfTelemetryCliCommand(cmd) && !isPidExtrasCliCommand(cmd) && !isProfileCliCommand(cmd) && !isAntigravityDminCliCommand(cmd) && !isThrottleShapingCliCommand(cmd) && !isMotorOutputLimitCliCommand(cmd)) {
       throw new Error(`unsupported CLI command: ${String(cmd)}`);
     }
     return this.sendRaw(cmd, opts);
