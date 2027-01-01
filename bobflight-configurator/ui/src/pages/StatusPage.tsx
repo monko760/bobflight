@@ -109,7 +109,9 @@ export function StatusPage() {
     <div className="panel">
       <h2>Status</h2>
       <p className="muted">
-        Live FC status from CLI <code>version</code> and <code>status</code>.
+        {connected && status ? "Receiver (rx) and failsafe reflect the last status snapshot. Age unknown."
+          : "No current receiver or failsafe snapshot."}{" "}
+        These values cannot verify physical output.
         Fail-closed gates are shown explicitly; Arm stays disabled when unsafe.
       </p>
 
