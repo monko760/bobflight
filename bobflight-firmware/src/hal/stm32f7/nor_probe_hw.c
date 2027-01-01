@@ -1,7 +1,7 @@
 /* SPDX-License-Identifier: Apache-2.0. Dedicated F7 SPI NOR binding. Discovery remains read-only.
  * Peripheral facts: ST RM0431. Board pins come from owned board IR. */
 #include "hal/nor_probe_hw.h"
-#include "hal/stm32f7/nor_storage.h"
+#include "hal/nor_storage.h"
 #include "board/board.h"
 #include "hal_f7_priv.h"
 #include <string.h>

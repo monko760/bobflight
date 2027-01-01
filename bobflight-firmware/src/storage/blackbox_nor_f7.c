@@ -4,7 +4,7 @@
  * This provider requires independent identification of the supported JV
  * variant before discovery. A probe cannot create or upgrade a grant. */
 #include "storage/blackbox_nor_f7.h"
-#include "hal/stm32f7/nor_storage.h"
+#include "hal/nor_storage.h"
 #include <string.h>
 
 enum { BYTES=32u*1024u*1024u, ALIGNMENT=4096u };
